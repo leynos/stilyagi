@@ -1,18 +1,25 @@
-"""Measure cold and warm structural extraction runs."""
+"""Measure cold and warm structural extraction runs.
+
+Each measurement reaches the outside world through a port supplied by
+:class:`~tests.performance.structural_probe_boundary.ProbeDependencies`, so a
+test can drive the cold path with a stub runner and the warm path with a stub
+clock. Source text arrives in the request rather than being read here, so a
+test can measure text that was never written to disk.
+"""
 
 import json
 import logging
-import subprocess  # ruff: ignore[suspicious-subprocess-import] -- justified: invoking this test module in a fresh interpreter with validated arguments
+import subprocess  # ruff: ignore[suspicious-subprocess-import] -- justified: naming the child-failure exception the injected runner raises
 import sys
-import time
-import typing as typ
 
 from stilyagi import engine, model
 
 from tests.performance import structural_probe as probe
 
-if typ.TYPE_CHECKING:
-    import pathlib
+#: Argument that switches a child process into single-extraction mode.
+CHILD_RUN_FLAG = "--child-run"
+#: Argument naming the fixture the child process should measure.
+SOURCE_FLAG = "--source"
 
 logger = logging.getLogger(__name__)
 # Without a handler, logging falls back to its last-resort stderr handler and
@@ -25,45 +32,96 @@ def measure_probe(
     *,
     mode: str,
     iterations: int,
-    root: pathlib.Path,
+    corpus: probe.ProbeCorpus,
+    dependencies: probe.ProbeDependencies = probe.DEFAULT_DEPENDENCIES,
 ) -> probe.ReportPayload:
-    """Measure the requested structural probe mode and return a report."""
+    """Measure the requested structural probe mode and return a report.
+
+    Parameters
+    ----------
+    mode:
+        Either ``"cold"``, ``"warm"``, or ``"both"``.
+    iterations:
+        Measurements per mode. Must be at least 1.
+    corpus:
+        Fixtures already read into memory, with the root they came from.
+    dependencies:
+        The clock, subprocess runner, and environment provider to measure
+        through.
+
+    Returns
+    -------
+    probe.ReportPayload
+        The structural probe report covering every fixture and requested mode.
+
+    Raises
+    ------
+    ValueError
+        ``iterations`` is below 1, or ``mode`` is not a known probe mode.
+
+    Examples
+    --------
+    >>> report = measure_probe(
+    ...     mode="warm",
+    ...     iterations=1,
+    ...     corpus=probe.read_probe_corpus(probe.repository_root()),
+    ... )
+    >>> report["probe"]
+    'structural-syntax'
+    """
     if iterations < 1:
         msg = "iterations must be at least 1"
         raise ValueError(msg)
 
-    fixtures = _discover_fixtures(root)
+    modes = _modes(mode)
     runs = [
         _measure_run(
-            run_mode,
-            iterations,
-            fixture.path.read_text(encoding="utf-8"),
-            fixture,
+            mode=run_mode,
+            iterations=iterations,
+            request=request,
+            dependencies=dependencies,
         )
-        for fixture in fixtures
-        for run_mode in _modes(mode)
+        for request in corpus.requests
+        for run_mode in modes
     ]
-    return probe.build_report(repository_root=root, fixtures=fixtures, runs=runs)
+    return probe.build_report(
+        corpus=corpus,
+        runs=runs,
+        environment_provider=dependencies.environment_provider,
+    )
 
 
-def _discover_fixtures(root: pathlib.Path) -> tuple[probe.StructuralFixture, ...]:
-    """Discover fixtures at the command boundary and log each resolved path."""
-    try:
-        fixtures = probe.discover_structural_fixtures(root)
-    except FileNotFoundError:
-        # Issue #19 asks for operational visibility of a probe that cannot start.
-        logger.exception("structural fixture discovery failed")
-        raise
-    for fixture in fixtures:
-        logger.debug("fixture discovered: path=%s", fixture.path.resolve())
-    return fixtures
+def measure_extraction(
+    source: str,
+    syntax: model.Syntax,
+    *,
+    clock: probe.ClockFn = probe.DEFAULT_DEPENDENCIES.clock,
+) -> int:
+    """Measure one structural extraction in nanoseconds.
 
+    Parameters
+    ----------
+    source:
+        Source text to extract.
+    syntax:
+        The extractor syntax applied to ``source``.
+    clock:
+        Reads the nanosecond counter. Defaults to the production monotonic
+        clock; a test substitutes a counter it controls.
 
-def measure_extraction(source: str, syntax: model.Syntax) -> int:
-    """Measure one structural extraction in nanoseconds."""
-    started_ns = time.perf_counter_ns()
+    Returns
+    -------
+    int
+        Elapsed nanoseconds across the extraction.
+
+    Examples
+    --------
+    >>> measure_extraction("# Title", model.Syntax.MARKDOWN) >= 0
+    True
+    """
+    started_ns = clock()
     engine.extract_document(source, syntax)
-    return time.perf_counter_ns() - started_ns
+    return clock() - started_ns
 
 
 def _modes(mode: str) -> tuple[probe.ProbeMode, ...]:
@@ -81,12 +139,35 @@ def _modes(mode: str) -> tuple[probe.ProbeMode, ...]:
 
 
 def _measure_run(
+    *,
     mode: probe.ProbeMode,
     iterations: int,
-    source: str,
-    fixture: probe.StructuralFixture,
+    request: probe.ProbeRequest,
+    dependencies: probe.ProbeDependencies = probe.DEFAULT_DEPENDENCIES,
 ) -> probe.ProbeRun:
-    """Measure one concrete structural probe mode for one source syntax."""
+    """Measure one concrete structural probe mode for one request.
+
+    Cold mode measures each iteration in a fresh interpreter through the
+    injected subprocess runner and never reads the clock here; the child process
+    reports its own elapsed time. Warm mode primes the extractor once, then
+    times each iteration through the injected clock in this interpreter.
+
+    Parameters
+    ----------
+    mode:
+        The run mode to measure.
+    iterations:
+        Measured iterations to perform.
+    request:
+        Source text, syntax, and byte count to measure.
+    dependencies:
+        The clock and subprocess runner to measure through.
+
+    Returns
+    -------
+    probe.ProbeRun
+        The mode, syntax, byte count, and measured nanosecond durations.
+    """
     logger.debug(
         "measurement run starting: mode=%s iterations=%d",
         mode,
@@ -94,13 +175,23 @@ def _measure_run(
     )
     if mode == "cold":
         durations = tuple(
-            _measure_cold_iteration(fixture, mode, iteration_index)
+            _measure_cold_iteration(
+                request,
+                mode=mode,
+                iteration_index=iteration_index,
+                dependencies=dependencies,
+            )
             for iteration_index in range(iterations)
         )
     else:
-        engine.extract_document(source, fixture.syntax)
+        engine.extract_document(request.source, request.syntax)
         durations = tuple(
-            measure_extraction(source, fixture.syntax) for _ in range(iterations)
+            measure_extraction(
+                request.source,
+                request.syntax,
+                clock=dependencies.clock,
+            )
+            for _ in range(iterations)
         )
     logger.debug(
         "measurement run finished: mode=%s iterations=%d",
@@ -109,29 +200,46 @@ def _measure_run(
     )
     return probe.ProbeRun(
         mode=mode,
-        syntax=fixture.syntax,
-        byte_count=fixture.path.stat().st_size,
+        syntax=request.syntax,
+        byte_count=request.byte_count,
         durations_ns=durations,
     )
 
 
 def _measure_cold_iteration(
-    fixture: probe.StructuralFixture,
+    request: probe.ProbeRequest,
+    *,
     mode: probe.ProbeMode,
     iteration_index: int,
+    dependencies: probe.ProbeDependencies = probe.DEFAULT_DEPENDENCIES,
 ) -> int:
-    """Measure one syntax extraction in a fresh Python interpreter."""
+    """Measure one syntax extraction in a fresh Python interpreter.
+
+    Parameters
+    ----------
+    request:
+        The fixture to measure. Only its path and syntax reach the child.
+    mode:
+        The run mode, recorded with the invocation diagnostics.
+    iteration_index:
+        Zero-based position of this measurement within the run.
+    dependencies:
+        Supplies the subprocess runner.
+
+    Returns
+    -------
+    int
+        Elapsed nanoseconds reported by the child process.
+
+    Raises
+    ------
+    TypeError
+        The child process reported a non-integer duration. A non-zero child
+        exit and unparseable child output propagate from the injected runner
+        and from ``json.loads`` respectively.
+    """
     root = probe.repository_root()
-    command = [
-        sys.executable,
-        "-m",
-        "tests.performance.structural_probe",
-        "--child-run",
-        "--source",
-        str(fixture.path),
-        "--syntax",
-        fixture.syntax.value,
-    ]
+    command = _child_command(request)
     logger.debug(
         "cold iteration subprocess: mode=%s iteration=%d command=%s",
         mode,
@@ -139,7 +247,7 @@ def _measure_cold_iteration(
         command,
     )
     try:
-        completed = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] -- justified: spawning own module under test with known sys.executable; no user input reaches argv
+        completed = dependencies.subprocess_runner(
             command,
             check=True,
             cwd=root,
@@ -162,3 +270,17 @@ def _measure_cold_iteration(
         msg = "child probe did not return an integer duration"
         raise TypeError(msg)
     return duration_ns
+
+
+def _child_command(request: probe.ProbeRequest) -> list[str]:
+    """Return the argv that measures one fixture in a fresh interpreter."""
+    return [
+        sys.executable,
+        "-m",
+        "tests.performance.structural_probe",
+        CHILD_RUN_FLAG,
+        SOURCE_FLAG,
+        str(request.path),
+        "--syntax",
+        request.syntax.value,
+    ]

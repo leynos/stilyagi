@@ -52,6 +52,8 @@ STRUCTURAL_FIXTURES = (
         model.Syntax.RUST_DOC_COMMENT,
     ),
 )
+#: The shared corpus, read into memory once for report-building tests.
+MARKDOWN_CORPUS = structural_probe.read_probe_corpus(REPOSITORY_ROOT)
 
 
 @scenario(
@@ -158,6 +160,7 @@ def test_discovers_markdown_structural_fixture() -> None:
         (REPOSITORY_ROOT / "build" / "performance", "build/performance"),
     ],
 )
+# refused_by: merge_ladder_exhausted · collision: none (both sides edited, nowhere the same lines)
 def test_normalizes_repository_paths(path: pathlib.Path, expected: str) -> None:
     """Normalize repository-local paths for portable JSON reports."""
     assert_with_context(
@@ -206,8 +209,7 @@ def test_summarize_durations_rejects_empty_sequence() -> None:
 def test_builds_structural_report_shape() -> None:
     """Build the stable report shape from measured run data."""
     report = structural_probe.build_report(
-        repository_root=REPOSITORY_ROOT,
-        fixtures=STRUCTURAL_FIXTURES,
+        corpus=MARKDOWN_CORPUS,
         runs=[
             structural_probe.ProbeRun(
                 mode="cold",
@@ -249,8 +251,7 @@ def test_redacted_report_matches_json_snapshot(
 ) -> None:
     """Pin the stable redacted report schema without timing noise."""
     report = structural_probe.build_report(
-        repository_root=REPOSITORY_ROOT,
-        fixtures=STRUCTURAL_FIXTURES,
+        corpus=MARKDOWN_CORPUS,
         runs=[
             structural_probe.ProbeRun(
                 mode="cold",
@@ -279,8 +280,7 @@ def test_redacted_report_matches_json_snapshot(
 def test_redacted_report_contains_no_integer_timings() -> None:
     """Confirm that redaction removes all integer timing values."""
     report = structural_probe.build_report(
-        repository_root=REPOSITORY_ROOT,
-        fixtures=STRUCTURAL_FIXTURES,
+        corpus=MARKDOWN_CORPUS,
         runs=[
             structural_probe.ProbeRun(
                 mode="cold",
@@ -340,8 +340,7 @@ def test_write_report_creates_parent_directories(
     """Create missing parent directories and write a valid JSON file."""
     output_path = tmp_path / "nested" / "dir" / "report.json"
     report = structural_probe.build_report(
-        repository_root=REPOSITORY_ROOT,
-        fixtures=STRUCTURAL_FIXTURES,
+        corpus=MARKDOWN_CORPUS,
         runs=[
             structural_probe.ProbeRun(
                 mode="warm",
@@ -396,3 +395,4 @@ def test_main_child_run_emits_duration_ns(capsys: pytest.CaptureFixture[str]) ->
         "expected isinstance(payload['duration_ns'], int)",
     )
     assert payload["duration_ns"] >= 0, "expected payload['duration_ns'] >= 0"
+# weave: run 'weave explain tests/test_structural_performance_probe.py' for per-hunk detail, 'weave check' to verify your resolution
