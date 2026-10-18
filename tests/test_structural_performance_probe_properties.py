@@ -6,16 +6,12 @@ readings instead, so a summary, path, or report that is right about the
 fixtures someone typed and wrong about another sequence fails here rather
 than in a baseline comparison months later.
 
-Every generated fixture is a tiny file inside one per-example temporary
-directory. Real repository fixtures would make the module slow and tie these
-invariants to the corpus; the helpers under test read only a fixture's
-resolved location and byte size, never its content.
+The generated inputs live in ``tests.support.structural_probe_strategies``
+so the report-building context manager can be shared rather than restated.
 """
 
-import contextlib
 import pathlib
 import tempfile
-import typing as typ
 
 import hypothesis as hyp
 import hypothesis.strategies as st
@@ -24,120 +20,23 @@ from stilyagi import model
 
 from tests.performance import structural_probe
 from tests.support.assertions import assert_with_context
-
-if typ.TYPE_CHECKING:
-    import collections.abc as cabc
-
-# One byte per character keeps the corpus small enough that 64 examples
-# write a few hundred kilobytes rather than a few hundred megabytes.
-FILE_BYTES = st.integers(min_value=0, max_value=2048)
-
-# Plain ASCII segments keep the path invariant about separators rather than
-# about which Unicode code points the host filesystem happens to accept.
-PATH_COMPONENT = st.text(
-    alphabet="abcdefghijklmnopqrstuvwxyz0123456789-_",
-    min_size=1,
-    max_size=8,
+from tests.support.structural_probe_strategies import (
+    FILE_BYTES,
+    PATH_COMPONENT,
+    RELATIVE_PATH,
+    RUNS,
+    built_report,
+    fixture_corpora,
 )
-
-RELATIVE_PATH = st.lists(PATH_COMPONENT, min_size=1, max_size=4).map("/".join)
-
-
-@st.composite
-def fixture_corpora(draw: st.DrawFn) -> list[tuple[pathlib.Path, int]]:
-    """Draw a corpus of distinct files that cannot collide on disk.
-
-    Every fixture gets its own top-level directory, so no generated path is
-    ever a directory prefix of another. Drawing arbitrary relative paths
-    instead lets Hypothesis find pairs such as ``0`` and ``0/0``, which
-    cannot both be files.
-
-    Returns
-    -------
-    list
-        One ``(relative_path, byte_count)`` pair per fixture.
-    """
-    count = draw(st.integers(min_value=0, max_value=4))
-    return [
-        (
-            pathlib.Path(f"fixture-{index}") / draw(RELATIVE_PATH),
-            draw(FILE_BYTES),
-        )
-        for index in range(count)
-    ]
-
-
-SYNTAXES = st.sampled_from(tuple(model.Syntax))
-
-RUNS = st.lists(
-    st.builds(
-        structural_probe.ProbeRun,
-        mode=st.sampled_from(("cold", "warm")),
-        syntax=SYNTAXES,
-        byte_count=FILE_BYTES,
-        # Non-negative: a clock reading is never negative, and a zero-length
-        # extraction is a real reading rather than an error. Non-empty:
-        # ``build_report`` documents that each run has at least one duration.
-        durations_ns=st.lists(
-            st.integers(min_value=0, max_value=10**12),
-            min_size=1,
-            max_size=16,
-        ).map(tuple),
-    ),
-    max_size=4,
-)
-
-
-@contextlib.contextmanager
-def built_report(
-    fixture_specs: list[tuple[pathlib.Path, int]],
-    runs: list[structural_probe.ProbeRun],
-) -> cabc.Iterator[structural_probe.ReportPayload]:
-    """Build a report over a temporary corpus and remove it afterwards.
-
-    Parameters
-    ----------
-    fixture_specs:
-        One ``(relative_path, byte_count)`` pair per fixture to create.
-    runs:
-        Measured runs to place in the report.
-
-    Yields
-    ------
-    ReportPayload
-        A report describing the temporary corpus.
-
-    Examples
-    --------
-    >>> import tests.test_structural_performance_probe_properties as props
-    >>> with props.built_report([], []) as report:
-    ...     report["corpus"]["file_count"]
-    0
-    """
-    with tempfile.TemporaryDirectory(prefix="structural-probe-") as root_dir:
-        root = pathlib.Path(root_dir)
-        fixtures = []
-        for relative_path, byte_count in fixture_specs:
-            path = root / relative_path
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(b"x" * byte_count)
-            fixtures.append(
-                structural_probe.StructuralFixture(path, model.Syntax.MARKDOWN),
-            )
-        yield structural_probe.build_report(
-            repository_root=root,
-            fixtures=tuple(fixtures),
-            runs=runs,
-        )
 
 
 @hyp.given(durations=st.lists(st.integers(), min_size=1, max_size=8))
 @hyp.settings(max_examples=64)
-def test_summarise_durations_is_bounded_by_its_own_extremes(
+def test_summarize_durations_is_bounded_by_its_own_extremes(
     durations: list[int],
 ) -> None:
     """The summary cannot contain a value the input does not contain."""
-    summary = structural_probe.summarise_durations(durations)
+    summary = structural_probe.summarize_durations(durations)
 
     assert_with_context(
         summary["min"] <= summary["median"] <= summary["max"],
@@ -147,11 +46,11 @@ def test_summarise_durations_is_bounded_by_its_own_extremes(
 
 @hyp.given(durations=st.lists(st.integers(), min_size=1, max_size=8))
 @hyp.settings(max_examples=64)
-def test_summarise_durations_reports_the_actual_minimum_and_maximum(
+def test_summarize_durations_reports_the_actual_minimum_and_maximum(
     durations: list[int],
 ) -> None:
     """Minimum and maximum are the input's extremes, not position-dependent."""
-    summary = structural_probe.summarise_durations(durations)
+    summary = structural_probe.summarize_durations(durations)
 
     assert_with_context(
         summary["min"] == min(durations),
@@ -165,7 +64,7 @@ def test_summarise_durations_reports_the_actual_minimum_and_maximum(
 
 @hyp.given(durations=st.lists(st.integers(), min_size=1, max_size=8))
 @hyp.settings(max_examples=64)
-def test_summarise_durations_always_reports_an_integer_median(
+def test_summarize_durations_always_reports_an_integer_median(
     durations: list[int],
 ) -> None:
     """The median is a plain ``int`` even when the input length is even.
@@ -173,7 +72,7 @@ def test_summarise_durations_always_reports_an_integer_median(
     ``statistics.median`` returns a half-integer mean for an even-length
     sequence; the module casts it, and the cast must survive every length.
     """
-    summary = structural_probe.summarise_durations(durations)
+    summary = structural_probe.summarize_durations(durations)
 
     assert_with_context(
         type(summary["median"]) is int,
@@ -189,7 +88,7 @@ def test_summarise_durations_always_reports_an_integer_median(
     )
 )
 @hyp.settings(max_examples=64)
-def test_summarise_durations_median_is_the_truncated_lower_middle(
+def test_summarize_durations_median_is_the_truncated_lower_middle(
     durations: list[int],
 ) -> None:
     """Pin the deterministic cast against an independently sorted middle.
@@ -205,7 +104,7 @@ def test_summarise_durations_median_is_the_truncated_lower_middle(
         else int((ordered[middle - 1] + ordered[middle]) / 2)
     )
 
-    summary = structural_probe.summarise_durations(durations)
+    summary = structural_probe.summarize_durations(durations)
 
     assert_with_context(
         summary["median"] == expected,
@@ -215,23 +114,28 @@ def test_summarise_durations_median_is_the_truncated_lower_middle(
 
 @hyp.given(durations=st.lists(st.integers(), min_size=1, max_size=8))
 @hyp.settings(max_examples=64)
-def test_summarise_durations_ignores_input_order(durations: list[int]) -> None:
+def test_summarize_durations_ignores_input_order(durations: list[int]) -> None:
     """Reversing the readings cannot change the summary."""
-    summary = structural_probe.summarise_durations(durations)
+    summary = structural_probe.summarize_durations(durations)
 
     assert_with_context(
-        summary == structural_probe.summarise_durations(list(reversed(durations))),
+        summary == structural_probe.summarize_durations(list(reversed(durations))),
         "expected the summary to be independent of input order",
     )
 
 
-@hyp.given(relative_path=RELATIVE_PATH, root_fragment=PATH_COMPONENT)
+@hyp.given(
+    relative_path=RELATIVE_PATH,
+    root_fragment=PATH_COMPONENT,
+    byte_count=FILE_BYTES,
+)
 @hyp.settings(max_examples=64, deadline=None)
-def test_normalise_repository_path_returns_posix_relative_text(
+def test_normalize_repository_path_returns_posix_relative_text(
     relative_path: str,
     root_fragment: str,
+    byte_count: int,
 ) -> None:
-    """A path beneath the root normalises to a relative POSIX string.
+    """A path beneath the root normalizes to a relative POSIX string.
 
     ``deadline=None`` because each example creates and removes a directory
     tree; elapsed time tracks filesystem latency under a shared runner.
@@ -240,27 +144,49 @@ def test_normalise_repository_path_returns_posix_relative_text(
         root = pathlib.Path(root_dir)
         target = root / relative_path
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text("", encoding="utf-8")
+        target.write_bytes(b"x" * byte_count)
 
-        normalised = structural_probe.normalise_repository_path(target, root)
+        normalized = structural_probe.normalize_repository_path(target, root)
 
     assert_with_context(
-        normalised == relative_path,
+        normalized == relative_path,
         "expected the path beneath the root to survive verbatim",
     )
     assert_with_context(
-        not normalised.startswith("/"),
+        not normalized.startswith("/"),
         "expected no leading separator",
     )
     assert_with_context(
-        "\\" not in normalised,
+        "\\" not in normalized,
         "expected POSIX separators only",
+    )
+
+
+@hyp.given(root_fragment=PATH_COMPONENT)
+@hyp.settings(max_examples=64, deadline=None)
+def test_normalize_repository_path_accepts_the_root_itself(
+    root_fragment: str,
+) -> None:
+    """The root is beneath itself and normalizes to the current-directory marker.
+
+    ``relative_to`` renders the empty relative path as ``Path('.')``, whose
+    POSIX form is ``"."`` rather than the empty string. The example tests keep
+    this boundary visible; the property keeps it from depending on one host.
+    """
+    with tempfile.TemporaryDirectory(prefix=root_fragment) as root_dir:
+        root = pathlib.Path(root_dir)
+
+        normalized = structural_probe.normalize_repository_path(root, root)
+
+    assert_with_context(
+        normalized == ".",
+        "expected the root to normalize to the current-directory marker",
     )
 
 
 @hyp.given(relative_path=RELATIVE_PATH, root_fragment=PATH_COMPONENT)
 @hyp.settings(max_examples=64, deadline=None)
-def test_normalise_repository_path_rejects_paths_outside_the_root(
+def test_normalize_repository_path_rejects_paths_outside_the_root(
     relative_path: str,
     root_fragment: str,
 ) -> None:
@@ -268,11 +194,11 @@ def test_normalise_repository_path_rejects_paths_outside_the_root(
     with tempfile.TemporaryDirectory(prefix=root_fragment) as root_dir:
         root = pathlib.Path(root_dir)
         # The prefix makes the sibling distinct from the random temporary
-        # directory itself, which would otherwise normalise to ``"."``.
+        # directory itself, which would otherwise normalize to ``"."``.
         outside = root.parent / f"outside-{relative_path}"
 
         with pytest.raises(ValueError, match="is not under repository root"):
-            structural_probe.normalise_repository_path(outside, root)
+            structural_probe.normalize_repository_path(outside, root)
 
 
 @hyp.given(fixture_specs=fixture_corpora(), runs=RUNS)
@@ -374,11 +300,11 @@ def test_build_report_run_summaries_match_the_durations(
                 isinstance(durations_ns, list),
                 "expected unredacted durations in a fresh report",
             )
-            expected = structural_probe.summarise_durations(durations_ns)
+            expected = structural_probe.summarize_durations(durations_ns)
             summary = payload["summary_ns"]
             assert_with_context(
                 summary == expected,
-                "expected the run summary to summarise its own durations",
+                "expected the run summary to summarize its own durations",
             )
             assert_with_context(
                 payload["median_ns_per_file"] == expected["median"],
