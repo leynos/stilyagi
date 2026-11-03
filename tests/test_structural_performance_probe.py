@@ -174,7 +174,6 @@ def test_discovers_markdown_structural_fixture() -> None:
         (REPOSITORY_ROOT / "build" / "performance", "build/performance"),
     ],
 )
-# refused_by: merge_ladder_exhausted · collision: none (both sides edited, nowhere the same lines)
 def test_normalizes_repository_paths(path: pathlib.Path, expected: str) -> None:
     """Normalize repository-local paths for portable JSON reports."""
     assert_with_context(
@@ -376,7 +375,3 @@ def test_write_report_creates_parent_directories(
     assert output_path.is_file(), "expected output_path.is_file()"
     written = json.loads(output_path.read_text(encoding="utf-8"))
     assert written["schema_version"] == 1, "expected written['schema_version'] == 1"
-
-
-# weave: run 'weave explain tests/test_structural_performance_probe.py' for per-hunk detail, 'weave check' to verify your resolution
-# weave: run 'weave explain tests/test_structural_performance_probe.py' for per-hunk detail, 'weave check' to verify your resolution

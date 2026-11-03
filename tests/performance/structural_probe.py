@@ -398,4 +398,3 @@ def _argument_parser() -> argparse.ArgumentParser:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-# weave: run 'weave explain tests/performance/structural_probe.py' for per-hunk detail, 'weave check' to verify your resolution
