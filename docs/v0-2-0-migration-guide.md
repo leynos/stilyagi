@@ -146,6 +146,23 @@ rule's policy, and `stilyagi rules` lists the three documentation rules with
 their default severity. See the
 [users' guide](users-guide.md#builtin-documentation-rules) for the supported
 surfaces and the conservative exclusions.
+## 6. Install from the Python Package Index
+
+v0.2.0 is the first release published to the Python Package Index, so the
+installation route changes even though nothing in the package's behaviour does.
+The predecessor package is unrelated, which is why the floor is `0.2.0`:
+
+```shell
+pip install "stilyagi>=0.2.0"
+```
+
+A tagged release publishes one source distribution and a native wheel for each
+supported platform. A platform with no wheel builds from the source
+distribution, which needs a Rust toolchain and, on Linux, `mold`. The
+[user's guide](users-guide.md#1-packaging-model) states the supported platforms
+and the interpreter floor; the
+[README section on building from source](../README.md#building-from-source)
+lists the prerequisites and the commands that install them.
 
 ## What does not need to change
 
@@ -173,6 +190,8 @@ surfaces and the conservative exclusions.
 - [ ] Optionally run `stilyagi clean` to remove cache data you no longer want.
 - [ ] Decide whether to opt in to `DOC001`-`DOC003`, and fix any malformed
       `enabled` value in an existing `[rule.DOCnnn]` table.
+- [ ] If you install from an index, move to `pip install "stilyagi>=0.2.0"`;
+      the predecessor 0.1.0 package on PyPI is unrelated to this one.
 
 ## Common errors and fixes
 
