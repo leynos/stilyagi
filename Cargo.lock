@@ -1496,6 +1496,7 @@ dependencies = [
  "rstest",
  "rstest-bdd",
  "rstest-bdd-macros",
+ "rustix",
  "stilyagi-ir",
  "stilyagi-markdown",
  "stilyagi-test-support",
@@ -1535,6 +1536,7 @@ version = "0.2.0"
 dependencies = [
  "insta",
  "metrics",
+ "proptest",
  "pyo3",
  "rstest",
  "rstest-bdd",
