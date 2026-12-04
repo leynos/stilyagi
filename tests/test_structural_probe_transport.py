@@ -27,6 +27,7 @@ from stilyagi import model
 from tests.performance import structural_probe
 from tests.performance import structural_probe_boundary as boundary
 from tests.performance import structural_probe_execution as execution
+from tests.performance import structural_probe_process as child_process
 from tests.support.assertions import assert_with_context
 from tests.support.structural_probe_stubs import MARKDOWN_PATH
 
@@ -174,6 +175,32 @@ def test_child_run_records_the_exact_text_under_differing_stream_encodings(
     assert_with_context(
         recorded == [[source, model.Syntax.RUST_DOC_COMMENT.value]],
         f"expected the exact text and syntax, got {recorded!r}",
+    )
+
+
+def test_default_runner_preserves_the_source_bytes() -> None:
+    """Write stdin as bytes so platform newline translation cannot alter it."""
+    child = textwrap.dedent(
+        """\
+        import sys
+        sys.stdout.buffer.write(sys.stdin.buffer.read().hex().encode('ascii'))
+        """,
+    )
+    source = "line\r\nline\n"
+
+    completed = child_process.run_child_process(
+        [sys.executable, "-c", child],
+        cwd=REPOSITORY_ROOT,
+        input=source,
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+
+    assert_with_context(
+        completed.stdout == source.encode("utf-8").hex(),
+        f"expected the source bytes unchanged, got {completed.stdout!r}",
     )
 
 

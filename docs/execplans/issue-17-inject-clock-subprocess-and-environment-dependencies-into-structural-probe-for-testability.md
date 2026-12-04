@@ -395,12 +395,15 @@ The acceptance evidence is:
   Rationale: process arguments cannot carry NUL characters and the platform
   caps a single argument below the size of an arbitrary fixture, so the
   invariant "any supplied text reaches the child unchanged" cannot hold in
-  argv. Standard input carries both, and both sides pin UTF-8: the runner
-  encodes stdin as UTF-8 and the child decodes the raw bytes, so a child stream
-  encoding such as ``PYTHONIOENCODING=latin-1`` cannot change the measured
-  text. The argv keeps a ``--text=-`` sentinel and the ``--source PATH``
-  fallback, so the documented manual reproduction still works, and the DEBUG
-  command record no longer contains fixture text. Date: 2026-12-04
+  argv. Standard input carries both, and both sides pin UTF-8: the production
+  runner writes the source as UTF-8 bytes to a binary pipe (text-mode stdin
+  would translate ``\\n`` to the platform line separator and could turn an
+  existing ``\\r\\n`` into ``\\r\\r\\n`` on Windows), and the child decodes the
+  raw bytes, so a child stream encoding such as ``PYTHONIOENCODING=latin-1``
+  cannot change the measured text. The argv keeps a ``--text=-`` sentinel and
+  the ``--source PATH`` fallback, so the documented manual reproduction still
+  works, and the DEBUG command record no longer contains fixture text. Date:
+  2026-12-04
 - Decision: `ProbeCorpus` records every request's repository-relative path when
   it is constructed, and the repository root is resolved once at module import.
   Rationale: validation, symlink containment, and path resolution then happen
@@ -715,12 +718,13 @@ request lists.
 The original-issue assessment then found two boundary gaps: argv cannot carry
 NUL characters or text larger than the platform's per-argument limit, and
 `Path.resolve` still inspected metadata while reporting. The cold source now
-travels on standard input behind `--text=-`, with UTF-8 pinned on both sides,
-and each request's repository-relative path is recorded when the corpus is
-constructed. Real subprocess cases cover the NUL, oversized, CRLF, and
-differing-stream-encoding inputs, and a measurement case with a directly
-constructed request disables `Path.resolve`, `Path.stat`, `Path.read_text`, and
-`Path.read_bytes`.
+travels on standard input behind `--text=-`, with UTF-8 pinned on both sides
+and a binary pipe on the parent side so platform newline translation cannot
+alter the bytes, and each request's repository-relative path is recorded when
+the corpus is constructed. Real subprocess cases cover the NUL, oversized,
+CRLF, and differing-stream-encoding inputs, and a measurement case with a
+directly constructed request disables `Path.resolve`, `Path.stat`,
+`Path.read_text`, and `Path.read_bytes`.
 
 Two things are worth recording for the next maintainer.
 

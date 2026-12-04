@@ -26,6 +26,7 @@ import typing as typ
 
 from stilyagi import model
 
+from tests.performance.structural_probe_process import run_child_process
 from tests.performance.structural_probe_reporting import (
     EnvironmentPayload,
     normalize_repository_path,
@@ -106,7 +107,7 @@ class ProbeDependencies:
     """
 
     clock: ClockFn = time.perf_counter_ns
-    subprocess_runner: SubprocessRunner = subprocess.run
+    subprocess_runner: SubprocessRunner = run_child_process
     environment_provider: EnvironmentProvider = default_environment
 
 
