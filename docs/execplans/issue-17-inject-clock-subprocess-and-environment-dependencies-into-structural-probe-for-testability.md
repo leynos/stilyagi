@@ -606,7 +606,19 @@ The acceptance evidence is:
   `tests/test_structural_performance_probe_logging.py` module was adapted to
   the corpus and dependency API; its command-line companion needed no change,
   and the developers' guide no longer says only two probe modules log. A
-  mdtablefix reflow of the preceding entry was applied before the gate run.
+  mdtablefix reflow of the preceding entry was applied before the gate run. The
+  gate run absorbed heavy compile-admission contention: the Rust stages queued
+  behind other repositories' builds, with the shared pool at four held slots
+  and waiting depths that reached several hundred compilers. `make check-fmt`,
+  `make lint`, `make typecheck`, `make markdownlint`, and `make nixie` passed
+  on the first attempt. `make test` first timed out on
+  `stilyagi-pyext::compile_tests` at its 1,500 s ceiling with zero assertion
+  failures while the nested trybuild scratch crate waited for compile slots;
+  warming that scratch graph with
+  `cargo test -p stilyagi-pyext compile_time_ui` under the gate's flags and
+  rerunning `make test` passed every stage. Nextest reports 371 Rust tests
+  passed with none skipped, the Rust doctests report 16 passed, pytest reports
+  2,147 passed, and the doctest-module lane reports 221 passed with 3 skipped.
 
 ## Outcomes & Retrospective
 
