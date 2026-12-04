@@ -31,21 +31,29 @@ from tests.support.structural_probe_strategies import (
 )
 
 
-@hyp.given(durations=st.lists(st.integers(), min_size=1, max_size=8))
+@hyp.given(durations=DURATIONS)
 @hyp.settings(max_examples=64)
 def test_summarize_durations_is_bounded_by_its_own_extremes(
     durations: list[int],
 ) -> None:
-    """The summary cannot contain a value the input does not contain."""
+    """The summary is ordered, and its median is a plain ``int``.
+
+    ``statistics.median`` returns a half-integer mean for an even-length
+    sequence; the module casts it, and the cast must survive every length.
+    """
     summary = structural_probe.summarize_durations(durations)
 
     assert_with_context(
         summary["min"] <= summary["median"] <= summary["max"],
         "expected the summary to lie between its own minimum and maximum",
     )
+    assert_with_context(
+        type(summary["median"]) is int,
+        "expected the median to be a plain int",
+    )
 
 
-@hyp.given(durations=st.lists(st.integers(), min_size=1, max_size=8))
+@hyp.given(durations=DURATIONS)
 @hyp.settings(max_examples=64)
 def test_summarize_durations_reports_the_actual_minimum_and_maximum(
     durations: list[int],
@@ -60,24 +68,6 @@ def test_summarize_durations_reports_the_actual_minimum_and_maximum(
     assert_with_context(
         summary["max"] == max(durations),
         "expected summary['max'] to be the input maximum",
-    )
-
-
-@hyp.given(durations=st.lists(st.integers(), min_size=1, max_size=8))
-@hyp.settings(max_examples=64)
-def test_summarize_durations_always_reports_an_integer_median(
-    durations: list[int],
-) -> None:
-    """The median is a plain ``int`` even when the input length is even.
-
-    ``statistics.median`` returns a half-integer mean for an even-length
-    sequence; the module casts it, and the cast must survive every length.
-    """
-    summary = structural_probe.summarize_durations(durations)
-
-    assert_with_context(
-        type(summary["median"]) is int,
-        "expected the median to be a plain int",
     )
 
 
@@ -113,7 +103,7 @@ def test_summarize_durations_median_is_the_truncated_lower_middle(
     )
 
 
-@hyp.given(durations=st.lists(st.integers(), min_size=1, max_size=8))
+@hyp.given(durations=DURATIONS)
 @hyp.settings(max_examples=64)
 def test_summarize_durations_ignores_input_order(durations: list[int]) -> None:
     """Reversing the readings cannot change the summary."""
@@ -281,9 +271,8 @@ def test_build_report_run_iterations_match_the_durations(
         )
         for payload, run in zip(report["runs"], runs, strict=True):
             durations_ns = payload["durations_ns"]
-            assert_with_context(
-                isinstance(durations_ns, list),
-                "expected unredacted durations in a fresh report",
+            assert isinstance(durations_ns, list), (
+                "expected unredacted durations in a fresh report"
             )
             assert_with_context(
                 payload["iterations"] == len(durations_ns),
@@ -305,9 +294,8 @@ def test_build_report_run_summaries_match_the_durations(
     with built_report(fixture_specs, runs) as report:
         for payload in report["runs"]:
             durations_ns = payload["durations_ns"]
-            assert_with_context(
-                isinstance(durations_ns, list),
-                "expected unredacted durations in a fresh report",
+            assert isinstance(durations_ns, list), (
+                "expected unredacted durations in a fresh report"
             )
             expected = structural_probe.summarize_durations(durations_ns)
             summary = payload["summary_ns"]
@@ -398,4 +386,3 @@ def test_redact_report_preserves_non_timing_run_fields(
                     redacted_payload[key] == original[key],
                     f"expected redaction to preserve run {key!r}",
                 )
-# weave: run 'weave explain tests/test_structural_performance_probe_properties.py' for per-hunk detail, 'weave check' to verify your resolution

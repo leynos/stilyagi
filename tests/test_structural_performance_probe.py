@@ -144,6 +144,9 @@ def test_discovers_markdown_structural_fixture() -> None:
             "tests/fixtures/corpus/markdown/valid/heading-table-link-suppression.md",
         ),
         (REPOSITORY_ROOT / "build" / "performance", "build/performance"),
+        # The root is beneath itself, and ``relative_to`` renders that as
+        # the current-directory marker rather than the empty string.
+        (REPOSITORY_ROOT, "."),
     ],
 )
 def test_normalizes_repository_paths(path: pathlib.Path, expected: str) -> None:
