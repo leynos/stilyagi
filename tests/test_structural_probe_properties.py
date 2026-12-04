@@ -124,7 +124,11 @@ def test_build_report_sums_request_byte_counts(
 
     report = probe.build_report(corpus=corpus, runs=[])
 
-    assert report["corpus"]["total_bytes"] == sum(
-        request.byte_count for request in requests
+    corpus_payload = report["corpus"]
+    expected_total = sum(request.byte_count for request in requests)
+    assert corpus_payload["total_bytes"] == expected_total, (
+        f"expected {expected_total} total bytes, got {corpus_payload['total_bytes']}"
     )
-    assert report["corpus"]["file_count"] == len(requests)
+    assert corpus_payload["file_count"] == len(requests), (
+        f"expected {len(requests)} files, got {corpus_payload['file_count']}"
+    )
