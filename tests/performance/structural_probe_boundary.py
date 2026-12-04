@@ -335,6 +335,11 @@ def read_probe_corpus(root: pathlib.Path) -> ProbeCorpus:
     ProbeCorpus
         The discovered fixtures, read into memory, with their root.
 
+    Raises
+    ------
+    FileNotFoundError
+        A representative fixture is missing from the corpus.
+
     Examples
     --------
     >>> read_probe_corpus(repository_root()).requests[0].syntax.value

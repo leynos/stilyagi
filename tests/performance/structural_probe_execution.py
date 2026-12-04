@@ -238,9 +238,15 @@ def _measure_cold_iteration(
     Raises
     ------
     TypeError
-        The child process reported a non-integer duration. A non-zero child
-        exit and unparsable child output propagate from the injected runner
-        and from ``json.loads`` respectively.
+        The child process reported a non-integer duration.
+    subprocess.CalledProcessError
+        The child process exited non-zero; its captured standard error is
+        logged before the exception propagates.
+
+    Notes
+    -----
+    Child output that is not JSON propagates ``json.JSONDecodeError`` from
+    ``json.loads``.
     """
     root = probe.repository_root()
     command = _child_command(request)

@@ -33,7 +33,7 @@ MARKDOWN_STRUCTURAL_FIXTURE = structural_probe.StructuralFixture(
 )
 
 
-@pytest.fixture()
+@pytest.fixture
 def markdown_request() -> structural_probe.ProbeRequest:
     """Return the Markdown fixture as an in-memory probe request."""
     return structural_probe.ProbeRequest.from_fixture(MARKDOWN_STRUCTURAL_FIXTURE)
