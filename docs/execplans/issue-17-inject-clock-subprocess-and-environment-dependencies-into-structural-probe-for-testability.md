@@ -543,7 +543,7 @@ The acceptance evidence is:
   formatting pass converted those as well. The wider churn is
   formatter-generated and is recorded here because it extends beyond the
   changed subsection.
-- [ ] 2026-10-20: The first full gate run on rebased head `a8dbce8`, with the
+- [x] 2026-10-20: The first full gate run on rebased head `a8dbce8`, with the
   review delta staged, reproduced three gate problems. `make typecheck` found
   that the CLI test's contextual assertion did not narrow the optional result of
   `next`, leaving `removeprefix` called on `str | None`; the test now uses an
@@ -554,8 +554,10 @@ The acceptance evidence is:
   found six remaining asterisk emphasis delimiters in the developers' guide; a
   subsequent `make fmt` normalized all six to the configured underscore style.
   The passing gates were `make check-fmt`, `make lint`, and `make nixie`; the
-  full test and Markdown gates must be rerun after remediation.
-- [ ] 2026-10-20: The second full gate run on rebased head `a8dbce8` found a
+  full test and Markdown gates must be rerun after remediation. Resolved by the
+  2026-11-03 rebase: the typecheck fix and emphasis normalization held, and the
+  full test gate was rerun; the final green evidence is in the 2026-12-04 entry.
+- [x] 2026-10-20: The second full gate run on rebased head `a8dbce8` found a
   formatter-only `+8 -8` change in this plan; `make fmt` has now applied it.
   `make lint`, `make typecheck`, `make markdownlint`, and `make nixie` passed.
   Both targeted trybuild warm-ups also passed: the IR case in 478.87 seconds
@@ -567,7 +569,10 @@ The acceptance evidence is:
   other worktrees; compiler admission stayed healthy. Rerun the full test gate
   after the exclusive cache lock clears, preserving the configured timeout and
   shared default cache. A focused `CARGO_NET_OFFLINE=true cargo metadata`
-  experiment hit the same lock, so offline mode is not a mitigation.
+  experiment hit the same lock, so offline mode is not a mitigation. Resolved
+  by the 2026-11-03 rebase: the formatter change was applied, the cache
+  contention cleared, and the full test gate was rerun; the final green
+  evidence is in the 2026-12-04 entry.
 - [x] 2026-11-03: Rebased onto `origin/main` at `58f82d73`, which brought the
   pinned nightly and build standard (PR #249) and the fallible shared Rust test
   helpers (PR #252). The only conflict was the developers' guide's `must_ok!`
@@ -616,9 +621,15 @@ The acceptance evidence is:
   failures while the nested trybuild scratch crate waited for compile slots;
   warming that scratch graph with
   `cargo test -p stilyagi-pyext compile_time_ui` under the gate's flags and
-  rerunning `make test` passed every stage. Nextest reports 371 Rust tests
-  passed with none skipped, the Rust doctests report 16 passed, pytest reports
-  2,147 passed, and the doctest-module lane reports 221 passed with 3 skipped.
+  rerunning `make test` passed every stage. A later review round added the
+  measurement-oracle and Hypothesis property modules and corrected the probe
+  and reporting docstrings; the six gates passed on tip `4b0a4db1`. After the
+  plan reconciliation and the two docstring corrections, the six gates passed
+  again on tip `5c28afc7`: the first test attempt there was stopped by the
+  harness's background limit mid-pytest with no failures recorded, and the
+  re-run passed every stage. Nextest reports 371 Rust tests passed with none
+  skipped, the Rust doctests report 16 passed, pytest reports 2,156 passed, and
+  the doctest-module lane reports 221 passed with 3 skipped.
 
 ## Outcomes & Retrospective
 
@@ -648,10 +659,22 @@ modes with `Path.read_text` and `Path.read_bytes` disabled. A byte-count test
 pins the corpus totals to the caller's request, so a fallback to `Path.stat`
 would fail it.
 
-`tests/test_structural_probe_cli.py` collects thirteen command-line and
+`tests/test_structural_probe_cli.py` collects fourteen command-line and
 child-protocol cases, including the argv the child command is built from, the
-CRLF fallback, and the transmitted-text behaviour. They live apart from the
-injection tests because the combined module would exceed the 400-line ceiling.
+CRLF fallback, the transmitted-text behaviour, and a recorder that pins the
+text and non-default syntax the child hands to the extractor. They live apart
+from the injection tests because the combined module would exceed the 400-line
+ceiling.
+
+The review's pre-merge checks found that the example tests did not prove the
+warm path measured the request it was handed.
+`tests/test_structural_probe_measurement.py` closes that gap with a recorder in
+place of `engine.extract_document`: warm mode must receive each request's own
+source and syntax, run one priming extraction plus one per iteration, and
+report a non-uniform clock difference.
+`tests/test_structural_probe_properties.py` states the transmitted-text and
+corpus-total invariants as Hypothesis properties over arbitrary text and
+request lists.
 
 Two things are worth recording for the next maintainer.
 
@@ -661,9 +684,10 @@ suppressions, was already satisfied. No such suppression exists in the tree; the
 Decision Log records this rather than leaving the bullet silently unaddressed.
 
 Second, `make test` compiles the `trybuild` scratch crates inside the per-test
-600 s nextest override. Under shared Cargo-cache and compile-admission
-contention that compile exceeded the budget twice, timing out two tests that
-have no relation to this change. The gate passed once those two tests were
-compiled first under the gate's exact flags, which is the shape of the
-contention rather than a property of the code. It is worth knowing before
-blaming a future timeout on whatever change happens to be in the tree.
+1,500 s nextest override. Under shared Cargo-cache and compile-admission
+contention that compile exceeded the budget once on the rebased candidate,
+timing out one test that has no relation to this change. The gate passed once
+that scratch graph was compiled first under the gate's exact flags, which is
+the shape of the contention rather than a property of the code. It is worth
+knowing before blaming a future timeout on whatever change happens to be in the
+tree.

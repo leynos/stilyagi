@@ -1,4 +1,16 @@
-"""Format stable path and timing fields for structural probe reports."""
+"""Report payloads, duration formatting, and snapshot redaction.
+
+This module defines the stable JSON-compatible report shapes that the probe
+facade builds and the snapshot tests pin: :class:`ReportPayload`,
+:class:`CorpusPayload`, :class:`RunPayload`, and their environment and summary
+parts. It also owns the repository-path and duration helpers used by the
+facade, and :func:`redact_report`, which replaces volatile environment and
+timing fields before a snapshot comparison.
+
+The facade re-exports these names, so callers keep one import surface; the
+boundary module imports the environment payload type for its provider, and the
+snapshot tests reach the redaction path through the facade.
+"""
 
 import statistics
 import typing as typ

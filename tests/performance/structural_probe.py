@@ -8,9 +8,9 @@ helpers from :mod:`tests.performance.structural_probe_reporting`, so callers
 keep one import surface.
 
 Measurement lives in :mod:`tests.performance.structural_probe_execution`. The
-delegating imports are made inside ``measure_probe``, ``measure_extraction``,
-and the child-run helper because that module imports this one back as
-``probe``; a module-level import in either direction would be circular.
+delegating imports are made inside ``measure_probe`` and ``_child_run`` because
+that module imports this one back as ``probe``; a module-level import in either
+direction would be circular.
 """
 
 import argparse
