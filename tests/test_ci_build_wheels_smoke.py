@@ -44,6 +44,8 @@ def test_the_aarch64_wheel_is_smoked_under_emulation() -> None:
     required = (
         "--platform linux/arm64",
         "aarch64*.whl",
+        '--volume "${wheel}:/wheel.whl:ro"',
+        "pip install --no-index /wheel.whl",
         "python -m stilyagi.smoke",
     )
     missing = [token for token in required if token not in script]

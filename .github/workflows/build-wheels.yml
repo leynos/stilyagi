@@ -380,10 +380,11 @@ jobs:
             exit 1
           fi
           dist="$(cd "${DIST_DIR}" && pwd)"
+          wheel="${dist}/$(basename "${wheels[0]}")"
           docker run --rm --platform linux/arm64 \
-            --volume "${dist}:/dist:ro" \
+            --volume "${wheel}:/wheel.whl:ro" \
             python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 \
-            sh -c 'pip install --no-index /dist/*.whl && cd /tmp && python -m stilyagi.smoke'
+            sh -c 'pip install --no-index /wheel.whl && cd /tmp && python -m stilyagi.smoke'
 
       - name: Rebuild a wheel from the sdist
         # The archive is unpacked outside the checkout and built there, so the
