@@ -428,8 +428,9 @@ is Unix-only, because it drives `make` and its guard is a POSIX advisory lock,
 so the integration-test root declares its module under `cfg(unix)`. The unit
 driver in `snapshot_workflow.rs` needs no such lock: it owns a scratch
 directory named from its process id and a nanosecond timestamp, keeps it alive
-across all three child runs, and removes it when the fixture is dropped, so a
-failed assertion still cleans up.
+across all three child runs, releases the directory handle before deleting the
+tree so Windows can remove it, and reports a removal failure after the final
+probe. `Drop` keeps a best-effort cleanup for a failed assertion.
 
 Python snapshots are regenerated separately:
 

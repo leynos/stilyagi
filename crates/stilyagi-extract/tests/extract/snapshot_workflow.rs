@@ -56,21 +56,27 @@ const UPDATE_ASSIGNMENT: &str = "INSTA_UPDATE=always";
 /// Exact name of the probe test the driver runs in a child process.
 const PROBE_TEST: &str = "snapshot_workflow::probe_asserts_the_accepted_value";
 
-/// The driver's own scratch directory, removed when the fixture is dropped.
+/// The driver's own scratch directory.
 ///
 /// The name carries this process's id and a timestamp, so concurrent driver
 /// runs never share a directory: the child probe's working directory is the
 /// only thing telling it where to assert, and a shared name would let a second
-/// driver replace the snapshot a first one is still reading. Owning the
-/// directory as a fixture also removes it whether the driver passed or failed
-/// an assertion, so a failed run leaves no stale snapshot behind.
+/// driver replace the snapshot a first one is still reading. The driver calls
+/// `remove` on the normal path so a cleanup failure fails the test, and `Drop`
+/// keeps a best-effort fallback so an early assertion failure still leaves no
+/// stale snapshot behind.
 struct ScratchSnapshotDir {
     /// Handle on `CARGO_TARGET_TMPDIR`, used to remove the scratch directory.
     parent: Dir,
     /// Unique name of the scratch directory inside `parent`.
     name: String,
     /// Handle on the scratch directory itself, for the test's own I/O.
-    directory: Dir,
+    ///
+    /// It is released before removal because Windows cannot delete a directory
+    /// while a handle without delete sharing is open.
+    directory: Option<Dir>,
+    /// Whether `remove` has already deleted the directory.
+    is_removed: bool,
 }
 
 impl ScratchSnapshotDir {
@@ -88,7 +94,8 @@ impl ScratchSnapshotDir {
         Ok(Self {
             parent,
             name,
-            directory,
+            directory: Some(directory),
+            is_removed: false,
         })
     }
 
@@ -105,7 +112,7 @@ impl ScratchSnapshotDir {
     ///
     /// Returns an I/O error when the file cannot be written.
     fn write(&self, name: &str, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
-        self.directory.write(name, contents)
+        self.directory()?.write(name, contents)
     }
 
     /// Return the text of `name` inside the scratch directory.
@@ -114,13 +121,51 @@ impl ScratchSnapshotDir {
     ///
     /// Returns an I/O error when the file cannot be read.
     fn read_to_string(&self, name: &str) -> std::io::Result<String> {
-        self.directory.read_to_string(name)
+        self.directory()?.read_to_string(name)
     }
+
+    /// Return the handle used for the test's own reads and writes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an I/O error when the handle has already been released.
+    fn directory(&self) -> std::io::Result<&Dir> {
+        self.directory
+            .as_ref()
+            .ok_or_else(|| std::io::Error::other("the scratch directory handle has been released"))
+    }
+
+    /// Remove the scratch directory after releasing its handle.
+    ///
+    /// Windows refuses to delete a directory while a handle without delete
+    /// sharing is open, and `cap_std` opens such handles, so the directory
+    /// handle is dropped first. The driver calls this after the final probe so
+    /// a removal failure is reported; `Drop` retains a best-effort fallback for
+    /// an early return.
+    ///
+    /// # Errors
+    ///
+    /// Returns an I/O error when the directory cannot be deleted.
+    fn remove(mut self) -> std::io::Result<()> {
+        self.release_directory();
+        self.parent.remove_dir_all(&self.name)?;
+        self.is_removed = true;
+        Ok(())
+    }
+
+    /// Drop the scratch directory handle so the directory can be deleted.
+    fn release_directory(&mut self) { self.directory = None; }
 }
 
 impl Drop for ScratchSnapshotDir {
     fn drop(&mut self) {
-        // Best effort: a cleanup failure must not mask the driver's own result.
+        self.release_directory();
+        if self.is_removed {
+            return;
+        }
+        // Best effort: `Drop` has no caller to report to, and panicking here
+        // would abort while unwinding from the driver's own failed assertion.
+        // `remove` reports a removal failure on the normal path instead.
         let _cleanup = self.parent.remove_dir_all(&self.name);
     }
 }
@@ -221,6 +266,10 @@ fn snapshot_mismatch_fails_until_insta_updates_the_snapshot() {
         "expected the regenerated snapshot to pass every later run:\n{}",
         child_report(&accepted)
     );
+
+    scratch
+        .remove()
+        .expect("expected the scratch snapshot directory to be removed");
 }
 
 /// Return whether `name` names a hosted workflow file.
