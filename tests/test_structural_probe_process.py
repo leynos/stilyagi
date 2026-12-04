@@ -92,6 +92,34 @@ def test_run_child_process_returns_a_failing_child_when_check_is_false() -> None
     )
 
 
+def test_run_child_process_replaces_invalid_utf8_in_captured_streams() -> None:
+    """Decode invalid UTF-8 bytes with replacement rather than raising."""
+    program = textwrap.dedent(
+        """\
+        import sys
+
+        sys.stdout.buffer.write(b"out-\\xff")
+        sys.stderr.buffer.write(b"err-\\xfe")
+        """,
+    )
+    options = _adapter_options() | {"check": False}
+
+    completed = child_process.run_child_process(
+        [sys.executable, "-c", program],
+        **options,
+    )
+
+    assert completed.returncode == 0, (
+        f"expected a successful child, got {completed.returncode}"
+    )
+    assert completed.stdout == "out-�", (
+        f"expected the invalid stdout byte replaced, got {completed.stdout!r}"
+    )
+    assert completed.stderr == "err-�", (
+        f"expected the invalid stderr byte replaced, got {completed.stderr!r}"
+    )
+
+
 def test_cold_iteration_logs_child_stderr_through_default_dependencies(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,

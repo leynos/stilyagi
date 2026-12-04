@@ -296,7 +296,7 @@ def test_measure_probe_uses_injected_source_without_file_access(
 
 
 def test_probe_corpus_reads_fixtures_once_up_front() -> None:
-    """Read every fixture into memory when the corpus is built."""
+    """Read every fixture into memory without newline translation."""
     corpus = boundary.read_probe_corpus(REPOSITORY_ROOT)
 
     assert_with_context(
@@ -304,9 +304,37 @@ def test_probe_corpus_reads_fixtures_once_up_front() -> None:
         == ["markdown", "python_docstring", "rust_doc_comment"],
         "expected one request per registered syntax",
     )
+    for request in corpus.requests:
+        raw = request.path.read_bytes()
+        assert_with_context(
+            request.source == raw.decode("utf-8"),
+            f"expected {request.path} decoded without newline translation",
+        )
+        assert_with_context(
+            request.byte_count == len(raw),
+            f"expected the byte count of {request.path} on disk",
+        )
+
+
+def test_probe_request_from_fixture_preserves_crlf(tmp_path: pathlib.Path) -> None:
+    """Keep CRLF line endings and count the bytes read from disk."""
+    fixture_path = tmp_path / "crlf.md"
+    source = "# Title\r\n\r\nBody\r\n"
+    fixture_path.write_bytes(source.encode("utf-8"))
+    fixture = boundary.StructuralFixture(
+        path=fixture_path,
+        syntax=model.Syntax.MARKDOWN,
+    )
+
+    request = boundary.ProbeRequest.from_fixture(fixture)
+
     assert_with_context(
-        all(request.source for request in corpus.requests),
-        "expected every request to carry its fixture text",
+        request.source == source,
+        f"expected CRLF preserved, got {request.source!r}",
+    )
+    assert_with_context(
+        request.byte_count == len(source.encode("utf-8")),
+        f"expected {len(source.encode('utf-8'))} bytes, got {request.byte_count}",
     )
 
 

@@ -676,6 +676,16 @@ The acceptance evidence is:
   signatures, and gives each probe module's responsibility. The tip `5bcb8c0f`
   passed all six gates with 371 Rust tests, 16 Rust doctests, 2,172 Python
   tests, and 221 doctest-module tests with 3 skipped.
+- [x] 2026-12-05: The formal pre-merge review's `Testing (Overall)` check asked
+  for two more oracles. `tests/test_structural_probe_process.py` now runs a
+  child that writes invalid UTF-8 bytes to both captured streams and asserts
+  the adapter returns U+FFFD replacements with `check=False`, rather than
+  raising `UnicodeDecodeError`; making the decode strict fails that test.
+  `tests/test_structural_probe_injection.py` now compares every corpus
+  request's source with the fixture's bytes decoded as UTF-8 and its byte count
+  with the file size, and a new case builds a request from a temporary CRLF
+  file to pin that `from_fixture` keeps `\r\n`; reading the fixture in text
+  mode instead fails that case.
 
 ## Outcomes & Retrospective
 
