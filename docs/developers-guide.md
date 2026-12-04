@@ -2910,7 +2910,7 @@ The generated configuration lives in the repository-root `typos.toml` and works
 in three layers:
 
 1. The `en-gb` locale corrects American spellings of common words, preferring
-   British forms such as *colour* and *behaviour*.
+   British forms such as _colour_ and _behaviour_.
 2. The estate-wide shared dictionary published by
    `leynos/typos-config-builder` restores Oxford spelling, which the locale
    alone would not enforce. Identity entries accept `-ize` inflections that the
