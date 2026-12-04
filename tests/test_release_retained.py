@@ -19,7 +19,7 @@ def test_a_built_name_the_release_lacks_is_reported() -> None:
 
 
 def test_a_complete_retained_build_is_accepted() -> None:
-    """A bundle beside the artefacts is evidence, not a missing artefact."""
+    """The retained set is every distribution plus the bundle that attests them."""
     release_retained.require_retained_build(
         ["a.whl", "b.whl"], {"a.whl", "b.whl", "a.sigstore.json"}
     )
@@ -28,4 +28,12 @@ def test_a_complete_retained_build_is_accepted() -> None:
 def test_an_incomplete_retained_build_is_refused() -> None:
     """Filling the gap locally would publish bytes from two builds."""
     with pytest.raises(ReleaseAssetError, match="retained build is incomplete"):
-        release_retained.require_retained_build(["a.whl", "b.whl"], {"a.whl"})
+        release_retained.require_retained_build(
+            ["a.whl", "b.whl"], {"a.whl", "a.sigstore.json"}
+        )
+
+
+def test_a_retained_build_without_a_bundle_is_refused() -> None:
+    """Distributions without their provenance cannot reach PyPI."""
+    with pytest.raises(ReleaseAssetError, match="no provenance bundle is retained"):
+        release_retained.require_retained_build(["a.whl"], {"a.whl"})

@@ -157,10 +157,9 @@ jobs:
           if-no-files-found: error
 
       - name: Smoke-test the built wheel
-        # Only the x86_64 leg can run its own wheel here: the aarch64 wheel is
-        # cross-built and needs emulation to import, and this workflow registers
-        # none. The aarch64 wheel is therefore attested and published without
-        # ever being imported; its build is proved, its runtime is not.
+        # The x86_64 leg runs its own wheel here. The aarch64 wheel is
+        # cross-built, so its runtime proof lives in verify-wheel-install,
+        # which imports it under QEMU once every leg has uploaded.
         if: matrix.arch == 'x86_64'
         shell: bash
         env:
@@ -356,6 +355,35 @@ jobs:
           "${smoke_python}" -m pip install --no-index "${wheels[0]}"
           cd "${RUNNER_TEMP}"
           "${smoke_python}" -m stilyagi.smoke
+
+      # The aarch64 wheel is cross-built, so this job is where it is run: the
+      # build proves the target compiles, and the emulated import proves the
+      # published bytes load and pass the same smoke module on the
+      # architecture their name claims. The build itself still uses the native
+      # cross toolchain; emulation is confined to this runtime proof.
+      - name: Set up QEMU for the aarch64 wheel
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130  # v3.7.0
+        with:
+          platforms: arm64
+
+      - name: Install and smoke-test the Linux aarch64 wheel under emulation
+        env:
+          DIST_DIR: dist
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          wheels=("${DIST_DIR}"/*-cp314-cp314-manylinux*aarch64*.whl)
+          if [ "${#wheels[@]}" -ne 1 ]; then
+            echo "Expected exactly one native aarch64 wheel." >&2
+            echo "Matched: ${wheels[*]:-<none>}" >&2
+            ls -al "${DIST_DIR}" >&2 || true
+            exit 1
+          fi
+          dist="$(cd "${DIST_DIR}" && pwd)"
+          docker run --rm --platform linux/arm64 \
+            --volume "${dist}:/dist:ro" \
+            python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 \
+            sh -c 'pip install --no-index /dist/*.whl && cd /tmp && python -m stilyagi.smoke'
 
       - name: Rebuild a wheel from the sdist
         # The archive is unpacked outside the checkout and built there, so the

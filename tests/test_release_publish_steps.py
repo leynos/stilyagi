@@ -137,6 +137,7 @@ def test_the_publishing_steps_name_this_repository_scripts() -> None:
     for job, step in (
         ("draft-release", "Snapshot the release assets"),
         ("draft-release", "Require the retained build to be complete"),
+        ("draft-release", "Verify the retained bundle"),
         ("publish-pypi", "Skip artefacts already on PyPI"),
         ("publish-release", "Stage the assets the release lacks"),
         ("publish-release", "Check the fetched PyPI bytes"),

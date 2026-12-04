@@ -2305,8 +2305,9 @@ section is the maintainer's view of what runs.
 `arm64` and `x86_64` wheels, and a Windows wheel, all with maturin 1.14.1. The
 `x86_64` Linux leg also builds the one source distribution with
 `uv build --sdist`; `verify-wheel-install` asserts that exactly one sdist
-exists, that the wheel installs, and that a wheel can be rebuilt from the
-sdist. The sdist is platform-independent, so building it on one leg is what
+exists, that each Linux wheel imports on the architecture it names (the
+cross-built `aarch64` wheel under QEMU), and that a wheel can be rebuilt from
+the sdist. The sdist is platform-independent, so building it on one leg is what
 keeps a run to one sdist.
 
 `.github/workflows/release.yml` runs on `v*.*.*` tags with
@@ -2318,13 +2319,13 @@ either way. `check-version` compares the tag against
 pre-release flag from the PEP 440 label; `attest` signs exactly the run's
 artefacts with `actions/attest-build-provenance` and stages the bundle under a
 run-unique name; `draft-release` creates or reuses the tag's draft and, on the
-first run, attaches the complete build and its verified bundle before anything
-is published; it then requires the retained set to hold every artefact the run
-built. `publish-pypi` uploads the retained build's bytes under Trusted
-Publishing with `skip-existing: true`, and `publish-release` fills any
-remaining release gap from PyPI's bytes, verifies both destinations hold
-identical digests, re-reads the release's own bundle to confirm it covers every
-asset there, and only then un-drafts the release.
+first run, attaches the verified bundle and then the complete build before
+anything is published; it then requires the retained set to hold every artefact
+the run built and a bundle that attests those bytes. `publish-pypi` uploads the
+retained build's bytes under Trusted Publishing with `skip-existing: true`, and
+`publish-release` fills any remaining release gap from PyPI's bytes, verifies
+both destinations hold identical digests, re-reads the release's own bundle to
+confirm it covers every asset there, and only then un-drafts the release.
 
 The reconciliation logic lives in `scripts/release_assets.py`, with the GitHub
 Release's half in `scripts/release_github_upload.py`, the coverage check on the
@@ -2350,17 +2351,19 @@ workspace a `publish-release` test runs against is laid out by
 `tests/support/release_github_workspace.py`.
 
 A release is repaired by re-running the same tag, never by cutting a new
-version. The first run retains its complete, attested build on the draft
-Release before PyPI is touched, so every later run publishes those bytes rather
-than its own rebuild, even when PyPI's index is stale or absent. Each
-filename's canonical bytes are PyPI's if it holds the name, the release's if it
-does not, and this run's rebuild only when neither destination holds anything
-at all — the genuine first release. Each destination receives only the names it
-lacks, and nothing is overwritten. A re-run of a healthy tag therefore uploads
-nothing at all — to PyPI or to the release. The run's own attestation still
-reaches the repository's attestation store, which is where the original bundle
-of any carried file is found by digest, so a bundle already on the release is
-never duplicated.
+version. The first run retains its complete build and the bundle that attests
+it on the draft Release before PyPI is touched, and verifies that bundle
+against the retained bytes, so every later run publishes those bytes rather
+than its own rebuild, even when PyPI's index is stale or absent. A partial
+retention fails before PyPI: the retained set must hold every distribution and
+a covering bundle. Each filename's canonical bytes are PyPI's if it holds the
+name, the release's if it does not, and this run's rebuild only when neither
+destination holds anything at all — the genuine first release. Each destination
+receives only the names it lacks, and nothing is overwritten. A re-run of a
+healthy tag therefore uploads nothing at all — to PyPI or to the release. The
+run's own attestation still reaches the repository's attestation store, which
+is where the original bundle of any carried file is found by digest, so a
+bundle already on the release is never duplicated.
 
 Provenance gates both destinations. An asset carried from the release to PyPI
 is verified first, pinned to this repository, the `release.yml` signer, and the

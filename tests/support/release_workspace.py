@@ -38,6 +38,9 @@ SDIST: typ.Final = "stilyagi-0.2.0.tar.gz"
 #: The run-unique bundle name ``attest`` stages.
 BUNDLE: typ.Final = "stilyagi-v0.2.0-run7-1.sigstore.json"
 
+#: The bundle an earlier run attached to the Release with its build.
+EARLIER_BUNDLE: typ.Final = "stilyagi-v0.2.0-run6-1.sigstore.json"
+
 #: ``draft-release``'s scripted steps, in workflow order. Each publishes into
 #: the directory the one before it filled, so they are a sequence, not a set.
 #: The first run retains its complete build on the Release before the snapshot;
@@ -48,6 +51,7 @@ DRAFT_STEPS: typ.Final = (
     "Snapshot the release assets",
     "Verify the carried assets' provenance",
     "Require the retained build to be complete",
+    "Verify the retained bundle",
 )
 
 #: ``publish-pypi``'s scripted steps, in workflow order.
@@ -169,6 +173,10 @@ def seed_release(
     for directory, names in ((fake.pypi, pypi), (fake.github, github)):
         for name in names:
             (directory / name).write_bytes(CANONICAL[name])
+    if github:
+        write_bundle(
+            fake.github, EARLIER_BUNDLE, {name: CANONICAL[name] for name in github}
+        )
 
 
 __all__ = [

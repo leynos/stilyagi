@@ -56,6 +56,7 @@ STRICT_VERIFY: typ.Final = {
     "draft-release": (
         "Retain the complete build on the draft release",
         "Verify the carried assets' provenance",
+        "Verify the retained bundle",
     ),
     "publish-release": ("Verify the upload set's provenance",),
 }
@@ -144,12 +145,13 @@ def test_the_first_run_retains_the_complete_build_before_pypi() -> None:
     retain = step(job, "Retain the complete build on the draft release")
     assert retain.get("if") == "steps.create.outputs.created == 'true'", retain
     script = step_script(job, "Retain the complete build on the draft release")
-    assert "dist/publish/*" in script, script
-    assert 'gh release upload "${GITHUB_REF_NAME}"' in script, script
+    bundle_upload = 'gh release upload "${GITHUB_REF_NAME}" "${verified[@]}"'
+    distribution_upload = 'gh release upload "${GITHUB_REF_NAME}" dist/publish/*'
+    assert script.index(bundle_upload) < script.index(distribution_upload), script
 
 
 def test_the_retained_build_is_checked_before_the_publishing_jobs() -> None:
-    """A name the Release lacks must stop the run before PyPI is touched."""
+    """A gap in the retained build must stop the run before PyPI is touched."""
     job = workflow_job(DOCUMENT, "draft-release")
     steps = job.get("steps")
     assert isinstance(steps, list), "steps must be a list"
@@ -160,8 +162,14 @@ def test_the_retained_build_is_checked_before_the_publishing_jobs() -> None:
     assert names.index("Require the retained build to be complete") > (
         names.index("Verify the carried assets' provenance")
     ), names
+    assert names.index("Verify the retained bundle") > (
+        names.index("Require the retained build to be complete")
+    ), names
     completeness = step_script(job, "Require the retained build to be complete")
     assert "release_assets_cli require-retained" in completeness, completeness
+    bundle = step_script(job, "Verify the retained bundle")
+    assert "release_assets_cli check-bundle" in bundle, bundle
+    assert "gh attestation verify" in bundle, bundle
 
 
 @pytest.mark.parametrize(("job", "needs"), sorted(EXPECTED_JOBS.items()))

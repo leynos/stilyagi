@@ -7,9 +7,10 @@
 # are the ones already published: PyPI's first, then an existing asset on the
 # tag's GitHub Release, and this run's freshly built and attested file only
 # when neither destination has the name. The first run of a tag attaches its
-# complete build to the draft Release before uploading to PyPI, so every later
-# run publishes from those retained bytes rather than its rebuild -- even when
-# PyPI's index is stale or absent. Each destination receives only the names it
+# complete build and the bundle attesting it to the draft Release before
+# uploading to PyPI, so every later run publishes from those retained bytes
+# rather than its rebuild -- even when PyPI's index is stale or absent. Each
+# destination receives only the names it
 # lacks, nothing is overwritten, and the release stays a draft until both hold
 # the same digests. The decisions live in `scripts/release_assets.py`; every
 # network call stays in these steps' `curl` and `gh` invocations.
@@ -284,7 +285,12 @@ jobs:
             echo "No staged bundle attests every artefact of this build." >&2
             exit 1
           fi
-          gh release upload "${GITHUB_REF_NAME}" dist/publish/* "${verified[@]}"
+          # The bundle goes first, in its own upload. Either interruption the
+          # next run can see is then safe: a bundle without every distribution
+          # fails the name check, and distributions without the bundle fail the
+          # bundle check. Neither state reaches PyPI.
+          gh release upload "${GITHUB_REF_NAME}" "${verified[@]}"
+          gh release upload "${GITHUB_REF_NAME}" dist/publish/*
 
       - name: Snapshot the release assets
         id: snapshot
@@ -329,6 +335,51 @@ jobs:
           set -euo pipefail
           PYTHONPATH=scripts python3 -m release_assets_cli require-retained \
             --publish dist/publish --assets github-state/assets.json
+
+      # The bundle is the provenance a consumer checks, and PyPI must not
+      # receive the retained bytes unless the Release's own bundle verifies
+      # against them. This is the check `publish-release` makes after the
+      # upload, asked here before the first byte reaches PyPI. The verifier
+      # hashes the file it is handed and cannot be asked about a name, so the
+      # carried distributions downloaded by the snapshot are the set each
+      # bundle is asked about.
+      - name: Verify the retained bundle
+        id: retained-bundle
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          mkdir -p github-state/bundles github-state/held-verified
+          PYTHONPATH=scripts python3 -m release_assets_cli bundles \
+            --publish dist/publish --assets github-state/assets.json \
+            > github-state/bundle-names.txt
+          while IFS= read -r name; do
+            [ -n "${name}" ] || continue
+            gh release download "${GITHUB_REF_NAME}" --pattern "${name}" \
+              --dir github-state/bundles
+          done < github-state/bundle-names.txt
+          for bundle in github-state/bundles/*.sigstore.json; do
+            verified="yes"
+            for file in github-state/files/*; do
+              [ -e "${file}" ] || continue
+              if ! gh attestation verify "${file}" \
+                --bundle "${bundle}" \
+                --repo "${GH_REPO}" \
+                --signer-workflow "${GH_REPO}/.github/workflows/release.yml" \
+                --source-ref "${GITHUB_REF}" \
+                --deny-self-hosted-runners \
+                > /dev/null 2> retained-verify.txt < /dev/null; then
+                verified=""
+                cat retained-verify.txt >&2
+                break
+              fi
+            done
+            if [ -n "${verified}" ]; then
+              cp "${bundle}" github-state/held-verified/
+            fi
+          done
+          PYTHONPATH=scripts python3 -m release_assets_cli check-bundle \
+            --publish dist/publish --assets github-state/assets.json \
+            --provenance github-state/held-verified
 
       - name: Hand the release state to the publishing jobs
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1

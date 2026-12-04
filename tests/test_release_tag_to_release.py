@@ -212,34 +212,55 @@ def test_a_pypi_hand_off_missing_a_name_keeps_the_release_a_draft(
 
 
 @requires_bash
-def test_a_release_whose_bundle_does_not_cover_it_is_never_published(
+def test_a_retained_bundle_that_does_not_cover_the_build_is_refused_before_pypi(
     workspace: Workspace,
 ) -> None:
-    """A corrupted attestation cannot be completed into a published release.
+    """The Release's own evidence is checked before PyPI receives anything.
 
-    Both destinations hold the same canonical bytes, so staging has nothing to
-    do; what is wrong is the Release's own evidence. Its bundle names the
-    rebuild rather than the bytes it carries, so no verified statement covers
-    the release and ``publish-release`` refuses. The draft stays a draft.
-
-    This seeds a state a clean run cannot reach. It is the defensive half of
-    the contract: whatever puts an asset on the Release, the release is not
-    published unless one statement covers everything it holds.
+    The retained distributions are one build and the retained bundle names
+    another, so no verified statement covers the bytes PyPI would receive.
+    The run must stop in ``draft-release``, leaving PyPI empty and the Release
+    a draft.
     """
     work, fake, _publish_dir = workspace
     record_state(fake, draft=True, prerelease=False)
-    hold(fake, FIRST, FIRST)
+    hold(fake, {}, FIRST)
     write_bundle(fake.github, EARLIER_BUNDLE, SECOND)
     stage_build(work, fake, SECOND, SECOND_BUNDLE)
 
     sent, _ = publish_tag(work, fake)
-    assert sent.returncode == 0, sent.stderr
-
-    stage_build(work, fake, SECOND, SECOND_BUNDLE)
-    finished = finish_tag(work, fake)
-    assert finished.returncode == 1, finished.stdout
-    assert "provenance bundle" in finished.stderr, finished.stderr
+    assert sent.returncode == 1, sent.stdout
+    assert "no attestations found" in sent.stderr, sent.stderr
+    assert not any(fake.pypi.iterdir()), sorted(
+        path.name for path in fake.pypi.iterdir()
+    )
     assert published(fake)["draft"] is True, "a corrupted release must not be published"
+
+
+@requires_bash
+def test_a_retained_release_without_a_bundle_refuses_before_pypi(
+    workspace: Workspace,
+) -> None:
+    """An interrupted retention cannot send bytes PyPI could never attest.
+
+    If the first run uploaded every distribution but not the bundle, the
+    Release's holdings alone look complete to a name-only check. The retained
+    build must include its bundle, so the re-run stops before PyPI and the
+    operator can delete the incomplete draft and re-run the tag.
+    """
+    work, fake, _publish_dir = workspace
+    record_state(fake, draft=True, prerelease=False)
+    hold(fake, {}, FIRST)
+    stage_build(work, fake, SECOND, SECOND_BUNDLE)
+
+    sent, _ = publish_tag(work, fake)
+    assert sent.returncode == 1, sent.stdout
+    assert "retained build is incomplete" in sent.stderr, sent.stderr
+    assert "no provenance bundle is retained" in sent.stderr, sent.stderr
+    assert not any(fake.pypi.iterdir()), sorted(
+        path.name for path in fake.pypi.iterdir()
+    )
+    assert published(fake)["draft"] is True, "the release must still be unpublished"
 
 
 @requires_bash

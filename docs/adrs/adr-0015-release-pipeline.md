@@ -65,17 +65,18 @@ jobs:
 - `build-linux` builds `x86_64` and `aarch64` wheels in a matrix. The
   `aarch64` wheel is cross-compiled in the pinned `manylinux_2_28-cross`
   container, whose aarch64 toolchain runs natively on the x86_64 runner, so no
-  emulation is involved. Only the `x86_64` leg also builds the one sdist, with
-  `uv build --sdist`, so exactly one source distribution exists per run. Both
-  legs build through maturin 1.14.1 against `manylinux_2_28`. Because this
-  workflow registers no emulation, only the `x86_64` wheel is imported before
-  publication; the `aarch64` wheel is proved to build, not to run.
+  emulation is involved in the build. Only the `x86_64` leg also builds the one
+  sdist, with `uv build --sdist`, so exactly one source distribution exists per
+  run. Both legs build through maturin 1.14.1 against `manylinux_2_28`.
 - `build-hosted` builds the macOS `arm64` and `x86_64` wheels and the Windows
   wheel, since each of those targets needs its own runner.
-- `verify-wheel-install` proves the host's wheel installs and that the sdist
+- `verify-wheel-install` proves the published wheels run and that the sdist
   rebuilds. It is the step that makes "the sdist is publishable" a tested claim
-  rather than an assumption. It matches the wheel by `uname -m`, so on an
-  x86_64 runner it smokes the x86_64 wheel only.
+  rather than an assumption. It imports the `x86_64` wheel directly, registers
+  QEMU, and imports the cross-built `aarch64` wheel in an arm64
+  `python:3.14-slim` container. The build stays native; emulation is confined
+  to that runtime proof, so a wheel a platform cannot load is never published
+  as if it could.
 
 `smoke.yml` keeps a job named `release-smoke`, which now delegates to this
 workflow instead of repeating a matrix of its own. The smoke workflow therefore
@@ -112,12 +113,12 @@ It has six jobs:
   `stilyagi-${GITHUB_REF_NAME}-run${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}`, so a
   second run adds a record rather than colliding with the first.
 - `draft-release` creates the tag's release as a draft, or reuses one that
-  already exists. On a first run it attaches the complete build and its
-  verified bundle to the draft before anything is published, and on every run
-  it downloads the assets the Release already holds, verifies their provenance,
-  and requires the retained set to hold every artefact this run built. Each
-  asset is pinned to this repository, to `release.yml` as the signer, and to
-  the tag's ref.
+  already exists. On a first run it attaches the verified bundle and then the
+  complete build to the draft before anything is published, and on every run it
+  downloads the assets the Release already holds, verifies their provenance,
+  and requires the retained set to hold every artefact this run built plus a
+  bundle that attests those bytes. Each asset is pinned to this repository, to
+  `release.yml` as the signer, and to the tag's ref.
 - `publish-pypi` uploads through `pypa/gh-action-pypi-publish` under Trusted
   Publishing, with `skip-existing: true`, sending the retained build's bytes
   for every name PyPI lacks, and refuses to carry an asset whose verified
@@ -270,17 +271,24 @@ both leave the Release's own holdings intact, so they can no longer license a
 rebuild.
 
 `draft-release` checks the retained set is complete before handing it on
-(`release_assets_cli require-retained`): every name this run built must be on
-the Release, or the run fails before PyPI is touched. A partial retention is
-the one state retention cannot repair automatically, and it fails closed. Its
-repair depends on what PyPI holds. If PyPI holds none of the tag's names,
-nothing has been published: delete the incomplete draft and re-run the tag,
-because the workflow never uploads before retention completes. If PyPI holds
-some names, the workflow cannot have produced that state itself — it attaches
-the complete set before uploading — so the draft was damaged after publication
-began. An operator can attach PyPI's bytes for the names it holds to the draft
-and re-run; a name held by neither destination has no recoverable bytes, so
-that tag cannot be completed and a new version is the only route.
+(`release_assets_cli require-retained`): every distribution this run built must
+be on the Release, and the Release must hold a provenance bundle, or the run
+fails before PyPI is touched. The bundle is uploaded before the distributions,
+so either interruption is visible to that check: a bundle without every
+distribution fails the name test, and distributions without the bundle fail the
+bundle test. `draft-release` then verifies the retained bundle against the
+retained distributions (`release_assets_cli check-bundle`); a bundle that does
+not attest those bytes stops the run too. A partial retention is the one state
+retention cannot repair automatically, and it fails closed with PyPI still
+empty. Its repair depends on what PyPI holds. If PyPI holds none of the tag's
+names, nothing has been published: delete the incomplete draft and re-run the
+tag, because the workflow never uploads before retention completes. If PyPI
+holds some names, the workflow cannot have produced that state itself — it
+attaches the complete set and verifies the bundle before uploading — so the
+draft was damaged after publication began. An operator can attach PyPI's bytes
+for the names it holds to the draft and re-run; a name held by neither
+destination has no recoverable bytes, so that tag cannot be completed and a new
+version is the only route.
 
 The guard's predicate is provenance, not count. A run that fills a gap from the
 Release sends bytes an earlier run built and signed (`Source.GITHUB`); a run
