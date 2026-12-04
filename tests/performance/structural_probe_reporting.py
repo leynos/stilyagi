@@ -85,5 +85,6 @@ def _integer_median(ordered: cabc.Sequence[int]) -> int:
     """Return the exact median, flooring an even-length mean in integer space."""
     middle = len(ordered) // 2
     if len(ordered) % 2:
-        return ordered[middle]
+        # ``bool`` is an ``int`` subtype, so convert rather than leak it.
+        return int(ordered[middle])
     return (ordered[middle - 1] + ordered[middle]) // 2

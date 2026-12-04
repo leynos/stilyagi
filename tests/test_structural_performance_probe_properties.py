@@ -64,6 +64,20 @@ def test_summarize_durations_keeps_an_exact_median_above_float_precision() -> No
     )
 
 
+def test_summarize_durations_returns_a_plain_int_for_boolean_input() -> None:
+    """A bool is an int subtype, but the summary must expose a plain ``int``."""
+    summary = structural_probe.summarize_durations([True])
+
+    assert_with_context(
+        type(summary["median"]) is int,
+        "expected a boolean middle value to be converted to int",
+    )
+    assert_with_context(
+        summary["median"] == 1,
+        "expected the boolean's integer value",
+    )
+
+
 @hyp.given(durations=DURATIONS)
 @hyp.settings(max_examples=64)
 def test_summarize_durations_reports_the_actual_minimum_and_maximum(
