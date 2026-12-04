@@ -154,12 +154,7 @@ def build_report(
         entrypoint=ENTRYPOINT,
         environment=environment_provider(),
         corpus=CorpusPayload(
-            fixture_paths=[
-                request.normalized_path
-                if request.normalized_path is not None
-                else normalize_repository_path(request.path, corpus.root)
-                for request in requests
-            ],
+            fixture_paths=list(corpus.normalized_paths),
             file_count=len(requests),
             total_bytes=sum(request.byte_count for request in requests),
             per_syntax={
@@ -287,7 +282,16 @@ def _child_run(args: argparse.Namespace) -> int:
 
     source = args.text
     if source == STDIN_TEXT_SENTINEL:
-        source = sys.stdin.read()
+        # Read bytes and decode UTF-8 explicitly: `sys.stdin` uses the stream
+        # encoding, which a caller's `PYTHONIOENCODING` can change, while the
+        # parent always writes UTF-8. The fallback covers in-process tests that
+        # replace `sys.stdin` with a text-only double.
+        stdin_buffer = getattr(sys.stdin, "buffer", None)
+        source = (
+            stdin_buffer.read().decode("utf-8")
+            if stdin_buffer is not None
+            else sys.stdin.read()
+        )
     elif source is None:
         # Match `ProbeRequest.from_fixture`: no newline translation, so a
         # manual reproduction measures the same text as an automated run.

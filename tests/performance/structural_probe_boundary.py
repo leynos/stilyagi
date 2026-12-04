@@ -215,10 +215,6 @@ class ProbeRequest:
         The extractor syntax applied to ``source``.
     byte_count:
         Size reported for ``source`` in the run payload.
-    normalized_path:
-        Repository-relative POSIX path recorded when the corpus is built. When
-        present, report construction uses it instead of resolving the path
-        again, so measuring and reporting inspect no filesystem metadata.
 
     Examples
     --------
@@ -236,24 +232,15 @@ class ProbeRequest:
     source: str
     syntax: model.Syntax
     byte_count: int
-    normalized_path: str | None = None
 
     @classmethod
-    def from_fixture(
-        cls,
-        fixture: StructuralFixture,
-        *,
-        root: pathlib.Path | None = None,
-    ) -> ProbeRequest:
+    def from_fixture(cls, fixture: StructuralFixture) -> ProbeRequest:
         """Read one fixture into a request that repeats no file access.
 
         Parameters
         ----------
         fixture:
             The fixture whose text, syntax, and size the request carries.
-        root:
-            When supplied, the root the fixture path is normalized against, so
-            later reporting can use the recorded path without resolving it.
 
         Returns
         -------
@@ -279,9 +266,6 @@ class ProbeRequest:
             source=raw.decode("utf-8"),
             syntax=fixture.syntax,
             byte_count=len(raw),
-            normalized_path=(
-                None if root is None else normalize_repository_path(fixture.path, root)
-            ),
         )
 
     def as_fixture(self) -> StructuralFixture:
@@ -316,6 +300,14 @@ class ProbeCorpus:
     requests:
         Fixtures read into memory, in the order they should be measured.
 
+    Notes
+    -----
+    ``normalized_paths`` is derived when the corpus is built: it holds each
+    request's repository-relative POSIX path. Measurement and reporting use
+    those recorded paths, so they resolve no path of their own, including for
+    a request a caller constructed directly. Path validation and symlink
+    containment happen here, at the corpus boundary.
+
     Examples
     --------
     >>> corpus = read_probe_corpus(repository_root())
@@ -325,6 +317,18 @@ class ProbeCorpus:
 
     root: pathlib.Path
     requests: tuple[ProbeRequest, ...]
+    normalized_paths: tuple[str, ...] = dc.field(init=False, default=())
+
+    def __post_init__(self) -> None:
+        """Record each request's repository-relative path once, up front."""
+        object.__setattr__(
+            self,
+            "normalized_paths",
+            tuple(
+                normalize_repository_path(request.path, self.root)
+                for request in self.requests
+            ),
+        )
 
     @property
     def fixtures(self) -> tuple[StructuralFixture, ...]:
@@ -380,7 +384,5 @@ def read_probe_corpus(root: pathlib.Path) -> ProbeCorpus:
         logger.debug("fixture discovered: path=%s", fixture.path.resolve())
     return ProbeCorpus(
         root=root,
-        requests=tuple(
-            ProbeRequest.from_fixture(fixture, root=root) for fixture in fixtures
-        ),
+        requests=tuple(ProbeRequest.from_fixture(fixture) for fixture in fixtures),
     )

@@ -268,6 +268,7 @@ def _measure_cold_iteration(
             cwd=root,
             capture_output=True,
             text=True,
+            encoding="utf-8",
             input=request.source,
         )
     except subprocess.CalledProcessError as exc:
@@ -293,10 +294,12 @@ def _child_command(request: probe.ProbeRequest) -> list[str]:
 
     The source text travels on standard input, so it is not re-parsed by a
     shell or by the child's `argparse`, and it may contain NUL characters or be
-    larger than the platform's per-argument limit. ``path`` still travels so
-    error messages name the fixture and a manual reproduction can fall back to
-    the file. The single ``--text=-`` element is bound to its flag, so the child
-    sees one value and knows to read standard input.
+    larger than the platform's per-argument limit. The runner encodes stdin as
+    UTF-8 and the child decodes those bytes as UTF-8, so a stream encoding
+    configured for the child cannot change the measured text. ``path`` still
+    travels so error messages name the fixture and a manual reproduction can
+    fall back to the file. The single ``--text=-`` element is bound to its flag,
+    so the child sees one value and knows to read standard input.
 
     Returns
     -------

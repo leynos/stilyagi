@@ -13,13 +13,16 @@ Run this module with:
 """
 
 import pathlib
+import typing as typ
 
 import pytest
 from stilyagi import model
 
 from tests.performance import structural_probe_boundary as boundary
 from tests.performance import structural_probe_execution as execution
+from tests.performance.structural_probe_reporting import EnvironmentPayload
 from tests.support.assertions import assert_with_context
+from tests.support.structural_probe_stubs import StubRunner
 
 REPOSITORY_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -173,3 +176,66 @@ def test_warm_mode_reports_a_non_uniform_clock_difference(
         clock.calls == 2,
         f"expected two clock reads, got {clock.calls}",
     )
+
+
+def test_measurement_resolves_no_paths_and_reads_no_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Measure a prevalidated corpus without touching filesystem metadata.
+
+    The request is constructed directly rather than read from a fixture, so
+    this covers callers that supply their own text. Building the corpus records
+    each repository-relative path and byte count while path resolution is still
+    allowed. Measurement and reporting then use those values, so they resolve
+    no path, stat no file, and read no fixture content.
+    """
+    source = "# Synthetic heading\n"
+    request = boundary.ProbeRequest(
+        path=REPOSITORY_ROOT / boundary.MARKDOWN_FIXTURE,
+        source=source,
+        syntax=model.Syntax.MARKDOWN,
+        byte_count=len(source.encode()),
+    )
+    corpus = boundary.ProbeCorpus(root=REPOSITORY_ROOT, requests=(request,))
+    assert_with_context(
+        corpus.normalized_paths == (boundary.MARKDOWN_FIXTURE.as_posix(),),
+        f"expected the recorded corpus path, got {corpus.normalized_paths}",
+    )
+    runner = StubRunner(stdout='{"duration_ns": 5}')
+
+    def pinned_environment() -> EnvironmentPayload:
+        """Report fixed environment metadata without consulting the platform."""
+        return EnvironmentPayload(platform="TestOS", python="3.99")
+
+    dependencies = boundary.ProbeDependencies(
+        subprocess_runner=runner,
+        environment_provider=pinned_environment,
+    )
+
+    def forbidden(*args: object, **kwargs: object) -> typ.NoReturn:
+        """Fail the test if measurement touches a filesystem API."""
+        msg = "measurement must not touch filesystem metadata"
+        raise AssertionError(msg)
+
+    for name in ("read_text", "read_bytes", "resolve", "stat"):
+        monkeypatch.setattr(pathlib.Path, name, forbidden)
+
+    for mode in ("cold", "warm"):
+        report = execution.measure_probe(
+            mode=mode,
+            iterations=1,
+            corpus=corpus,
+            dependencies=dependencies,
+        )
+        assert_with_context(
+            report["corpus"]["file_count"] == len(corpus.requests),
+            f"expected {len(corpus.requests)} files in {mode} mode",
+        )
+        assert_with_context(
+            all(
+                not pathlib.PurePath(path).is_absolute()
+                for path in report["corpus"]["fixture_paths"]
+            ),
+            f"expected repository-relative paths in {mode} mode, "
+            f"got {report['corpus']['fixture_paths']}",
+        )

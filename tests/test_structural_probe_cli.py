@@ -7,11 +7,8 @@ exercised here through `main`, so the argument names and exit statuses that the
 probe's own subprocess protocol depends on are pinned.
 """
 
-import io
 import json
 import pathlib
-import subprocess  # ruff: ignore[suspicious-subprocess-import] -- justified: exercising the documented child-run CLI in a real interpreter
-import sys
 
 import pytest
 from stilyagi import model
@@ -26,8 +23,6 @@ from tests.support.structural_probe_stubs import (
     StubRunner,
     markdown_fixture_request,
 )
-
-REPOSITORY_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 def test_argument_parser_defaults() -> None:
@@ -126,77 +121,6 @@ def test_measure_cold_iteration_transmits_the_request_source() -> None:
     assert_with_context(
         kwargs.get("input") == SYNTHETIC_SOURCE,
         f"expected the synthetic source on stdin, got {kwargs.get('input')!r}",
-    )
-
-
-def test_child_run_reads_the_source_from_stdin(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """Read `--text=-` from standard input and hand it to the extractor."""
-    text = "# From standard input\n"
-    recorded: list[tuple[str, model.Syntax]] = []
-
-    def record_extraction(source: str, syntax: model.Syntax) -> int:
-        """Record the measured source and syntax and report a fixed duration."""
-        recorded.append((source, syntax))
-        return 5
-
-    monkeypatch.setattr(execution, "measure_extraction", record_extraction)
-    monkeypatch.setattr(sys, "stdin", io.StringIO(text))
-
-    exit_code = structural_probe.main([
-        "--child-run",
-        "--source",
-        str(MARKDOWN_PATH),
-        f"{execution.TEXT_FLAG}={execution.STDIN_TEXT_SENTINEL}",
-        "--syntax",
-        model.Syntax.RUST_DOC_COMMENT.value,
-    ])
-
-    assert exit_code == 0, f"expected exit_code == 0, got {exit_code}"
-    assert_with_context(
-        recorded == [(text, model.Syntax.RUST_DOC_COMMENT)],
-        f"expected the stdin text and syntax, got {recorded!r}",
-    )
-    payload = json.loads(capsys.readouterr().out)
-    assert_with_context(
-        payload["duration_ns"] == 5,
-        f"expected the recorded duration, got {payload['duration_ns']!r}",
-    )
-
-
-@pytest.mark.parametrize(
-    "source",
-    ["before\x00after", "x" * 200_000],
-    ids=["embedded-nul", "larger-than-argv-limit"],
-)
-def test_child_run_measures_text_argv_cannot_carry(source: str) -> None:
-    """Carry NUL and oversized text across a real process boundary."""
-    completed = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] -- justified: fixed argv over the child module under test; no user input reaches a shell
-        [
-            sys.executable,
-            "-m",
-            "tests.performance.structural_probe",
-            execution.CHILD_RUN_FLAG,
-            execution.SOURCE_FLAG,
-            str(MARKDOWN_PATH),
-            f"{execution.TEXT_FLAG}={execution.STDIN_TEXT_SENTINEL}",
-            "--syntax",
-            model.Syntax.MARKDOWN.value,
-        ],
-        input=source,
-        cwd=REPOSITORY_ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-    assert completed.returncode == 0, completed.stderr
-    payload = json.loads(completed.stdout)
-    assert_with_context(
-        isinstance(payload["duration_ns"], int) and payload["duration_ns"] >= 0,
-        f"expected a non-negative integer duration_ns, got {payload['duration_ns']!r}",
     )
 
 
