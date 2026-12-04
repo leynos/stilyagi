@@ -78,6 +78,42 @@ def _require_carried_asset(
         raise ReleaseAssetError(msg) from error
 
 
+def _rebuilt_uploads(decided: Plan) -> list[str]:
+    """Return the names this run would add from its own rebuild."""
+    return sorted(
+        name
+        for name, source in decided.canonical.items()
+        if source is Source.LOCAL and name in decided.pypi_uploads
+    )
+
+
+def _earlier_run_evidence(
+    decided: Plan,
+    on_pypi: cabc.Collection[str],
+    on_github: cabc.Collection[str],
+) -> list[str]:
+    """Describe each destination holding that proves an earlier run began."""
+    held = sorted(set(on_pypi) & set(decided.canonical))
+    evidence = [f"PyPI holds {', '.join(held)}"] if held else []
+    if on_github:
+        evidence.append("the GitHub Release holds the tag's retained build")
+    return evidence
+
+
+def _mixed_release_refusal(
+    rebuilt: cabc.Collection[str], evidence: cabc.Collection[str]
+) -> str:
+    """State why a rebuild may not join an earlier run's bytes."""
+    return (
+        f"refusing to add this run's rebuild ({', '.join(sorted(rebuilt))}) "
+        f"beside an earlier run of the tag ({'; '.join(evidence)}). Every "
+        "artefact must come from the build retained on the Release; this "
+        "run's bytes would leave PyPI holding two builds, and a published "
+        "filename can never be replaced. The tag cannot be completed until "
+        "the Release holds that build's complete set."
+    )
+
+
 def _refuse_rebuild_beside_an_earlier_build(
     decided: Plan,
     on_pypi: cabc.Collection[str],
@@ -112,28 +148,10 @@ def _refuse_rebuild_beside_an_earlier_build(
         If either destination evidences an earlier run of the tag and this
         run would add one of its own built bytes to PyPI.
     """
-    rebuilt = sorted(
-        name
-        for name, source in decided.canonical.items()
-        if source is Source.LOCAL and name in decided.pypi_uploads
-    )
-    on_tag = sorted(set(on_pypi) & set(decided.canonical))
-    if not rebuilt or not (on_tag or on_github):
-        return
-    evidence = []
-    if on_tag:
-        evidence.append(f"PyPI holds {', '.join(on_tag)}")
-    if on_github:
-        evidence.append("the GitHub Release holds the tag's retained build")
-    msg = (
-        f"refusing to add this run's rebuild ({', '.join(rebuilt)}) beside an "
-        f"earlier run of the tag ({'; '.join(evidence)}). Every artefact must "
-        "come from the build retained on the Release; this run's bytes would "
-        "leave PyPI holding two builds, and a published filename can never "
-        "be replaced. The tag cannot be completed until the Release holds "
-        "that build's complete set."
-    )
-    raise ReleaseAssetError(msg)
+    rebuilt = _rebuilt_uploads(decided)
+    evidence = _earlier_run_evidence(decided, on_pypi, on_github)
+    if rebuilt and evidence:
+        raise ReleaseAssetError(_mixed_release_refusal(rebuilt, evidence))
 
 
 def stage_pypi(
