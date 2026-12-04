@@ -685,7 +685,9 @@ The acceptance evidence is:
   request's source with the fixture's bytes decoded as UTF-8 and its byte count
   with the file size, and a new case builds a request from a temporary CRLF
   file to pin that `from_fixture` keeps `\r\n`; reading the fixture in text
-  mode instead fails that case.
+  mode instead fails that case. The repair tip `2cf9ed6a` passed all six gates
+  with 371 Rust tests, 16 Rust doctests, 2,174 Python tests, and 221
+  doctest-module tests with 3 skipped.
 
 ## Outcomes & Retrospective
 
