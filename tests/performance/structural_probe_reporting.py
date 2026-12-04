@@ -12,7 +12,6 @@ boundary module imports the environment payload type for its provider, and the
 snapshot tests reach the redaction path through the facade.
 """
 
-import statistics
 import typing as typ
 
 if typ.TYPE_CHECKING:
@@ -89,9 +88,17 @@ def summarize_durations(durations_ns: cabc.Sequence[int]) -> SummaryNs:
     ordered = sorted(durations_ns)
     return SummaryNs(
         min=ordered[0],
-        median=int(statistics.median(ordered)),
+        median=_integer_median(ordered),
         max=ordered[-1],
     )
+
+
+def _integer_median(ordered: cabc.Sequence[int]) -> int:
+    """Return the exact median, flooring an even-length mean in integer space."""
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[middle]
+    return (ordered[middle - 1] + ordered[middle]) // 2
 
 
 def redact_report(report: ReportPayload) -> ReportPayload:
