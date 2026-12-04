@@ -29,24 +29,39 @@ if typ.TYPE_CHECKING:
 FILE_BYTES = st.integers(min_value=0, max_value=2048)
 
 #: A single clock reading in nanoseconds. Non-negative because a clock never
-#: runs backwards, and bounded well below ``2**53`` because
-#: ``statistics.median`` averages an even-length sequence in floating point:
-#: beyond that range the mean is no longer exact, so a generated reading could
-#: put the median outside its own extremes for reasons that have nothing to do
-#: with the helper. One thousand seconds is far longer than any probe run.
-DURATION_NS = st.integers(min_value=0, max_value=10**12)
+#: runs backwards. The summary computes its median with integer arithmetic, so
+#: the full non-negative range is valid, including readings above ``2**53``
+#: where a floating-point mean would lose precision.
+DURATION_NS = st.integers(min_value=0)
+
+#: One summary's readings: at least one, because ``summarize_durations``
+#: rejects an empty sequence, and few enough to keep 64 examples cheap.
+DURATIONS = st.lists(DURATION_NS, min_size=1, max_size=8)
+
+#: A run's clock reading. Bounded because the report converts the median to a
+#: float for throughput; one thousand seconds keeps that conversion finite and
+#: is far longer than any probe run.
+RUN_DURATION_NS = st.integers(min_value=0, max_value=10**12)
 
 #: One run's readings: at least one, because ``build_report`` documents that
 #: every run carries a duration, and few enough to keep 64 examples cheap.
-DURATIONS = st.lists(DURATION_NS, min_size=1, max_size=8)
+RUN_DURATIONS = st.lists(RUN_DURATION_NS, min_size=1, max_size=8)
+
+
+def _portable_component(segment: str) -> str:
+    """Return a component Windows cannot mistake for a device name."""
+    return f"f-{segment}"
+
 
 #: Plain ASCII segments keep the path invariant about separators rather than
-#: about which Unicode code points the host filesystem happens to accept.
+#: about which Unicode code points the host filesystem happens to accept. The
+#: fixed prefix keeps a generated ``con`` or ``nul`` from naming a Windows
+#: reserved device.
 PATH_COMPONENT = st.text(
     alphabet="abcdefghijklmnopqrstuvwxyz0123456789-_",
     min_size=1,
     max_size=8,
-)
+).map(_portable_component)
 
 #: A relative path with ordinary POSIX separators.
 RELATIVE_PATH = st.lists(PATH_COMPONENT, min_size=1, max_size=4).map("/".join)
@@ -61,39 +76,45 @@ RUNS = st.lists(
         mode=st.sampled_from(("cold", "warm")),
         syntax=SYNTAXES,
         byte_count=FILE_BYTES,
-        durations_ns=DURATIONS.map(tuple),
+        durations_ns=RUN_DURATIONS.map(tuple),
     ),
     max_size=4,
 )
 
 
 @st.composite
-def fixture_corpora(draw: st.DrawFn) -> list[tuple[pathlib.Path, int]]:
-    """Draw a corpus of distinct files that cannot collide on disk.
+def fixture_corpora(
+    draw: st.DrawFn,
+) -> list[tuple[pathlib.Path, int, model.Syntax]]:
+    """Draw distinct files with distinct syntaxes that cannot collide on disk.
 
     Every fixture gets its own top-level directory, so no generated path is
     ever a directory prefix of another. Drawing arbitrary relative paths
     instead lets Hypothesis find pairs such as ``0`` and ``0/0``, which
-    cannot both be files.
+    cannot both be files. Syntaxes are drawn without replacement because
+    ``build_report`` documents one fixture per syntax for an unambiguous
+    per-syntax total.
 
     Returns
     -------
     list
-        One ``(relative_path, byte_count)`` pair per fixture.
+        One ``(relative_path, byte_count, syntax)`` triple per fixture.
     """
-    count = draw(st.integers(min_value=0, max_value=4))
+    count = draw(st.integers(min_value=0, max_value=len(tuple(model.Syntax))))
+    syntaxes = draw(st.lists(SYNTAXES, min_size=count, max_size=count, unique=True))
     return [
         (
             pathlib.Path(f"fixture-{index}") / draw(RELATIVE_PATH),
             draw(FILE_BYTES),
+            syntax,
         )
-        for index in range(count)
+        for index, syntax in enumerate(syntaxes)
     ]
 
 
 def create_corpus(
     root: pathlib.Path,
-    fixture_specs: cabc.Iterable[tuple[pathlib.Path, int]],
+    fixture_specs: cabc.Iterable[tuple[pathlib.Path, int, model.Syntax]],
 ) -> tuple[structural_probe.StructuralFixture, ...]:
     """Write one file per spec beneath ``root`` and describe each as a fixture.
 
@@ -102,27 +123,26 @@ def create_corpus(
     root:
         Directory the generated corpus is written under.
     fixture_specs:
-        One ``(relative_path, byte_count)`` pair per fixture to create.
+        One ``(relative_path, byte_count, syntax)`` triple per fixture to
+        create.
 
     Returns
     -------
     tuple[StructuralFixture, ...]
-        One Markdown fixture per written file, in the order supplied.
+        One fixture per written file, in the order supplied.
     """
     fixtures = []
-    for relative_path, byte_count in fixture_specs:
+    for relative_path, byte_count, syntax in fixture_specs:
         path = root / relative_path
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"x" * byte_count)
-        fixtures.append(
-            structural_probe.StructuralFixture(path, model.Syntax.MARKDOWN),
-        )
+        fixtures.append(structural_probe.StructuralFixture(path, syntax))
     return tuple(fixtures)
 
 
 @contextlib.contextmanager
 def built_report(
-    fixture_specs: cabc.Iterable[tuple[pathlib.Path, int]],
+    fixture_specs: cabc.Iterable[tuple[pathlib.Path, int, model.Syntax]],
     runs: cabc.Sequence[structural_probe.ProbeRun],
 ) -> cabc.Iterator[structural_probe.ReportPayload]:
     """Build a report over a temporary corpus and remove it afterwards.
@@ -130,7 +150,8 @@ def built_report(
     Parameters
     ----------
     fixture_specs:
-        One ``(relative_path, byte_count)`` pair per fixture to create.
+        One ``(relative_path, byte_count, syntax)`` triple per fixture to
+        create.
     runs:
         Measured runs to place in the report.
 
