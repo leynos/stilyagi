@@ -26,7 +26,10 @@ import typing as typ
 
 from stilyagi import model
 
-from tests.performance.structural_probe_reporting import EnvironmentPayload
+from tests.performance.structural_probe_reporting import (
+    EnvironmentPayload,
+    normalize_repository_path,
+)
 
 logger = logging.getLogger(__name__)
 # Without a handler, logging falls back to its last-resort stderr handler and
@@ -134,20 +137,25 @@ class StructuralFixture(typ.NamedTuple):
     syntax: model.Syntax
 
 
+#: Resolved once at import so measurement never resolves a path of its own.
+_REPOSITORY_ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+
 def repository_root() -> pathlib.Path:
     """Return the repository root, derived from this module's location.
 
     Returns
     -------
     pathlib.Path
-        The resolved repository root two parent directories above this file.
+        The repository root resolved when the module was imported, two parent
+        directories above this file.
 
     Examples
     --------
     >>> repository_root().is_dir()
     True
     """
-    return pathlib.Path(__file__).resolve().parents[2]
+    return _REPOSITORY_ROOT
 
 
 def discover_structural_fixtures(
@@ -207,6 +215,10 @@ class ProbeRequest:
         The extractor syntax applied to ``source``.
     byte_count:
         Size reported for ``source`` in the run payload.
+    normalized_path:
+        Repository-relative POSIX path recorded when the corpus is built. When
+        present, report construction uses it instead of resolving the path
+        again, so measuring and reporting inspect no filesystem metadata.
 
     Examples
     --------
@@ -224,15 +236,24 @@ class ProbeRequest:
     source: str
     syntax: model.Syntax
     byte_count: int
+    normalized_path: str | None = None
 
     @classmethod
-    def from_fixture(cls, fixture: StructuralFixture) -> ProbeRequest:
+    def from_fixture(
+        cls,
+        fixture: StructuralFixture,
+        *,
+        root: pathlib.Path | None = None,
+    ) -> ProbeRequest:
         """Read one fixture into a request that repeats no file access.
 
         Parameters
         ----------
         fixture:
             The fixture whose text, syntax, and size the request carries.
+        root:
+            When supplied, the root the fixture path is normalized against, so
+            later reporting can use the recorded path without resolving it.
 
         Returns
         -------
@@ -258,6 +279,9 @@ class ProbeRequest:
             source=raw.decode("utf-8"),
             syntax=fixture.syntax,
             byte_count=len(raw),
+            normalized_path=(
+                None if root is None else normalize_repository_path(fixture.path, root)
+            ),
         )
 
     def as_fixture(self) -> StructuralFixture:
@@ -356,5 +380,7 @@ def read_probe_corpus(root: pathlib.Path) -> ProbeCorpus:
         logger.debug("fixture discovered: path=%s", fixture.path.resolve())
     return ProbeCorpus(
         root=root,
-        requests=tuple(ProbeRequest.from_fixture(fixture) for fixture in fixtures),
+        requests=tuple(
+            ProbeRequest.from_fixture(fixture, root=root) for fixture in fixtures
+        ),
     )

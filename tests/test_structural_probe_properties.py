@@ -25,7 +25,7 @@ from stilyagi import model
 from tests.performance import structural_probe as probe
 from tests.performance import structural_probe_boundary as boundary
 from tests.performance import structural_probe_execution as execution
-from tests.support.structural_probe_stubs import MARKDOWN_PATH
+from tests.support.structural_probe_stubs import MARKDOWN_PATH, StubRunner
 
 REPOSITORY_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -45,28 +45,33 @@ _FIXTURE_PATHS: dict[model.Syntax, pathlib.Path] = {
 
 @settings(max_examples=100, deadline=None)
 @given(source=_SOURCE_TEXT)
-def test_cold_argv_carries_the_source_text_verbatim(source: str) -> None:
-    """Send the request text as exactly one ``--text=<value>`` argument."""
+def test_cold_iteration_sends_the_source_on_stdin(source: str) -> None:
+    """Carry arbitrary text through the runner's standard input."""
     request = boundary.ProbeRequest(
         path=MARKDOWN_PATH,
         source=source,
         syntax=model.Syntax.MARKDOWN,
         byte_count=len(source.encode()),
     )
+    runner = StubRunner()
 
-    argv = execution._child_command(request)
+    execution._measure_cold_iteration(
+        request,
+        dependencies=boundary.ProbeDependencies(subprocess_runner=runner),
+    )
 
-    prefix = f"{execution.TEXT_FLAG}="
-    text_arguments = [argument for argument in argv if argument.startswith(prefix)]
-    assert text_arguments == [f"{prefix}{source}"], (
-        f"expected exactly {prefix}<source> in {argv}"
+    argv, kwargs = runner.calls[0]
+    sentinel = f"{execution.TEXT_FLAG}={execution.STDIN_TEXT_SENTINEL}"
+    assert sentinel in argv, f"expected {sentinel} in {argv}"
+    assert kwargs.get("input") == source, (
+        f"expected the source on stdin, got {kwargs.get('input')!r}"
     )
 
 
 @settings(max_examples=50, deadline=None)
 @given(source=_SOURCE_TEXT)
-def test_child_run_passes_transmitted_text_to_extraction(source: str) -> None:
-    """Parse generated text verbatim and report the extractor's duration."""
+def test_child_run_reads_transmitted_text_from_stdin(source: str) -> None:
+    """Parse generated text from stdin verbatim and report its duration."""
     recorded: list[tuple[str, model.Syntax]] = []
 
     def record_extraction(text: str, syntax: model.Syntax) -> int:
@@ -77,13 +82,14 @@ def test_child_run_passes_transmitted_text_to_extraction(source: str) -> None:
     output = io.StringIO()
     with (
         mock.patch.object(execution, "measure_extraction", record_extraction),
+        mock.patch("sys.stdin", io.StringIO(source)),
         contextlib.redirect_stdout(output),
     ):
         exit_code = probe.main([
             "--child-run",
             "--source",
             str(MARKDOWN_PATH),
-            f"{execution.TEXT_FLAG}={source}",
+            f"{execution.TEXT_FLAG}={execution.STDIN_TEXT_SENTINEL}",
             "--syntax",
             model.Syntax.RUST_DOC_COMMENT.value,
         ])

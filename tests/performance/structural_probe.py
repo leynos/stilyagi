@@ -17,6 +17,7 @@ import argparse
 import json
 import logging
 import pathlib
+import sys
 import typing as typ
 
 from stilyagi import model
@@ -115,8 +116,9 @@ def build_report(
 ) -> ReportPayload:
     """Build the stable JSON-compatible structural probe report.
 
-    Corpus totals come from the sizes recorded when the fixtures were read, so
-    reporting touches no file of its own.
+    Corpus totals come from the sizes recorded when the fixtures were read, and
+    paths recorded when the corpus was built are used as-is, so reporting
+    resolves no path and reads no file of its own.
 
     Parameters
     ----------
@@ -153,7 +155,9 @@ def build_report(
         environment=environment_provider(),
         corpus=CorpusPayload(
             fixture_paths=[
-                normalize_repository_path(request.path, corpus.root)
+                request.normalized_path
+                if request.normalized_path is not None
+                else normalize_repository_path(request.path, corpus.root)
                 for request in requests
             ],
             file_count=len(requests),
@@ -264,20 +268,27 @@ def main(argv: cabc.Sequence[str] | None = None) -> int:
 def _child_run(args: argparse.Namespace) -> int:
     """Measure one extraction in this interpreter and print its duration.
 
-    The parent sends the source text it wants measured, so the child never
-    reopens a file whose contents might differ from the request. ``--source``
-    still names the fixture, and a command run by hand without ``--text`` reads
-    it, so the documented manual reproduction keeps working.
+    The parent sends the source text on standard input (``--text=-``), so it is
+    never parsed as an option and may contain NUL characters or be larger than
+    the platform's per-argument limit. ``--source`` still names the fixture, and
+    a command run by hand without ``--text`` reads it, so the documented manual
+    reproduction keeps working. A literal ``--text=<value>`` is still accepted
+    for a manual run.
 
     Returns
     -------
     int
         Process exit status, always 0 because a failure raises instead.
     """
-    from tests.performance.structural_probe_execution import measure_extraction
+    from tests.performance.structural_probe_execution import (
+        STDIN_TEXT_SENTINEL,
+        measure_extraction,
+    )
 
     source = args.text
-    if source is None:
+    if source == STDIN_TEXT_SENTINEL:
+        source = sys.stdin.read()
+    elif source is None:
         # Match `ProbeRequest.from_fixture`: no newline translation, so a
         # manual reproduction measures the same text as an automated run.
         source = args.source.read_bytes().decode("utf-8")

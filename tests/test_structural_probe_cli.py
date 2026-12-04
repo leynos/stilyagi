@@ -7,8 +7,11 @@ exercised here through `main`, so the argument names and exit statuses that the
 probe's own subprocess protocol depends on are pinned.
 """
 
+import io
 import json
 import pathlib
+import subprocess  # ruff: ignore[suspicious-subprocess-import] -- justified: exercising the documented child-run CLI in a real interpreter
+import sys
 
 import pytest
 from stilyagi import model
@@ -23,6 +26,8 @@ from tests.support.structural_probe_stubs import (
     StubRunner,
     markdown_fixture_request,
 )
+
+REPOSITORY_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 def test_argument_parser_defaults() -> None:
@@ -94,16 +99,15 @@ def test_measure_cold_iteration_builds_child_argv() -> None:
 
 
 def test_measure_cold_iteration_transmits_the_request_source() -> None:
-    """Send the request's own text, not merely the path to it.
+    """Send the request's own text on stdin, not merely the path to it.
 
     A request may carry source that differs from the file at ``path``. If the
-    child reopened the path it would measure the wrong text, so the argv must
-    carry the source verbatim and the child must treat it as authoritative.
+    child reopened the path it would measure the wrong text, so the runner must
+    receive the source verbatim and the child must treat it as authoritative.
 
-    The text is bound to its flag as one ``--text=<value>`` element, so the
-    child's `argparse` cannot mistake a leading hyphen for an option. A
-    separate element would also put the text one position later, so this
-    pins the binding as well as the payload.
+    Standard input carries arbitrary text, including NUL characters and strings
+    larger than the platform's per-argument limit. The argv carries the
+    ``--text=-`` sentinel so the child knows to read it.
     """
     runner = StubRunner()
     dependencies = boundary.ProbeDependencies(subprocess_runner=runner)
@@ -113,19 +117,86 @@ def test_measure_cold_iteration_transmits_the_request_source() -> None:
         dependencies=dependencies,
     )
 
-    argv, _ = runner.calls[0]
-    text_prefix = f"{execution.TEXT_FLAG}="
-    text_element = next(
-        (argument for argument in argv if argument.startswith(text_prefix)),
-        "",
+    argv, kwargs = runner.calls[0]
+    sentinel = f"{execution.TEXT_FLAG}={execution.STDIN_TEXT_SENTINEL}"
+    assert_with_context(
+        sentinel in argv,
+        f"expected the {sentinel} argument in {argv}",
     )
     assert_with_context(
-        text_element.startswith(text_prefix),
-        f"expected a {text_prefix}<source> argument in {argv}",
+        kwargs.get("input") == SYNTHETIC_SOURCE,
+        f"expected the synthetic source on stdin, got {kwargs.get('input')!r}",
     )
+
+
+def test_child_run_reads_the_source_from_stdin(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Read `--text=-` from standard input and hand it to the extractor."""
+    text = "# From standard input\n"
+    recorded: list[tuple[str, model.Syntax]] = []
+
+    def record_extraction(source: str, syntax: model.Syntax) -> int:
+        """Record the measured source and syntax and report a fixed duration."""
+        recorded.append((source, syntax))
+        return 5
+
+    monkeypatch.setattr(execution, "measure_extraction", record_extraction)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(text))
+
+    exit_code = structural_probe.main([
+        "--child-run",
+        "--source",
+        str(MARKDOWN_PATH),
+        f"{execution.TEXT_FLAG}={execution.STDIN_TEXT_SENTINEL}",
+        "--syntax",
+        model.Syntax.RUST_DOC_COMMENT.value,
+    ])
+
+    assert exit_code == 0, f"expected exit_code == 0, got {exit_code}"
     assert_with_context(
-        text_element.removeprefix(text_prefix) == SYNTHETIC_SOURCE,
-        f"expected the synthetic source on the command line, got {text_element!r}",
+        recorded == [(text, model.Syntax.RUST_DOC_COMMENT)],
+        f"expected the stdin text and syntax, got {recorded!r}",
+    )
+    payload = json.loads(capsys.readouterr().out)
+    assert_with_context(
+        payload["duration_ns"] == 5,
+        f"expected the recorded duration, got {payload['duration_ns']!r}",
+    )
+
+
+@pytest.mark.parametrize(
+    "source",
+    ["before\x00after", "x" * 200_000],
+    ids=["embedded-nul", "larger-than-argv-limit"],
+)
+def test_child_run_measures_text_argv_cannot_carry(source: str) -> None:
+    """Carry NUL and oversized text across a real process boundary."""
+    completed = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] -- justified: fixed argv over the child module under test; no user input reaches a shell
+        [
+            sys.executable,
+            "-m",
+            "tests.performance.structural_probe",
+            execution.CHILD_RUN_FLAG,
+            execution.SOURCE_FLAG,
+            str(MARKDOWN_PATH),
+            f"{execution.TEXT_FLAG}={execution.STDIN_TEXT_SENTINEL}",
+            "--syntax",
+            model.Syntax.MARKDOWN.value,
+        ],
+        input=source,
+        cwd=REPOSITORY_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    payload = json.loads(completed.stdout)
+    assert_with_context(
+        isinstance(payload["duration_ns"], int) and payload["duration_ns"] >= 0,
+        f"expected a non-negative integer duration_ns, got {payload['duration_ns']!r}",
     )
 
 

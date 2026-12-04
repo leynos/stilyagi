@@ -20,9 +20,14 @@ from tests.performance import structural_probe as probe
 CHILD_RUN_FLAG = "--child-run"
 #: Argument naming the file to measure, used only to locate the source text.
 SOURCE_FLAG = "--source"
-#: Argument carrying the source text itself, so the child measures what the
-#: request carries rather than reopening the path.
+#: Argument naming the transport for source text. The value is either the
+#: sentinel below (read standard input) or, for a manual reproduction that
+#: wants a literal string, the text itself.
 TEXT_FLAG = "--text"
+#: `--text=-` tells the child to read the source from standard input. Standard
+#: input carries arbitrary text, including NUL characters and strings larger
+#: than the platform's per-argument limit, which argv cannot.
+STDIN_TEXT_SENTINEL = "-"
 
 logger = logging.getLogger(__name__)
 # Without a handler, logging falls back to its last-resort stderr handler and
@@ -263,6 +268,7 @@ def _measure_cold_iteration(
             cwd=root,
             capture_output=True,
             text=True,
+            input=request.source,
         )
     except subprocess.CalledProcessError as exc:
         # Issue #19 requires the child stderr at ERROR level, and
@@ -285,23 +291,17 @@ def _measure_cold_iteration(
 def _child_command(request: probe.ProbeRequest) -> list[str]:
     """Return the argv that measures one request in a fresh interpreter.
 
-    The source text travels on the command line rather than being reopened by
-    the child. ``path`` still travels so error messages name the fixture, and
-    so an operator can reproduce a cold run by hand.
-
-    The text is bound to its flag as one ``--text=<value>`` argument. Sending
-    it as a separate element would let the child's `argparse` read any text
-    beginning with a prefix character, such as a `-item` list item, as an
-    option, and the child would exit reporting a missing argument. The bound
-    form splits on the first `=`, so every later character is taken verbatim.
-    No shell re-parses either form. A repository fixture is small enough for
-    the platform's argument limit, and a request that is not would fail loudly
-    with ``OSError`` from the runner rather than silently measuring the file.
+    The source text travels on standard input, so it is not re-parsed by a
+    shell or by the child's `argparse`, and it may contain NUL characters or be
+    larger than the platform's per-argument limit. ``path`` still travels so
+    error messages name the fixture and a manual reproduction can fall back to
+    the file. The single ``--text=-`` element is bound to its flag, so the child
+    sees one value and knows to read standard input.
 
     Returns
     -------
     list[str]
-        Arguments for the child interpreter, including the source text.
+        Arguments for the child interpreter; the source travels on stdin.
     """
     return [
         sys.executable,
@@ -310,7 +310,7 @@ def _child_command(request: probe.ProbeRequest) -> list[str]:
         CHILD_RUN_FLAG,
         SOURCE_FLAG,
         str(request.path),
-        f"{TEXT_FLAG}={request.source}",
+        f"{TEXT_FLAG}={STDIN_TEXT_SENTINEL}",
         "--syntax",
         request.syntax.value,
     ]

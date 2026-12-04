@@ -391,6 +391,21 @@ The acceptance evidence is:
   moved test carries a NumPy-style docstring and contextual assertion messages,
   which the repository requires. Recorded rather than left as an unremarked
   overrun so the tolerance stays auditable. Date: 2026-10-18
+- Decision: send cold-run source text on standard input rather than argv.
+  Rationale: process arguments cannot carry NUL characters and the platform
+  caps a single argument below the size of an arbitrary fixture, so the
+  invariant "any supplied text reaches the child unchanged" cannot hold in
+  argv. Standard input carries both. The argv keeps a ``--text=-`` sentinel and
+  the ``--source PATH`` fallback, so the documented manual reproduction still
+  works, and the DEBUG command record no longer contains fixture text. Date:
+  2026-12-04
+- Decision: record each fixture's repository-relative path when the corpus is
+  built, and resolve the repository root once at module import. Rationale:
+  validation, symlink containment, and path resolution then happen at the
+  corpus boundary, where filesystem access is expected and content is read.
+  Measurement and report construction use the recorded values, so a test can
+  disable ``Path.resolve``, ``Path.stat``, ``Path.read_text``, and
+  ``Path.read_bytes`` and still measure both modes. Date: 2026-12-04
 
 ## Progress
 
@@ -646,25 +661,28 @@ ceiling.
 `structural_probe_execution.py` is now a measurement loop over those ports, and
 `structural_probe.py` re-exports the boundary names so the pre-existing public
 surface is unchanged. `build_report` takes a `ProbeCorpus` and reads its totals
-from the requests, so nothing in the report path touches the filesystem. Both
-`measure_probe` definitions take the corpus rather than a root, satisfying the
-issue's request that source text travel as a parameter.
+and repository-relative paths from the requests, which were recorded when the
+corpus was read, so measurement and reporting resolve no path and read no file.
+Both `measure_probe` definitions take the corpus rather than a root, satisfying
+the issue's request that source text travel as a parameter.
 
 `tests/test_structural_probe_injection.py` is the evidence that the seams are
-real rather than nominal: fourteen collected cases drive the cold path through
-a stub runner with a clock that fails if read, the warm path through a stub
-clock with a runner that fails if called, all three child-failure modes, an
-injected environment payload, and both `measure_probe` entry points in both
-modes with `Path.read_text` and `Path.read_bytes` disabled. A byte-count test
-pins the corpus totals to the caller's request, so a fallback to `Path.stat`
-would fail it.
+real rather than nominal: fifteen collected cases drive the cold path through a
+stub runner with a clock that fails if read, the warm path through a stub clock
+with a runner that fails if called, all three child-failure modes, an injected
+environment payload, and both `measure_probe` entry points in both modes with
+`Path.read_text` and `Path.read_bytes` disabled. A byte-count test pins the
+corpus totals to the caller's request, so a fallback to `Path.stat` would fail
+it. One case disables `Path.resolve` and `Path.stat` as well, so a regression
+that resolves a path during measurement fails.
 
-`tests/test_structural_probe_cli.py` collects fourteen command-line and
+`tests/test_structural_probe_cli.py` collects seventeen command-line and
 child-protocol cases, including the argv the child command is built from, the
-CRLF fallback, the transmitted-text behaviour, and a recorder that pins the
-text and non-default syntax the child hands to the extractor. They live apart
-from the injection tests because the combined module would exceed the 400-line
-ceiling.
+CRLF fallback, the `--text=-` stdin transport, and a recorder that pins the
+text and non-default syntax the child hands to the extractor. Two real
+subprocess cases measure text that argv cannot carry: one with an embedded NUL
+and one larger than the platform's per-argument limit. They live apart from the
+injection tests because the combined module would exceed the 400-line ceiling.
 
 The review's pre-merge checks found that the example tests did not prove the
 warm path measured the request it was handed.
@@ -675,6 +693,14 @@ report a non-uniform clock difference.
 `tests/test_structural_probe_properties.py` states the transmitted-text and
 corpus-total invariants as Hypothesis properties over arbitrary text and
 request lists.
+
+The original-issue assessment then found two boundary gaps: argv cannot carry
+NUL characters or text larger than the platform's per-argument limit, and
+`Path.resolve` still inspected metadata while reporting. The cold source now
+travels on standard input behind `--text=-`, and each fixture's
+repository-relative path is recorded when the corpus is built. Real subprocess
+cases cover the NUL and oversized inputs, and a measurement case disables
+`Path.resolve`, `Path.stat`, `Path.read_text`, and `Path.read_bytes`.
 
 Two things are worth recording for the next maintainer.
 
