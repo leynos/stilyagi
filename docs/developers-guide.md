@@ -450,7 +450,7 @@ extraction cache are described in the command-boundary section below; later
 changes to those surfaces should update the relevant tests and documentation
 together.
 
-Both probe modules log through a module-level logger that is silent by default.
+The probe modules log through module-level loggers that are silent by default.
 Pass `--log-level` to configure the root logger and emit diagnostics on
 standard error:
 

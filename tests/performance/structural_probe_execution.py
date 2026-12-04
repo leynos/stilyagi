@@ -212,8 +212,8 @@ def _measure_run(
 def _measure_cold_iteration(
     request: probe.ProbeRequest,
     *,
-    mode: probe.ProbeMode,
-    iteration_index: int,
+    mode: probe.ProbeMode = "cold",
+    iteration_index: int = 0,
     dependencies: probe.ProbeDependencies = probe.DEFAULT_DEPENDENCIES,
 ) -> int:
     """Measure one syntax extraction in a fresh Python interpreter.
