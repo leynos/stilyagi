@@ -39,6 +39,10 @@ def test_argument_parser_defaults() -> None:
         "expected args.output == pathlib.Path('build/performa...",
     )
     assert args.child_run is False, "expected args.child_run is False"
+    assert_with_context(
+        args.syntax == model.Syntax.MARKDOWN.value,
+        f"expected the Markdown syntax default, got {args.syntax!r}",
+    )
 
 
 def test_argument_parser_accepts_source_text() -> None:
@@ -184,6 +188,46 @@ def test_child_run_prefers_transmitted_text_over_the_file(
     assert_with_context(
         isinstance(payload["duration_ns"], int),
         f"expected an integer duration_ns, got {payload['duration_ns']!r}",
+    )
+
+
+def test_child_run_measures_the_transmitted_text_and_syntax(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Hand the child's transmitted text and syntax to the extractor.
+
+    The text differs from the file at ``--source`` and the syntax is not the
+    Markdown default, so a child that reopened the path or ignored ``--syntax``
+    records something other than the exact pair sent.
+    """
+    text = "# Transmitted, not the file\n"
+    recorded: list[tuple[str, model.Syntax]] = []
+
+    def record_extraction(source: str, syntax: model.Syntax) -> int:
+        """Record the measured source and syntax and report a fixed duration."""
+        recorded.append((source, syntax))
+        return 7
+
+    monkeypatch.setattr(execution, "measure_extraction", record_extraction)
+    exit_code = structural_probe.main([
+        "--child-run",
+        "--source",
+        str(MARKDOWN_PATH),
+        f"{execution.TEXT_FLAG}={text}",
+        "--syntax",
+        model.Syntax.RUST_DOC_COMMENT.value,
+    ])
+
+    assert exit_code == 0, f"expected exit_code == 0, got {exit_code}"
+    assert_with_context(
+        recorded == [(text, model.Syntax.RUST_DOC_COMMENT)],
+        f"expected the transmitted text and syntax, got {recorded!r}",
+    )
+    payload = json.loads(capsys.readouterr().out)
+    assert_with_context(
+        payload["duration_ns"] == 7,
+        f"expected the recorded duration, got {payload['duration_ns']!r}",
     )
 
 

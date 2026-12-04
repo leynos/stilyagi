@@ -80,3 +80,46 @@ def summarize_durations(durations_ns: cabc.Sequence[int]) -> SummaryNs:
         median=int(statistics.median(ordered)),
         max=ordered[-1],
     )
+
+
+def redact_report(report: ReportPayload) -> ReportPayload:
+    """Redact volatile fields from a structural probe report for snapshots."""
+    return ReportPayload(
+        schema_version=report["schema_version"],
+        probe=report["probe"],
+        entrypoint=report["entrypoint"],
+        environment=EnvironmentPayload(
+            platform="<redacted>",
+            python="<redacted>",
+        ),
+        corpus=report["corpus"],
+        runs=[_redact_run(run) for run in _runs_from_report(report)],
+    )
+
+
+def _redact_run(run: RunPayload) -> RunPayload:
+    """Return one run payload with timing fields redacted."""
+    return RunPayload(
+        mode=run["mode"],
+        iterations=run["iterations"],
+        durations_ns="<redacted>",
+        summary_ns={"min": "<redacted>", "median": "<redacted>", "max": "<redacted>"},
+        syntax=run["syntax"],
+        byte_count=run["byte_count"],
+        median_ns_per_file="<redacted>",
+        throughput_mib_per_s="<redacted>",
+    )
+
+
+def _runs_from_report(report: ReportPayload) -> tuple[RunPayload, ...]:
+    """Return run payloads from a report with defensive type checks."""
+    runs = report["runs"]
+    match runs:
+        case list():
+            if not all(isinstance(run, dict) for run in runs):
+                msg = "report runs must contain dictionaries"
+                raise TypeError(msg)
+            return tuple(runs)
+        case _:
+            msg = "report runs must be a list"
+            raise TypeError(msg)

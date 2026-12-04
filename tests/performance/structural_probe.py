@@ -1,4 +1,17 @@
-"""Repository-local cold and warm structural performance probe."""
+"""Public entry point and command-line interface for the structural probe.
+
+The module owns argument parsing, the ``main`` entry point, report writing, and
+the two ``measure_probe`` entry points. It re-exports the ports, corpus types,
+and fixture descriptors from
+:mod:`tests.performance.structural_probe_boundary`, and the report payloads and
+helpers from :mod:`tests.performance.structural_probe_reporting`, so callers
+keep one import surface.
+
+Measurement lives in :mod:`tests.performance.structural_probe_execution`. The
+delegating imports are made inside ``measure_probe``, ``measure_extraction``,
+and the child-run helper because that module imports this one back as
+``probe``; a module-level import in either direction would be circular.
+"""
 
 import argparse
 import json
@@ -36,6 +49,7 @@ from tests.performance.structural_probe_reporting import (
     ReportPayload,
     RunPayload,
     normalize_repository_path,
+    redact_report,
     summarize_durations,
 )
 
@@ -153,21 +167,6 @@ def build_report(
             },
         ),
         runs=[_run_payload(run) for run in runs],
-    )
-
-
-def redact_report(report: ReportPayload) -> ReportPayload:
-    """Redact volatile fields from a structural probe report for snapshots."""
-    return ReportPayload(
-        schema_version=report["schema_version"],
-        probe=report["probe"],
-        entrypoint=report["entrypoint"],
-        environment=EnvironmentPayload(
-            platform="<redacted>",
-            python="<redacted>",
-        ),
-        corpus=report["corpus"],
-        runs=[_redact_run(run) for run in _runs_from_report(report)],
     )
 
 
@@ -312,34 +311,6 @@ def _display_output_path(output_path: pathlib.Path, root: pathlib.Path) -> str:
         return normalize_repository_path(output_path, root)
     except ValueError:
         return output_path.name
-
-
-def _redact_run(run: RunPayload) -> RunPayload:
-    """Return one run payload with timing fields redacted."""
-    return RunPayload(
-        mode=run["mode"],
-        iterations=run["iterations"],
-        durations_ns="<redacted>",
-        summary_ns={"min": "<redacted>", "median": "<redacted>", "max": "<redacted>"},
-        syntax=run["syntax"],
-        byte_count=run["byte_count"],
-        median_ns_per_file="<redacted>",
-        throughput_mib_per_s="<redacted>",
-    )
-
-
-def _runs_from_report(report: ReportPayload) -> tuple[RunPayload, ...]:
-    """Return run payloads from a report with defensive type checks."""
-    runs = report["runs"]
-    match runs:
-        case list():
-            if not all(isinstance(run, dict) for run in runs):
-                msg = "report runs must contain dictionaries"
-                raise TypeError(msg)
-            return tuple(runs)
-        case _:
-            msg = "report runs must be a list"
-            raise TypeError(msg)
 
 
 def _argument_parser() -> argparse.ArgumentParser:
