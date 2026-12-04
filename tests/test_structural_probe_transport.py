@@ -33,6 +33,36 @@ from tests.support.structural_probe_stubs import MARKDOWN_PATH
 
 REPOSITORY_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
+
+def _run_child(
+    argv: list[str],
+    *,
+    source: str,
+    child_env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[bytes]:
+    """Run one child with UTF-8 source bytes on a binary stdin pipe.
+
+    Text-mode stdin would translate newlines on Windows and alter the very
+    bytes these tests check, so the recorder could fail independently of the
+    production adapter.
+
+    Returns
+    -------
+    subprocess.CompletedProcess[bytes]
+        The completed child, whose streams are still undecoded bytes.
+    """
+    completed = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] -- justified: fixed argv over the child module or a test wrapper; no user input reaches a shell
+        argv,
+        input=source.encode("utf-8"),
+        cwd=REPOSITORY_ROOT,
+        capture_output=True,
+        check=False,
+        env={**os.environ, **(child_env or {})},
+    )
+    assert completed.returncode == 0, completed.stderr.decode("utf-8", "replace")
+    return completed
+
+
 #: Child program that replaces the extractor with a recorder and reports the
 #: exact text and syntax it received. The recorder lives in the child, so the
 #: test observes the real stdin decode rather than the parent's copy.
@@ -104,7 +134,7 @@ def test_child_run_reads_the_source_from_stdin(
 )
 def test_child_run_measures_text_argv_cannot_carry(source: str) -> None:
     """Carry NUL and oversized text across a real process boundary."""
-    completed = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] -- justified: fixed argv over the child module under test; no user input reaches a shell
+    completed = _run_child(
         [
             sys.executable,
             "-m",
@@ -116,14 +146,9 @@ def test_child_run_measures_text_argv_cannot_carry(source: str) -> None:
             "--syntax",
             model.Syntax.MARKDOWN.value,
         ],
-        input=source,
-        encoding="utf-8",
-        cwd=REPOSITORY_ROOT,
-        capture_output=True,
-        check=False,
+        source=source,
     )
 
-    assert completed.returncode == 0, completed.stderr
     payload = json.loads(completed.stdout)
     assert_with_context(
         isinstance(payload["duration_ns"], int) and payload["duration_ns"] >= 0,
@@ -146,7 +171,7 @@ def test_child_run_records_the_exact_text_under_differing_stream_encodings(
     child_env: dict[str, str],
 ) -> None:
     """Decode stdin as UTF-8 even when the child's stream encoding differs."""
-    completed = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] -- justified: fixed argv over a test wrapper; no user input reaches a shell
+    completed = _run_child(
         [
             sys.executable,
             "-c",
@@ -158,19 +183,15 @@ def test_child_run_records_the_exact_text_under_differing_stream_encodings(
             "--syntax",
             "rust_doc_comment",
         ],
-        input=source,
-        encoding="utf-8",
-        cwd=REPOSITORY_ROOT,
-        capture_output=True,
-        check=False,
-        env={**os.environ, **child_env},
+        source=source,
+        child_env=child_env,
     )
 
-    assert completed.returncode == 0, completed.stderr
+    stdout = completed.stdout.decode("utf-8")
     recorded_lines = [
-        line for line in completed.stdout.splitlines() if line.startswith("RECORDED=")
+        line for line in stdout.splitlines() if line.startswith("RECORDED=")
     ]
-    assert recorded_lines, f"expected the recorder output; got {completed.stdout!r}"
+    assert recorded_lines, f"expected the recorder output; got {stdout!r}"
     recorded = json.loads(recorded_lines[-1].removeprefix("RECORDED="))
     assert_with_context(
         recorded == [[source, model.Syntax.RUST_DOC_COMMENT.value]],
@@ -216,20 +237,16 @@ def test_parent_built_argv_reaches_the_child_with_a_non_markdown_syntax() -> Non
     argv = execution._child_command(request)
     child_args = argv[argv.index(execution.CHILD_RUN_FLAG) :]
 
-    completed = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] -- justified: fixed argv over a test wrapper; no user input reaches a shell
+    completed = _run_child(
         [sys.executable, "-c", _CHILD_RECORDER, *child_args],
-        input=source,
-        encoding="utf-8",
-        cwd=REPOSITORY_ROOT,
-        capture_output=True,
-        check=False,
+        source=source,
     )
 
-    assert completed.returncode == 0, completed.stderr
+    stdout = completed.stdout.decode("utf-8")
     recorded_lines = [
-        line for line in completed.stdout.splitlines() if line.startswith("RECORDED=")
+        line for line in stdout.splitlines() if line.startswith("RECORDED=")
     ]
-    assert recorded_lines, f"expected the recorder output; got {completed.stdout!r}"
+    assert recorded_lines, f"expected the recorder output; got {stdout!r}"
     recorded = json.loads(recorded_lines[-1].removeprefix("RECORDED="))
     assert_with_context(
         recorded == [[source, model.Syntax.RUST_DOC_COMMENT.value]],
