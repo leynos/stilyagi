@@ -13,12 +13,15 @@ Run this module with
 import logging
 import pathlib
 import subprocess  # ruff: ignore[suspicious-subprocess-import] -- justified: typing a simulated child process result and its failure
-from unittest import mock
 
 import pytest
 from stilyagi import model
 
-from tests.performance import structural_probe, structural_probe_execution
+from tests.performance import (
+    structural_probe,
+    structural_probe_boundary,
+    structural_probe_execution,
+)
 
 REPOSITORY_ROOT = pathlib.Path(__file__).resolve().parents[1]
 MARKDOWN_FIXTURE = REPOSITORY_ROOT / (
@@ -28,6 +31,12 @@ MARKDOWN_STRUCTURAL_FIXTURE = structural_probe.StructuralFixture(
     MARKDOWN_FIXTURE,
     model.Syntax.MARKDOWN,
 )
+
+
+@pytest.fixture
+def markdown_request() -> structural_probe.ProbeRequest:
+    """Return the Markdown fixture as an in-memory probe request."""
+    return structural_probe.ProbeRequest.from_fixture(MARKDOWN_STRUCTURAL_FIXTURE)
 
 
 def _messages(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -45,11 +54,13 @@ def _level_of(caplog: pytest.LogCaptureFixture, prefix: str) -> int | None:
 
 def _empty_report() -> structural_probe.ReportPayload:
     """Return a report with no measured runs for write-path tests."""
-    return structural_probe.build_report(
-        repository_root=REPOSITORY_ROOT,
-        fixtures=(MARKDOWN_STRUCTURAL_FIXTURE,),
-        runs=[],
+    corpus = structural_probe.ProbeCorpus(
+        root=REPOSITORY_ROOT,
+        requests=(
+            structural_probe.ProbeRequest.from_fixture(MARKDOWN_STRUCTURAL_FIXTURE),
+        ),
     )
+    return structural_probe.build_report(corpus=corpus, runs=[])
 
 
 _FIXTURE_RELATIVE_PATHS = (
@@ -76,18 +87,18 @@ def _tree_snapshot(root: pathlib.Path) -> dict[str, bytes]:
     }
 
 
-def test_discover_fixtures_logs_each_resolved_path(
+def test_read_probe_corpus_logs_each_resolved_path(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Record every resolved fixture path at DEBUG level at the boundary."""
-    caplog.set_level(logging.DEBUG, logger=structural_probe_execution.__name__)
+    caplog.set_level(logging.DEBUG, logger=structural_probe_boundary.__name__)
 
-    fixtures = structural_probe_execution._discover_fixtures(REPOSITORY_ROOT)
+    corpus = structural_probe.read_probe_corpus(REPOSITORY_ROOT)
 
     messages = _messages(caplog)
-    for fixture in fixtures:
-        assert f"fixture discovered: path={fixture.path.resolve()}" in messages, (
-            f"expected a discovery log for {fixture.path}; got {messages}"
+    for request in corpus.requests:
+        assert f"fixture discovered: path={request.path.resolve()}" in messages, (
+            f"expected a discovery log for {request.path}; got {messages}"
         )
     assert _level_of(caplog, "fixture discovered: path=") == logging.DEBUG, (
         f"expected DEBUG level; got {_level_of(caplog, 'fixture discovered: path=')}"
@@ -99,18 +110,18 @@ def test_discovery_resolves_logged_paths_for_a_relative_root(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Resolve logged paths without changing the query's returned paths."""
-    caplog.set_level(logging.DEBUG, logger=structural_probe_execution.__name__)
+    caplog.set_level(logging.DEBUG, logger=structural_probe_boundary.__name__)
     monkeypatch.chdir(REPOSITORY_ROOT)
 
-    fixtures = structural_probe_execution._discover_fixtures(pathlib.Path())
+    corpus = structural_probe.read_probe_corpus(pathlib.Path())
 
     messages = _messages(caplog)
-    for fixture in fixtures:
-        assert not fixture.path.is_absolute(), (
-            f"expected the caller's relative path; got {fixture.path}"
+    for request in corpus.requests:
+        assert not request.path.is_absolute(), (
+            f"expected the caller's relative path; got {request.path}"
         )
-        assert f"fixture discovered: path={fixture.path.resolve()}" in messages, (
-            f"expected a resolved discovery log for {fixture.path}; got {messages}"
+        assert f"fixture discovered: path={request.path.resolve()}" in messages, (
+            f"expected a resolved discovery log for {request.path}; got {messages}"
         )
 
 
@@ -144,15 +155,11 @@ def test_missing_fixture_is_logged_before_raising(
     tmp_path: pathlib.Path,
 ) -> None:
     """Report the actual missing fixture path at ERROR level before failing."""
-    caplog.set_level(logging.ERROR, logger=structural_probe_execution.__name__)
+    caplog.set_level(logging.ERROR, logger=structural_probe_boundary.__name__)
     missing_path = (tmp_path / structural_probe.MARKDOWN_FIXTURE).as_posix()
 
     with pytest.raises(FileNotFoundError, match="structural fixture is missing"):
-        structural_probe_execution.measure_probe(
-            mode="warm",
-            iterations=1,
-            root=tmp_path,
-        )
+        structural_probe.read_probe_corpus(tmp_path)
 
     messages = _messages(caplog)
     assert "structural fixture discovery failed" in messages, (
@@ -231,16 +238,15 @@ def test_write_report_logs_oserror_before_reraising(
 
 def test_measure_run_logs_entry_and_exit_with_mode_and_iterations(
     caplog: pytest.LogCaptureFixture,
+    markdown_request: structural_probe.ProbeRequest,
 ) -> None:
     """Record the mode and iteration count around a measurement run."""
     caplog.set_level(logging.DEBUG, logger=structural_probe_execution.__name__)
-    source = MARKDOWN_FIXTURE.read_text(encoding="utf-8")
 
     run = structural_probe_execution._measure_run(
-        "warm",
-        2,
-        source,
-        MARKDOWN_STRUCTURAL_FIXTURE,
+        mode="warm",
+        iterations=2,
+        request=markdown_request,
     )
 
     messages = _messages(caplog)
@@ -261,6 +267,7 @@ def test_measure_run_logs_entry_and_exit_with_mode_and_iterations(
 
 def test_cold_iteration_logs_command_and_iteration_index(
     caplog: pytest.LogCaptureFixture,
+    markdown_request: structural_probe.ProbeRequest,
 ) -> None:
     """Record the invocation command and iteration index before spawning."""
     caplog.set_level(logging.DEBUG, logger=structural_probe_execution.__name__)
@@ -277,12 +284,13 @@ def test_cold_iteration_logs_command_and_iteration_index(
             stderr="",
         )
 
-    with mock.patch.object(structural_probe_execution.subprocess, "run", fake_run):
-        duration_ns = structural_probe_execution._measure_cold_iteration(
-            MARKDOWN_STRUCTURAL_FIXTURE,
-            "cold",
-            3,
-        )
+    dependencies = structural_probe.ProbeDependencies(subprocess_runner=fake_run)
+    duration_ns = structural_probe_execution._measure_cold_iteration(
+        markdown_request,
+        mode="cold",
+        iteration_index=3,
+        dependencies=dependencies,
+    )
 
     assert duration_ns == 42, f"expected the canned duration; got {duration_ns}"
     messages = _messages(caplog)
@@ -298,6 +306,7 @@ def test_cold_iteration_logs_command_and_iteration_index(
 
 def test_cold_iteration_logs_child_stderr_before_reraising(
     caplog: pytest.LogCaptureFixture,
+    markdown_request: structural_probe.ProbeRequest,
 ) -> None:
     """Capture child stderr at ERROR level when the subprocess fails."""
     caplog.set_level(logging.ERROR, logger=structural_probe_execution.__name__)
@@ -314,14 +323,13 @@ def test_cold_iteration_logs_child_stderr_before_reraising(
             stderr="child exploded",
         )
 
-    with (
-        mock.patch.object(structural_probe_execution.subprocess, "run", failing_run),
-        pytest.raises(subprocess.CalledProcessError),
-    ):
+    dependencies = structural_probe.ProbeDependencies(subprocess_runner=failing_run)
+    with pytest.raises(subprocess.CalledProcessError):
         structural_probe_execution._measure_cold_iteration(
-            MARKDOWN_STRUCTURAL_FIXTURE,
-            "cold",
-            4,
+            markdown_request,
+            mode="cold",
+            iteration_index=4,
+            dependencies=dependencies,
         )
 
     messages = _messages(caplog)
@@ -338,10 +346,10 @@ def test_cold_iteration_logs_child_stderr_before_reraising(
 
 def test_cold_run_logs_each_iteration_index(
     caplog: pytest.LogCaptureFixture,
+    markdown_request: structural_probe.ProbeRequest,
 ) -> None:
     """Log a distinct iteration index for every cold measurement."""
     caplog.set_level(logging.DEBUG, logger=structural_probe_execution.__name__)
-    source = MARKDOWN_FIXTURE.read_text(encoding="utf-8")
 
     def fake_run(
         command: list[str],
@@ -355,13 +363,13 @@ def test_cold_run_logs_each_iteration_index(
             stderr="",
         )
 
-    with mock.patch.object(structural_probe_execution.subprocess, "run", fake_run):
-        run = structural_probe_execution._measure_run(
-            "cold",
-            2,
-            source,
-            MARKDOWN_STRUCTURAL_FIXTURE,
-        )
+    dependencies = structural_probe.ProbeDependencies(subprocess_runner=fake_run)
+    run = structural_probe_execution._measure_run(
+        mode="cold",
+        iterations=2,
+        request=markdown_request,
+        dependencies=dependencies,
+    )
 
     assert run.durations_ns == (7, 7), f"expected two cold samples; got {run}"
     messages = _messages(caplog)
