@@ -6,10 +6,13 @@
 # rebuilt wheels are rarely byte-identical, so each filename's canonical bytes
 # are the ones already published: PyPI's first, then an existing asset on the
 # tag's GitHub Release, and this run's freshly built and attested file only
-# when neither destination has the name. Each destination receives only the
-# names it lacks, nothing is overwritten, and the release stays a draft until
-# both hold the same digests. The decisions live in `scripts/release_assets.py`;
-# every network call stays in these steps' `curl` and `gh` invocations.
+# when neither destination has the name. The first run of a tag attaches its
+# complete build to the draft Release before uploading to PyPI, so every later
+# run publishes from those retained bytes rather than its rebuild -- even when
+# PyPI's index is stale or absent. Each destination receives only the names it
+# lacks, nothing is overwritten, and the release stays a draft until both hold
+# the same digests. The decisions live in `scripts/release_assets.py`; every
+# network call stays in these steps' `curl` and `gh` invocations.
 name: Release
 
 on:
@@ -20,18 +23,14 @@ on:
 concurrency:
   group: release-${{ github.ref }}
   # Queue rather than cancel. A re-pushed tag that cancelled the running
-  # release could stop it part-way through an upload. The queued run then
-  # starts from a complete state, and the reconciliation below makes it safe
-  # to repeat.
+  # release could stop it part-way through an upload. GitHub keeps one pending
+  # run beside the running one and replaces that pending run when a further
+  # push arrives; the replacing run repeats the same idempotent reconciliation,
+  # so it reaches the state the displaced run would have reached. `queue: max`
+  # would retain every pending run, but actionlint 1.7.12 -- the version the
+  # repository lints with -- cannot parse the key, and a lint suppression for
+  # a queue depth this pipeline does not need is not worth its cost.
   cancel-in-progress: false
-  # GitHub keeps one pending run per group by default, so a third push would
-  # silently replace the second. `max` keeps every queued run instead.
-  #
-  # actionlint 1.7.12, the latest release, does not yet know this key and
-  # reports `unexpected key "queue"`. GitHub documents it and validates it, and
-  # the parser fix is still open upstream (rhysd/actionlint#657, PR #661), so
-  # the lint error is the checker lagging, not this file.
-  queue: max
 
 # Every job declares exactly what it needs, so nothing inherits a write scope.
 permissions: {}
@@ -174,9 +173,12 @@ jobs:
             dist/attestations
           if-no-files-found: error
 
-  # Creates or reuses the draft and snapshots its assets, so the PyPI job can
-  # carry GitHub's bytes over without a GitHub token of its own. A draft is
-  # visible only to a token that can write contents.
+  # Creates or reuses the draft and makes it the tag's retained build, so the
+  # PyPI job can carry GitHub's bytes over without a GitHub token of its own.
+  # On the first run the complete, attested build is attached here, before any
+  # PyPI upload; a later run publishes from those bytes instead of its
+  # rebuild, even when PyPI's index reports nothing. A draft is visible only
+  # to a token that can write contents.
   draft-release:
     needs:
       - check-version
@@ -186,6 +188,8 @@ jobs:
     permissions:
       contents: write
       attestations: read
+    outputs:
+      created: ${{ steps.create.outputs.created }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -219,6 +223,7 @@ jobs:
           # A re-run reuses whatever release the tag already has, draft or not.
           if gh release view "${GITHUB_REF_NAME}" > /dev/null 2> release-view.txt; then
             echo "Reusing the existing release for ${GITHUB_REF_NAME}."
+            echo "created=false" >> "${GITHUB_OUTPUT}"
             exit 0
           fi
           # Only a confirmed absence creates a release. A network error, a
@@ -234,6 +239,52 @@ jobs:
             flags+=(--prerelease)
           fi
           gh release create "${GITHUB_REF_NAME}" "${flags[@]}"
+          echo "created=true" >> "${GITHUB_OUTPUT}"
+
+      # The tag's complete build is retained on its Release before PyPI is
+      # touched, so no re-run needs its own rebuild: `publish-pypi` takes every
+      # name from here. That is also the evidence independent of PyPI's index:
+      # a tag's publication starts only after this step, so a Release that
+      # holds anything means an earlier run has begun, and a name it lacks
+      # cannot be filled locally. The bundle is verified first because a
+      # Release asset cannot be replaced, and a bundle whose signature does
+      # not hold would wedge the tag rather than fail this run.
+      - name: Retain the complete build on the draft release
+        id: retain
+        if: steps.create.outputs.created == 'true'
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          bundles=(dist/attestations/*.sigstore.json)
+          if [ "${#bundles[@]}" -eq 0 ]; then
+            echo "The attest step staged no provenance bundle for this build." >&2
+            exit 1
+          fi
+          verified=()
+          for bundle in "${bundles[@]}"; do
+            covers="yes"
+            for file in dist/publish/*; do
+              if ! gh attestation verify "${file}" \
+                --bundle "${bundle}" \
+                --repo "${GH_REPO}" \
+                --signer-workflow "${GH_REPO}/.github/workflows/release.yml" \
+                --source-ref "${GITHUB_REF}" \
+                --deny-self-hosted-runners \
+                > /dev/null 2> retain-verify.txt < /dev/null; then
+                covers=""
+                cat retain-verify.txt >&2
+                break
+              fi
+            done
+            if [ -n "${covers}" ]; then
+              verified+=("${bundle}")
+            fi
+          done
+          if [ "${#verified[@]}" -eq 0 ]; then
+            echo "No staged bundle attests every artefact of this build." >&2
+            exit 1
+          fi
+          gh release upload "${GITHUB_REF_NAME}" dist/publish/* "${verified[@]}"
 
       - name: Snapshot the release assets
         id: snapshot
@@ -268,6 +319,16 @@ jobs:
               --deny-self-hosted-runners \
               --format json > "github-state/provenance/${name}.json"
           done < github-state/carryover.txt
+
+      # Every later step publishes from the retained set. A name this run
+      # built but the Release lacks is a broken retained build, not a gap to
+      # fill from the rebuild: the run fails here, before PyPI is touched.
+      - name: Require the retained build to be complete
+        id: retained
+        run: |
+          set -euo pipefail
+          PYTHONPATH=scripts python3 -m release_assets_cli require-retained \
+            --publish dist/publish --assets github-state/assets.json
 
       - name: Hand the release state to the publishing jobs
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
@@ -319,9 +380,12 @@ jobs:
 
       # `publish-release` repeats this script. The runner's curl cannot report
       # `%{num_retries}`, so the loop retries a network error, 429, or 5xx
-      # itself. A 404 is an empty index: a first release has no project page
-      # yet. Every other non-200 fails, so a 403 from a proxy is not mistaken
-      # for "nothing published".
+      # itself. A 404 is read as an empty index, because a project PyPI has
+      # never seen has no page -- but the index no longer decides whether a
+      # local rebuild may be sent: the tag's retained build on the Release is
+      # the canonical source, and staging refuses a local upload whenever
+      # either destination evidences an earlier run. Every other non-200
+      # fails, so a 403 from a proxy is not mistaken for "nothing published".
       - name: Fetch the PyPI index
         id: index
         run: &fetch-index |

@@ -12,10 +12,10 @@ job that holds the PyPI publishing token, so it resolves no third-party code
 (Cyclopts or Cuprum) at release time, and every network call stays in the
 workflow's ``curl`` and ``gh`` steps. That is the documented exception to the
 scripting standards' Cyclopts and Cuprum defaults. Each subcommand is one step
-of ``release.yml``: ``carryover`` (``draft-release``), ``stage-pypi``
-(``publish-pypi``), then ``stage-github``, ``check-fetched``,
-``check-provenance``, ``bundles``, ``check-bundle``, and ``verify``
-(``publish-release``). The reconciliation rules live in
+of ``release.yml``: ``carryover`` and ``require-retained``
+(``draft-release``), ``stage-pypi`` (``publish-pypi``), then ``stage-github``,
+``check-fetched``, ``check-provenance``, ``bundles``, ``check-bundle``, and
+``verify`` (``publish-release``). The reconciliation rules live in
 ``scripts/release_assets.py``, the staging command in
 ``scripts/release_staging.py``; this module only wires them to ``argparse``
 and the workflow's ``GITHUB_OUTPUT`` protocol.
@@ -30,6 +30,7 @@ from release_assets import (
     ReleaseAssetError,
     State,
     carryover,
+    local_names,
     write_output,
 )
 from release_bundles import artefact_digests, check_release_bundle, held_bundles
@@ -39,6 +40,7 @@ from release_github_upload import (
     stage_github,
     verify,
 )
+from release_retained import require_retained_build
 from release_staging import stage_pypi
 
 if typ.TYPE_CHECKING:
@@ -73,6 +75,12 @@ def _carryover(state: State, args: argparse.Namespace) -> None:
     del args
     for name in carryover(state):
         print(name)
+
+
+def _require_retained(state: State, args: argparse.Namespace) -> None:
+    """Refuse a Release that lacks a name this run built."""
+    del args
+    require_retained_build(local_names(state.publish), state.github)
 
 
 def _stage_pypi(state: State, args: argparse.Namespace) -> None:
@@ -144,6 +152,7 @@ def _verify(state: State, args: argparse.Namespace) -> None:
 
 _COMMANDS: dict[str, cabc.Callable[[State, argparse.Namespace], None]] = {
     "carryover": _carryover,
+    "require-retained": _require_retained,
     "artefacts": _artefacts,
     "bundles": _bundles,
     "stage-pypi": _stage_pypi,

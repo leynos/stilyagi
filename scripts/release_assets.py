@@ -6,6 +6,11 @@ published: PyPI's first, then an existing GitHub Release asset, and this run's
 freshly built and attested file only when neither destination has the name.
 Each destination receives only the names it lacks and nothing is overwritten.
 
+The tag's Release is also its retained build: the first run attaches the
+complete, attested set there before PyPI is touched, so every later run
+publishes those bytes rather than its rebuild. ``release_retained`` holds the
+rule that the retained set must cover every name the run built.
+
 ``scripts/release_assets_cli.py`` wraps this module in the command-line
 interface ``release.yml`` calls, importing it wholesale, so it inherits that
 wrapper's constraint: it executes inside the job that holds the PyPI

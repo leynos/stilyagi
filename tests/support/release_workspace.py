@@ -14,6 +14,7 @@ and read by each. What a test asserts about the run stays in the test.
 
 import typing as typ
 
+from tests.support.release_assets_fixtures import write_bundle
 from tests.support.release_fakes import FakeRelease
 from tests.support.release_workflow import (
     RELEASE_WORKFLOW,
@@ -39,10 +40,14 @@ BUNDLE: typ.Final = "stilyagi-v0.2.0-run7-1.sigstore.json"
 
 #: ``draft-release``'s scripted steps, in workflow order. Each publishes into
 #: the directory the one before it filled, so they are a sequence, not a set.
+#: The first run retains its complete build on the Release before the snapshot;
+#: a re-run skips that upload and is held to the retained set instead.
 DRAFT_STEPS: typ.Final = (
     "Create or reuse the draft release",
+    "Retain the complete build on the draft release",
     "Snapshot the release assets",
     "Verify the carried assets' provenance",
+    "Require the retained build to be complete",
 )
 
 #: ``publish-pypi``'s scripted steps, in workflow order.
@@ -107,6 +112,13 @@ def release_script(job: str, step: str) -> str:
     return step_script(workflow_job(release_document(), job), step)
 
 
+#: The bytes the build step produced: canonical only on a genuine first run.
+REBUILD: typ.Final = {WHEEL: b"rebuilt-wheel", SDIST: b"rebuilt-sdist"}
+
+#: The bytes an earlier run published, which a re-run carries forward.
+CANONICAL: typ.Final = {WHEEL: b"canonical-wheel", SDIST: b"canonical-sdist"}
+
+
 def stage_rebuild(publish: pathlib.Path) -> None:
     """Write the rebuilt bytes the build jobs hand to a publishing job.
 
@@ -120,8 +132,8 @@ def stage_rebuild(publish: pathlib.Path) -> None:
     publish
         The ``dist/publish`` directory to write the rebuild into.
     """
-    (publish / WHEEL).write_bytes(b"rebuilt-wheel")
-    (publish / SDIST).write_bytes(b"rebuilt-sdist")
+    for name, payload in REBUILD.items():
+        (publish / name).write_bytes(payload)
 
 
 def seed_release(
@@ -131,10 +143,13 @@ def seed_release(
     pypi: tuple[str, ...] = (),
     github: tuple[str, ...] = (),
 ) -> None:
-    """Write a rebuilt artefact set and the two destinations' holdings.
+    """Write a rebuilt artefact set, its bundle and both destinations' holdings.
 
-    Whatever either destination holds is attested, as it would be in practice:
-    a file reaches PyPI or the Release only through a run that signed it.
+    The build is attested and its bundle staged exactly as ``attest`` leaves
+    them, because the first run retains that bundle on the Release and every
+    name it publishes is verified against it. Whatever either destination
+    holds is attested too, as it would be in practice: a file reaches PyPI or
+    the Release only through a run that signed it.
 
     Parameters
     ----------
@@ -148,11 +163,12 @@ def seed_release(
         The names the GitHub Release already holds.
     """
     stage_rebuild(publish)
-    canonical = {WHEEL: b"canonical-wheel", SDIST: b"canonical-sdist"}
-    fake.attest(canonical)
+    write_bundle(publish.parent / "attestations", BUNDLE, REBUILD)
+    fake.attest(REBUILD)
+    fake.attest(CANONICAL)
     for directory, names in ((fake.pypi, pypi), (fake.github, github)):
         for name in names:
-            (directory / name).write_bytes(canonical[name])
+            (directory / name).write_bytes(CANONICAL[name])
 
 
 __all__ = [

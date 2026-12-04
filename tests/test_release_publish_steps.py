@@ -12,12 +12,11 @@ workflow document, with the repository's own ``scripts/`` linked into its
 working directory, so the code under test is the code that ships.
 """
 
-import typing as typ
-
 import pytest
 
 from tests.support.release_assets_fixtures import write_bundle
 from tests.support.release_fakes import Attested
+from tests.support.release_publish_pypi import run_publish
 from tests.support.release_steps import (
     requires_bash,
     run_bash,
@@ -27,7 +26,6 @@ from tests.support.release_workflow import github_output, workflow_job
 from tests.support.release_workspace import (
     BUNDLE,
     DRAFT_STEPS,
-    PUBLISH_STEPS,
     PUBLISH_WITH_GATE_STEPS,
     RELEASE_DECISION_STEPS,
     SDIST,
@@ -41,35 +39,6 @@ from tests.support.release_workspace import (
 
 pytest_plugins = ("tests.support.release_workspace_fixtures",)
 
-if typ.TYPE_CHECKING:
-    import subprocess
-
-
-def _run_publish(workspace: Workspace) -> subprocess.CompletedProcess[str]:
-    """Run ``draft-release`` and then ``publish-pypi``, as a release does.
-
-    The tag's release is created or reused first, its assets snapshotted and
-    their provenance verified, and only then is the index fetched and the
-    upload set decided. Later steps consume what the earlier ones wrote, so
-    they cannot be reordered or run in isolation.
-
-    Returns
-    -------
-    subprocess.CompletedProcess[str]
-        The first step that failed, or the last step to run when all passed.
-    """
-    work, fake, _publish = workspace
-    document = release_document()
-    environ = fake.environ()
-    completed = run_job_steps(
-        workflow_job(document, "draft-release"), DRAFT_STEPS, work, environ=environ
-    )
-    if completed.returncode != 0:
-        return completed
-    return run_job_steps(
-        workflow_job(document, "publish-pypi"), PUBLISH_STEPS, work, environ=environ
-    )
-
 
 @requires_bash
 def test_a_stale_index_never_reaches_a_skipped_upload_s_run(
@@ -80,7 +49,7 @@ def test_a_stale_index_never_reaches_a_skipped_upload_s_run(
     The whole sequence is run, in the order the workflow runs it. The index
     first lists both artefacts, so ``publish-pypi`` uploads nothing and
     writes ``remaining=false``. The index is then read again from a cache
-    edge, and that read omits a name the Release still lacks. Filling the gap
+    edge, and that read omits a name the release must carry. Filling the gap
     from this run's rebuild would attach bytes PyPI never accepted under a
     name it has published, and no re-run could repair it, so staging refuses
     and no ``gh release upload`` is made.
@@ -89,7 +58,7 @@ def test_a_stale_index_never_reaches_a_skipped_upload_s_run(
     unguarded, which is why the rule is asked of the index alone.
     """
     work, fake, publish = workspace
-    seed_release(publish, fake, pypi=(WHEEL, SDIST), github=(SDIST,))
+    seed_release(publish, fake, pypi=(WHEEL, SDIST), github=(WHEEL, SDIST))
     document = release_document()
 
     completed = run_job_steps(
@@ -145,7 +114,6 @@ def test_a_fresh_index_reaches_the_release_upload(
     work, fake, publish = workspace
     seed_release(publish, fake, pypi=(WHEEL, SDIST), github=(SDIST,))
     bundles = work / "dist" / "attestations"
-    bundles.mkdir()
     write_bundle(
         bundles, BUNDLE, {WHEEL: b"canonical-wheel", SDIST: b"canonical-sdist"}
     )
@@ -168,6 +136,7 @@ def test_the_publishing_steps_name_this_repository_scripts() -> None:
     """The steps run the checked-in modules, not an inline copy."""
     for job, step in (
         ("draft-release", "Snapshot the release assets"),
+        ("draft-release", "Require the retained build to be complete"),
         ("publish-pypi", "Skip artefacts already on PyPI"),
         ("publish-release", "Stage the assets the release lacks"),
         ("publish-release", "Check the fetched PyPI bytes"),
@@ -202,6 +171,24 @@ def test_a_missing_release_is_created(
     assert completed.returncode == 0, completed.stderr
     created = [call for call in fake.calls("gh") if call[:2] == ("release", "create")]
     assert len(created) == 1, created
+    output = github_output(fake.root / "github-output")
+    assert output["created"] == "true", output
+
+
+@requires_bash
+def test_reusing_a_release_does_not_retain_the_build_again(
+    workspace: Workspace,
+) -> None:
+    """A re-run publishes from the retained set, so it attaches nothing here."""
+    work, fake, _publish = workspace
+    completed = run_bash(
+        release_script("draft-release", "Create or reuse the draft release"),
+        work,
+        environ=fake.environ(IS_PRERELEASE="false"),
+    )
+    assert completed.returncode == 0, completed.stderr
+    output = github_output(fake.root / "github-output")
+    assert output["created"] == "false", output
 
 
 @requires_bash
@@ -237,7 +224,7 @@ def test_a_first_release_uploads_every_artefact(
     """With both destinations empty, both files remain for PyPI."""
     _work, fake, publish = workspace
     seed_release(publish, fake)
-    completed = _run_publish(workspace)
+    completed = run_publish(workspace, creates=True)
     assert completed.returncode == 0, completed.stderr
     assert {p.name for p in publish.iterdir()} == {WHEEL, SDIST}, (
         "expected {p.name for p in publish.iterdir()} == {WHEEL, SDIST}"
@@ -252,8 +239,8 @@ def test_a_re_run_holds_back_what_pypi_already_has(
 ) -> None:
     """Rebuilt bytes never replace bytes PyPI already published."""
     _work, fake, publish = workspace
-    seed_release(publish, fake, pypi=(WHEEL, SDIST), github=(SDIST,))
-    completed = _run_publish(workspace)
+    seed_release(publish, fake, pypi=(WHEEL, SDIST), github=(WHEEL, SDIST))
+    completed = run_publish(workspace)
     assert completed.returncode == 0, completed.stderr
     assert not any(publish.iterdir()), sorted(p.name for p in publish.iterdir())
     output = github_output(fake.root / "github-output")
@@ -268,8 +255,8 @@ def test_a_name_only_the_release_holds_is_sent_with_the_releases_bytes(
 ) -> None:
     """The destination that holds the name decides the bytes, not the rebuild."""
     _work, fake, publish = workspace
-    seed_release(publish, fake, pypi=(SDIST,), github=(WHEEL,))
-    completed = _run_publish(workspace)
+    seed_release(publish, fake, pypi=(SDIST,), github=(WHEEL, SDIST))
+    completed = run_publish(workspace)
     assert completed.returncode == 0, completed.stderr
     assert {p.name for p in publish.iterdir()} == {WHEEL}, [
         p.name for p in publish.iterdir()
@@ -287,10 +274,10 @@ def test_a_carried_asset_with_no_attestation_is_never_sent_to_pypi(
     Release holds now; the attestation is the only evidence of who built it.
     """
     _work, fake, publish = workspace
-    seed_release(publish, fake, github=(WHEEL,))
+    seed_release(publish, fake, github=(WHEEL, SDIST))
     for record in fake.attestations.iterdir():
         record.unlink()
-    completed = _run_publish(workspace)
+    completed = run_publish(workspace)
     assert completed.returncode != 0, completed.stdout
     assert "no attestations found" in completed.stderr, completed.stderr
     assert (publish / SDIST).exists(), "the refusal must stop the carry, not the run"
@@ -305,14 +292,14 @@ def test_a_carried_asset_signed_by_another_workflow_is_refused(
 ) -> None:
     """A signature proves *a* workflow ran, so the workflow is named too."""
     _work, fake, publish = workspace
-    seed_release(publish, fake, github=(WHEEL,))
+    seed_release(publish, fake, github=(WHEEL, SDIST))
     for record in fake.attestations.iterdir():
         record.unlink()
     fake.attest(
         {WHEEL: b"canonical-wheel"},
         as_=Attested(workflow="/.github/workflows/build-wheels.yml"),
     )
-    completed = _run_publish(workspace)
+    completed = run_publish(workspace)
     assert completed.returncode != 0, completed.stdout
     assert "no attestations matched the policy" in completed.stderr, completed.stderr
 
@@ -323,8 +310,8 @@ def test_the_staged_upload_set_addresses_pypi_exactly_once(
 ) -> None:
     """One staging decision is read once; no artefact is retried or skipped."""
     _work, fake, publish = workspace
-    seed_release(publish, fake, github=())
-    completed = _run_publish(workspace)
+    seed_release(publish, fake, github=(WHEEL, SDIST))
+    completed = run_publish(workspace)
     assert completed.returncode == 0, completed.stderr
     index_calls = [call for call in fake.calls("curl") if "--write-out" in call]
     assert len(index_calls) == 1, index_calls

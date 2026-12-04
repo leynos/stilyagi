@@ -146,6 +146,7 @@ rule's policy, and `stilyagi rules` lists the three documentation rules with
 their default severity. See the
 [users' guide](users-guide.md#builtin-documentation-rules) for the supported
 surfaces and the conservative exclusions.
+
 ## 6. Install from the Python Package Index
 
 v0.2.0 is the first release published to the Python Package Index, so the

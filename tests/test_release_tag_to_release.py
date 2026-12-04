@@ -22,7 +22,9 @@ import typing as typ
 
 import pytest
 
+from tests.support.release_assets_fixtures import write_bundle
 from tests.support.release_github_workspace import (
+    EARLIER_BUNDLE,
     SDIST,
     WHEEL,
     published,
@@ -180,17 +182,17 @@ def test_a_pypi_hand_off_missing_a_name_keeps_the_release_a_draft(
     ``publish-release`` runs only after ``publish-pypi`` succeeded, so a name
     PyPI does not list is a stale read rather than a new file. Here the upload
     really is incomplete -- the transfer sends the wheel and not the sdist --
-    and the step must still refuse. Filling the Release's gap from this run's
-    rebuild would attach bytes no run signed over, under a name the tag is
-    about to publish, and an asset cannot be replaced.
+    and the step must still refuse. The Release's retained build already holds
+    the sdist, so nothing local is attached; publishing would still announce
+    two destinations that disagree.
 
-    The Release therefore stays a draft and no upload carries the missing
-    name, which is the failure this guard turns a silent mixed release into.
-    A draft is seeded so that this asserts the state a run leaves behind rather
-    than a Release the guard's own failure prevented from being created.
+    The Release therefore stays a draft, and PyPI keeps exactly the bytes the
+    transfer sent.
     """
     work, fake, _publish_dir = workspace
     record_state(fake, draft=True, prerelease=False)
+    hold(fake, {}, FIRST)
+    write_bundle(fake.github, EARLIER_BUNDLE, FIRST)
     stage_build(work, fake, FIRST, BUNDLE)
     sent, transferred = publish_tag(work, fake, omit=(SDIST,))
     assert sent.returncode == 0, sent.stderr
@@ -200,80 +202,99 @@ def test_a_pypi_hand_off_missing_a_name_keeps_the_release_a_draft(
     finished = finish_tag(work, fake)
     assert finished.returncode == 1, finished.stdout
     assert SDIST in finished.stderr, finished.stderr
-    assert SDIST not in {path.name for path in fake.github.iterdir()}, sorted(
-        path.name for path in fake.github.iterdir()
+    assert {path.name for path in fake.pypi.iterdir()} == {WHEEL}, sorted(
+        path.name for path in fake.pypi.iterdir()
+    )
+    assert (fake.github / SDIST).read_bytes() == FIRST[SDIST], (
+        "the retained sdist must not be replaced"
     )
     assert published(fake)["draft"] is True, "a Release short of PyPI must not publish"
 
 
 @requires_bash
-def test_a_release_holding_bytes_outside_the_tag_is_never_published(
+def test_a_release_whose_bundle_does_not_cover_it_is_never_published(
     workspace: Workspace,
 ) -> None:
-    """A corrupted Release cannot be completed into a published one.
+    """A corrupted attestation cannot be completed into a published release.
 
-    PyPI holds the sdist and the Release holds the wheel, so between them the
-    tag is complete and ``publish-pypi`` carries the Release's wheel to PyPI.
-    That much is the legitimate path. What is not legitimate is the Release's
-    own contents: no bundle it holds names both assets, so ``publish-release``
-    cannot establish that what the Release carries is one run's build, and it
-    refuses. The draft stays a draft.
+    Both destinations hold the same canonical bytes, so staging has nothing to
+    do; what is wrong is the Release's own evidence. Its bundle names the
+    rebuild rather than the bytes it carries, so no verified statement covers
+    the release and ``publish-release`` refuses. The draft stays a draft.
 
-    This seeds a state a clean run cannot reach -- ``publish-release`` only
-    runs once PyPI holds everything, so a Release asset PyPI lacks was never
-    put there by this workflow's own sequence. It is the defensive half of the
-    contract: whatever puts an asset on the Release, the release is not
-    published unless one statement covers everything it holds. The guard that
-    stops an ordinary interrupted upload from creating this shape is
-    ``test_a_rebuild_beside_an_earlier_build_is_refused``.
+    This seeds a state a clean run cannot reach. It is the defensive half of
+    the contract: whatever puts an asset on the Release, the release is not
+    published unless one statement covers everything it holds.
     """
     work, fake, _publish_dir = workspace
     record_state(fake, draft=True, prerelease=False)
-    hold(fake, {SDIST: b"published-sdist"}, {WHEEL: b"released-wheel"})
+    hold(fake, FIRST, FIRST)
+    write_bundle(fake.github, EARLIER_BUNDLE, SECOND)
     stage_build(work, fake, SECOND, SECOND_BUNDLE)
 
     sent, _ = publish_tag(work, fake)
     assert sent.returncode == 0, sent.stderr
-    assert (fake.pypi / WHEEL).read_bytes() == b"released-wheel", (
-        "the carried wheel must reach PyPI as the Release's bytes"
-    )
 
     stage_build(work, fake, SECOND, SECOND_BUNDLE)
     finished = finish_tag(work, fake)
     assert finished.returncode == 1, finished.stdout
     assert "provenance bundle" in finished.stderr, finished.stderr
-    assert SDIST not in {path.name for path in fake.github.iterdir()}, sorted(
-        path.name for path in fake.github.iterdir()
-    )
-    assert published(fake)["draft"] is True, "a mixed release must not be published"
+    assert published(fake)["draft"] is True, "a corrupted release must not be published"
 
 
 @requires_bash
-def test_an_interrupted_upload_stops_before_polluting_pypi(
+def test_an_interrupted_upload_is_completed_from_the_retained_build(
     workspace: Workspace,
 ) -> None:
-    """The tag-level statement of the guard, run through the workflow.
+    """A partial PyPI upload converges without taking this run's rebuild.
 
     ``pypa/gh-action-pypi-publish`` uploads file by file, so an attempt can
-    leave PyPI holding the sdist and not the wheel. A re-run must not send its
-    own wheel: PyPI would then hold two builds that never formed a pair, and
-    because a published filename can never be replaced the tag could never be
-    repaired. The guard refuses at staging, so PyPI keeps exactly the bytes it
-    had and the release stays unpublished.
-
-    The refusal happens in ``publish-pypi`` rather than at ``publish-release``,
-    which is the point: nothing new reaches PyPI, so there is no mixed
-    destination to leave behind.
+    leave PyPI holding the sdist and not the wheel. The Release's retained
+    build holds both, so the re-run fills PyPI's gap with the wheel from that
+    build -- not with its own second build -- and the tag publishes.
     """
     work, fake, _publish_dir = workspace
     record_state(fake, draft=True, prerelease=False)
-    hold(fake, {SDIST: b"published-sdist"}, {})
+    hold(fake, {SDIST: FIRST[SDIST]}, FIRST)
+    write_bundle(fake.github, EARLIER_BUNDLE, FIRST)
+    stage_build(work, fake, SECOND, SECOND_BUNDLE)
+
+    sent, transferred = publish_tag(work, fake)
+    assert sent.returncode == 0, sent.stderr
+    assert transferred == (WHEEL,), transferred
+    assert (fake.pypi / SDIST).read_bytes() == FIRST[SDIST], (
+        "PyPI's own sdist must survive"
+    )
+    assert (fake.pypi / WHEEL).read_bytes() == FIRST[WHEEL], (
+        "the gap must be filled from the retained build, not the rebuild"
+    )
+
+    stage_build(work, fake, SECOND, SECOND_BUNDLE)
+    finished = finish_tag(work, fake)
+    assert finished.returncode == 0, finished.stderr
+    assert published(fake) == {"draft": False, "prerelease": False}, published(fake)
+
+
+@requires_bash
+def test_a_reused_release_missing_a_name_refuses_before_pypi(
+    workspace: Workspace,
+) -> None:
+    """An incomplete retained build fails closed rather than mixing builds.
+
+    The Release holds only the wheel, so the sdist's canonical bytes are
+    unknown: PyPI's index may omit them merely because it is cached. Sending
+    this run's sdist would put two builds on PyPI, which no re-run can
+    replace. The run must stop before the upload.
+    """
+    work, fake, _publish_dir = workspace
+    record_state(fake, draft=True, prerelease=False)
+    hold(fake, {}, {WHEEL: FIRST[WHEEL]})
     stage_build(work, fake, SECOND, SECOND_BUNDLE)
 
     sent, _ = publish_tag(work, fake)
     assert sent.returncode == 1, sent.stdout
-    assert "refusing to add this run's rebuild" in sent.stderr, sent.stderr
-    assert {path.name: path.read_bytes() for path in fake.pypi.iterdir()} == {
-        SDIST: b"published-sdist"
-    }, "the refused run must add nothing to PyPI"
+    assert "retained build is incomplete" in sent.stderr, sent.stderr
+    assert not any(fake.pypi.iterdir()), sorted(
+        path.name for path in fake.pypi.iterdir()
+    )
     assert published(fake)["draft"] is True, "the release must still be unpublished"

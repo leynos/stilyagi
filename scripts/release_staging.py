@@ -79,16 +79,18 @@ def _require_carried_asset(
 
 
 def _refuse_rebuild_beside_an_earlier_build(
-    decided: Plan, on_pypi: cabc.Collection[str]
+    decided: Plan,
+    on_pypi: cabc.Collection[str],
+    on_github: cabc.Collection[str],
 ) -> None:
-    """Refuse to add this run's rebuild beside an earlier build of the tag.
+    """Refuse to add this run's rebuild beside an earlier run of the tag.
 
     ``pypa/gh-action-pypi-publish`` uploads file by file, so an interrupted
     attempt can leave PyPI holding some of the tag's names and not the rest.
     A re-run that sent its own bytes for the remainder would leave PyPI with
     two builds that never formed a pair, and no single provenance statement
-    covers both -- the state ``adr-0015`` calls a mixed release. It cannot be
-    repaired, because a published filename can never be replaced.
+    covers both. It cannot be repaired, because a published filename can
+    never be replaced.
 
     The distinction from the legitimate carry is where the missing name's
     bytes come from, not how many names PyPI holds. A run that fills the gap
@@ -96,27 +98,40 @@ def _refuse_rebuild_beside_an_earlier_build(
     (``Source.GITHUB``); a run that fills it from its own rebuild sends bytes
     no destination has seen (``Source.LOCAL``). Only the second is refused.
 
+    The evidence is deliberately wider than PyPI's index. The Release is the
+    tag's retained build, uploaded before PyPI is touched, so once it holds
+    anything an earlier run of this tag has begun; a name it does not hold
+    cannot be filled locally even when the index reports nothing at all. That
+    is what keeps a cached 404, or an index that omits every name, from
+    licensing a rebuild: a genuine first release is the only state in which
+    neither destination holds anything.
+
     Raises
     ------
     ReleaseAssetError
-        If PyPI holds at least one of the tag's names and this run would add
-        one of its own built bytes under a name PyPI does not hold.
+        If either destination evidences an earlier run of the tag and this
+        run would add one of its own built bytes to PyPI.
     """
     rebuilt = sorted(
         name
         for name, source in decided.canonical.items()
         if source is Source.LOCAL and name in decided.pypi_uploads
     )
-    if not rebuilt or not set(on_pypi) & set(decided.canonical):
+    on_tag = sorted(set(on_pypi) & set(decided.canonical))
+    if not rebuilt or not (on_tag or on_github):
         return
+    evidence = []
+    if on_tag:
+        evidence.append(f"PyPI holds {', '.join(on_tag)}")
+    if on_github:
+        evidence.append("the GitHub Release holds the tag's retained build")
     msg = (
-        f"refusing to add this run's rebuild ({', '.join(rebuilt)}) beside "
-        f"bytes PyPI already holds ({', '.join(sorted(on_pypi))}): an "
-        "interrupted upload left the tag's release mixed, and its remaining "
-        "names must come from that run's build. Re-run the tag once its "
-        "artefacts are retained and retrievable; adr-0015 records the "
-        "recovery mechanism as unimplemented, so this release needs manual "
-        "repair"
+        f"refusing to add this run's rebuild ({', '.join(rebuilt)}) beside an "
+        f"earlier run of the tag ({'; '.join(evidence)}). Every artefact must "
+        "come from the build retained on the Release; this run's bytes would "
+        "leave PyPI holding two builds, and a published filename can never "
+        "be replaced. The tag cannot be completed until the Release holds "
+        "that build's complete set."
     )
     raise ReleaseAssetError(msg)
 
@@ -147,12 +162,12 @@ def stage_pypi(
     The command refuses rather than proceed in the cases its two guards name:
     a carry whose bytes or provenance are not established
     (``_require_carried_asset``), and a run that would add its own rebuild
-    beside an earlier build of the same tag, which is the mixed release
+    beside an earlier run of the same tag, which is the mixed release
     (``_refuse_rebuild_beside_an_earlier_build``). The second is checked
     before anything is deleted, so a refusal leaves ``publish`` untouched.
     """
     decided = plan(local_names(state.publish), state.pypi, state.github)
-    _refuse_rebuild_beside_an_earlier_build(decided, state.pypi)
+    _refuse_rebuild_beside_an_earlier_build(decided, state.pypi, state.github)
     for name, source in sorted(decided.canonical.items()):
         artefact = state.publish / name
         if source is Source.PYPI:

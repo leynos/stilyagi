@@ -2310,34 +2310,39 @@ sdist. The sdist is platform-independent, so building it on one leg is what
 keeps a run to one sdist.
 
 `.github/workflows/release.yml` runs on `v*.*.*` tags with
-`cancel-in-progress: false` and `queue: max`, so a re-pushed tag queues rather
-than interrupting an upload, and a third push does not displace the second.
-`check-version` compares the tag against `crates/stilyagi-pyext/Cargo.toml` and
-`pyproject.toml` and derives the pre-release flag from the PEP 440 label;
-`attest` signs exactly the run's artefacts with
-`actions/attest-build-provenance` and stages the bundle under a run-unique name;
-`draft-release` creates or reuses the tag's draft; `publish-pypi` uploads
-under Trusted Publishing with `skip-existing: true`; and `publish-release`
-fills the release's gaps from PyPI's bytes, verifies both destinations hold
+`cancel-in-progress: false`, so a re-pushed tag queues rather than interrupting
+an upload. GitHub replaces a pending run when a further push arrives; the
+replacement repeats the same idempotent reconciliation, so the tag converges
+either way. `check-version` compares the tag against
+`crates/stilyagi-pyext/Cargo.toml` and `pyproject.toml` and derives the
+pre-release flag from the PEP 440 label; `attest` signs exactly the run's
+artefacts with `actions/attest-build-provenance` and stages the bundle under a
+run-unique name; `draft-release` creates or reuses the tag's draft and, on the
+first run, attaches the complete build and its verified bundle before anything
+is published; it then requires the retained set to hold every artefact the run
+built. `publish-pypi` uploads the retained build's bytes under Trusted
+Publishing with `skip-existing: true`, and `publish-release` fills any
+remaining release gap from PyPI's bytes, verifies both destinations hold
 identical digests, re-reads the release's own bundle to confirm it covers every
 asset there, and only then un-drafts the release.
 
 The reconciliation logic lives in `scripts/release_assets.py`, with the GitHub
-Release's half in `scripts/release_github_upload.py` and the coverage check on
-the Release's own bundle in `scripts/release_bundles.py`. The evidence itself
-is read by `scripts/release_provenance.py`, which answers for the records
+Release's half in `scripts/release_github_upload.py`, the coverage check on the
+Release's own bundle in `scripts/release_bundles.py`, and the retained build's
+completeness rule in `scripts/release_retained.py`. The evidence itself is read
+by `scripts/release_provenance.py`, which answers for the records
 `gh attestation verify` prints, and by `scripts/release_sigstore.py`, which
-decodes a Sigstore bundle's DSSE payload into that same record shape. All five
+decodes a Sigstore bundle's DSSE payload into that same record shape. All six
 are wrapped for the workflow by `scripts/release_assets_cli.py`. They resolve
 no third-party code, because they run in the job that holds the PyPI token, and
 they make no network call: the steps' `curl` and `gh` invocations do that. The
 modules' tests are `tests/test_release_assets.py`,
 `tests/test_release_assets_staging.py`, `tests/test_release_github_upload.py`,
-`tests/test_release_bundles.py`, and `tests/test_release_provenance.py`; the
-steps' own behaviour is specified by `tests/test_release_publish_steps.py`,
-`tests/test_release_github_steps.py`, and
-`tests/test_release_workflow_contract.py`, which execute the checked-in scripts
-against a scripted PyPI and GitHub Release. That scripted pair is
+`tests/test_release_bundles.py`, `tests/test_release_provenance.py`, and
+`tests/test_release_retained.py`; the steps' own behaviour is specified by
+`tests/test_release_publish_steps.py`, `tests/test_release_github_steps.py`, and
+`tests/test_release_workflow_contract.py`, which execute the checked-in
+scripts against a scripted PyPI and GitHub Release. That scripted pair is
 `tests/support/release_clients.py` for `gh release` and `curl`,
 `tests/support/release_attestations.py` for `gh attestation verify`, and the
 entry point `tests/support/release_fake.py` that dispatches between them. The
@@ -2345,13 +2350,17 @@ workspace a `publish-release` test runs against is laid out by
 `tests/support/release_github_workspace.py`.
 
 A release is repaired by re-running the same tag, never by cutting a new
-version. Each filename's canonical bytes are PyPI's if it holds the name, the
-release's if it does not, and this run's rebuild only when neither does; each
-destination receives only the names it lacks, and nothing is overwritten. A
-re-run of a healthy tag therefore uploads nothing at all — to PyPI or to the
-release. The run's own attestation still reaches the repository's attestation
-store, which is where the original bundle of any carried file is found by
-digest, so a bundle already on the release is never duplicated.
+version. The first run retains its complete, attested build on the draft
+Release before PyPI is touched, so every later run publishes those bytes rather
+than its own rebuild, even when PyPI's index is stale or absent. Each
+filename's canonical bytes are PyPI's if it holds the name, the release's if it
+does not, and this run's rebuild only when neither destination holds anything
+at all — the genuine first release. Each destination receives only the names it
+lacks, and nothing is overwritten. A re-run of a healthy tag therefore uploads
+nothing at all — to PyPI or to the release. The run's own attestation still
+reaches the repository's attestation store, which is where the original bundle
+of any carried file is found by digest, so a bundle already on the release is
+never duplicated.
 
 Provenance gates both destinations. An asset carried from the release to PyPI
 is verified first, pinned to this repository, the `release.yml` signer, and the

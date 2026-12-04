@@ -276,6 +276,8 @@ The route this amendment adds is:
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Wheel workflow | Every `maturin-action` step in `build-wheels.yml` assigns `RUSTFLAGS: ""`. A manylinux container is the host's own target triple, so no `cfg()` selector can exclude it, and the images carry no `mold`. |
 
+_Table 3: The route the 2026-11-20 amendment adds to the excluded routes._
+
 The table in [Excluded routes](#excluded-routes) is the accepted decision as
 recorded on 2026-10-19 and is left as written. This section is the operative
 addition: read the two together, and the excluded routes are those four plus

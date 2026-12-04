@@ -93,9 +93,11 @@ archive, so it establishes presence rather than cardinality.
 ### The release workflow
 
 `.github/workflows/release.yml` runs on `v*.*.*` tags, with
-`cancel-in-progress: false` and `queue: max` so a re-pushed tag queues behind
-the run it replaces instead of interrupting an upload part-way through, and a
-third push does not silently displace the second.
+`cancel-in-progress: false` so a re-pushed tag queues behind the run it
+replaces instead of interrupting an upload part-way through. GitHub keeps one
+pending run beside the running one and replaces that pending run on a further
+push; the replacement repeats the same idempotent reconciliation, so it reaches
+the state the displaced run would have reached.
 
 It has six jobs:
 
@@ -110,12 +112,16 @@ It has six jobs:
   `stilyagi-${GITHUB_REF_NAME}-run${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}`, so a
   second run adds a record rather than colliding with the first.
 - `draft-release` creates the tag's release as a draft, or reuses one that
-  already exists, downloads the assets it already holds, and verifies their
-  provenance: each is pinned to this repository, to `release.yml` as the
-  signer, and to the tag's ref.
+  already exists. On a first run it attaches the complete build and its
+  verified bundle to the draft before anything is published, and on every run
+  it downloads the assets the Release already holds, verifies their provenance,
+  and requires the retained set to hold every artefact this run built. Each
+  asset is pinned to this repository, to `release.yml` as the signer, and to
+  the tag's ref.
 - `publish-pypi` uploads through `pypa/gh-action-pypi-publish` under Trusted
-  Publishing, with `skip-existing: true`, and refuses to carry an asset whose
-  verified record is absent or names other bytes.
+  Publishing, with `skip-existing: true`, sending the retained build's bytes
+  for every name PyPI lacks, and refuses to carry an asset whose verified
+  record is absent or names other bytes.
 - `publish-release` fills the release's gaps, verifies the provenance of
   everything it is about to attach, verifies both destinations hold the same
   bytes, re-reads the release's own attached bundle to confirm it covers every
@@ -123,13 +129,14 @@ It has six jobs:
 
 Every network call stays in the workflow's own `curl` and `gh` invocations. The
 decisions live in `scripts/release_assets.py`, with the GitHub Release's upload
-set in `scripts/release_github_upload.py` and the coverage check on the
-Release's own bundle in `scripts/release_bundles.py`. The evidence is read by
-two modules: `scripts/release_provenance.py` answers for
-`gh attestation verify`'s printed records, and `scripts/release_sigstore.py`
-decodes a Sigstore bundle into that same shape. `scripts/release_assets_cli.py`
-wraps them in the command line the steps call. Those modules resolve no
-third-party code, because they execute inside the job holding the PyPI token.
+set in `scripts/release_github_upload.py`, the coverage check on the Release's
+own bundle in `scripts/release_bundles.py`, and the retained build's
+completeness rule in `scripts/release_retained.py`. The evidence is read by two
+modules: `scripts/release_provenance.py` answers for `gh attestation verify`'s
+printed records, and `scripts/release_sigstore.py` decodes a Sigstore bundle
+into that same shape. `scripts/release_assets_cli.py` wraps them in the command
+line the steps call. Those modules resolve no third-party code, because they
+execute inside the job holding the PyPI token.
 
 Cuprum's `release-telemetry` composite action is not adopted. It writes to a
 sink cuprum owns and Stilyagi has none; the run's logs and its attached
@@ -224,126 +231,71 @@ an operator attaches one line under a `.sigstore.json` name rather than the
 whole file, whose lines neither reader parses as one document. The re-run's own
 attestation is still written to that store either way.
 
-Coverage is asked of one statement, so the repair assumes an attestation exists
-that names every byte the release holds. Two cases do not satisfy that
-assumption, and the difference decides what an operator can do.
+Coverage is asked of one statement, so a release whose names all came from one
+earlier run is repairable from the store: `gh attestation download` returns
+that run's own statement for those digests, so one line covers the whole
+release and the repair above applies unchanged. A **mixed** release — one whose
+names come from two runs — has no such statement. The workflow therefore
+prevents it rather than pretending to repair it.
 
-The first is a release whose names all came from one earlier run or from PyPI:
-`gh attestation download` returns that run's own statement for those digests,
-so one line covers the whole release and the repair above applies unchanged.
+#### The tag's build is retained before it is published
 
-The second is a **mixed** release, one whose names come from two runs. It
-arises because `skip-existing` makes a PyPI upload skippable per file rather
-than per job: a run can publish some names and stop before the rest, and a
-later run then takes those names as canonical while contributing its own
-rebuild for the others. No single statement names both sets. The first run's
-statement does cover the whole build it made, so it names its own `a` — the
-bytes PyPI holds — but the `b` beside them is this run's rebuild, which that
-statement predates and cannot name. This run's statement is written by `attest`
-over the freshly built artefacts alone, before any carried bytes are copied in,
-so it names `b` and not `a`. Downloading either one leaves at least one name of
-the release uncovered, which is what `copy_covering_bundle` demands. Because an
-asset cannot be replaced, the draft stays unpublished and each further re-run
-refuses the same way. The repair text above does not apply, and a re-run must
-not be expected to converge.
+The rule is a requirement on the workflow: **a tag's release is published from
+one build, and that build is retained on the tag's GitHub Release before PyPI
+receives anything.** The first run of a tag creates the draft Release and
+attaches the complete, attested build — every wheel, the sdist, and the
+verified Sigstore bundle — in `draft-release`, which `publish-pypi` already
+waits on. Only after that upload succeeds does any byte reach PyPI. A later run
+of the tag attaches nothing: it downloads the retained set, verifies each
+asset's provenance against this repository, workflow, tag and runner policy, and
+`stage_pypi` sends those bytes for every name PyPI lacks.
 
-The mechanism that rules this out is stated as a requirement on the workflow
-rather than left to the build: **a tag's release is rebuilt once, and every run
-of that tag publishes from that one build.** The first run of a tag does
-satisfy it for all of its names at once, because `attest` runs before any
-upload and its statement names every artefact that run built — the full build,
-not only the files it goes on to upload. A later run then converges by carrying
-bytes rather than rebuilding.
+The Release is a better retention store than a workflow artefact. GitHub keeps
+Actions artefacts for 90 days by default and allows at most 90 for a public
+repository, while a tag can legitimately be re-run after that window; a Release
+asset does not expire, and `gh release upload` without `--clobber` makes the
+retained name immutable. The release therefore *is* the tag-to-build record the
+recovery mechanism needs: its assets are the build, its bundle is the
+attestation, and the tag names both.
 
-Attesting every file by the run that first uploaded it is not sufficient, and
-the reason is structural. Two runs can each satisfy that rule — run one attests
-and uploads `a`, run two attests and uploads `b` — while the release's combined
-bytes still lack a single covering statement, which is exactly what
-`copy_covering_bundle` demands. The requirement has to be about the build a tag
-publishes, not about each file's uploader.
+Retention also supplies the evidence that no longer depends on PyPI's index.
+Publication of a tag begins only after the retain step, so a Release that holds
+anything means an earlier run has begun; a genuine first release is the only
+state in which neither destination holds anything. `stage_pypi` refuses to add
+a name from this run's rebuild when either PyPI's index lists another of the
+tag's names *or* the Release holds anything at all
+(`_refuse_rebuild_beside_an_earlier_build`). The second condition is what
+closes the stale-index gap: a cached index that omits every name, and a 404,
+both leave the Release's own holdings intact, so they can no longer license a
+rebuild.
 
-The workflow does not currently enforce it. `stage_pypi` replaces a name with
-the Release's carried bytes or drops it as already present, so the bytes a run
-uploads need not be the bytes its own statement names — and its view is one
-run's `publish` directory against the two listings, which cannot distinguish an
-interrupted first run from a legitimate run whose earlier attempt published
-from PyPI and from the Release. Both plans name PyPI and local bytes. Nor can
-`gh attestation download` repair a mixed release: it returns statements, and a
-statement names digests, not the bytes themselves, so it cannot reconstruct a
-file a destination is missing.
+`draft-release` checks the retained set is complete before handing it on
+(`release_assets_cli require-retained`): every name this run built must be on
+the Release, or the run fails before PyPI is touched. A partial retention is
+the one state retention cannot repair automatically, and it fails closed. Its
+repair depends on what PyPI holds. If PyPI holds none of the tag's names,
+nothing has been published: delete the incomplete draft and re-run the tag,
+because the workflow never uploads before retention completes. If PyPI holds
+some names, the workflow cannot have produced that state itself — it attaches
+the complete set before uploading — so the draft was damaged after publication
+began. An operator can attach PyPI's bytes for the names it holds to the draft
+and re-run; a name held by neither destination has no recoverable bytes, so
+that tag cannot be completed and a new version is the only route.
 
-The recovery source has to be the tag's own build, retained and addressed by
-the tag. Before the first upload, a run persists the complete artefact set with
-its bundle and an immutable tag-to-run manifest, for at least the supported
-recovery period. Retention is the constraint that makes this explicit rather
-than assumed: GitHub keeps Actions artefacts for 90 days by default and allows
-at most 90 for a public repository, no workflow here sets `retention-days`, and
-a tag can legitimately be re-run after that window. A retry then retrieves that
-set instead of rebuilding, verifies its bundle against every artefact under the
-existing repository, workflow, tag and runner policy, and compares its digests
-with both destinations before uploading. It passes that same bundle to
-`publish-release`, and where a destination it must fill holds different bytes
-for a name, it fails before anything else is uploaded rather than letting
-`skip-existing` hide the conflict. The existing carry from the Release is the
-same idea applied through the destination rather than through retained storage,
-and it already reuses rather than rebuilds.
+The guard's predicate is provenance, not count. A run that fills a gap from the
+Release sends bytes an earlier run built and signed (`Source.GITHUB`); a run
+that fills it from its own rebuild sends bytes no destination has seen
+(`Source.LOCAL`). The first is the legitimate carry and proceeds; only the
+second is refused. Every reachable clean state — a first release, a clean
+re-run, a gap filled from PyPI or from the Release — plans no `LOCAL` upload at
+all, and is unaffected.
 
-That mechanism is not implemented, and the ADR does not claim it is. Until it
-is, a release that has already reached the mixed state has no covering
-statement available, and any safeguard must fail closed rather than purport to
-recover it.
-
-#### The mixed state is prevented, not repaired
-
-The recovery mechanism above is still unimplemented, but the state it would
-repair is now unreachable through the workflow **as the index describes it**.
-`stage_pypi` refuses to add this run's rebuilt bytes under a name PyPI does not
-hold when PyPI already holds another of the tag's names
-(`_refuse_rebuild_beside_an_earlier_build`). The qualifier matters and is
-unpacked at the end of this section: the refusal's evidence is the PyPI index,
-and an index that reports nothing leaves it nothing to refuse.
-`pypa/gh-action-pypi-publish` uploads file by file, so an attempt that sent the
-sdist and then failed previously left exactly that state: the next run found
-PyPI holding a strict subset, took the remainder from its own rebuild, and
-published an incoherent pair that no statement covered.
-
-The distinction the guard turns on is provenance, not count. A run that fills
-the gap from the Release sends bytes an earlier run built and signed
-(`Source.GITHUB`); a run that fills it from its own rebuild sends bytes no
-destination has seen (`Source.LOCAL`). The first is the legitimate carry and
-still proceeds; only the second is refused. Every reachable clean state — a
-first release, a clean re-run, a gap filled from PyPI or from the Release —
-plans no `LOCAL` upload at all, and is unaffected.
-
-A tag whose index reports the mixed state is therefore no longer *growing* on
-PyPI, but it is still not repaired: the guard refuses, and the tag needs the
-manual repair this ADR already describes. What the guard buys in that case is
-that no further bytes join a set that can never be replaced, so the repair has
-a target that is still coherent.
-
-The guard's evidence is the PyPI index, so it is only as good as that read.
-PyPI's index is cached (`Fastly-Debug-Path` is absent from a fresh publish and
-the file's `upload_time` can trail the upload), and the workflow fetches it
-once, before the upload. If that fetch omits *every* one of the tag's names,
-the guard sees no holdings to compare against and permits the upload — a state
-that is byte-for-byte a first release, so no rule on this evidence could
-distinguish them. **The mixed state is therefore not unreachable; it is
-unreachable only through what the index reports.** That residual is accepted,
-and it is bounded three ways: `skip-existing` makes an interrupted run's
-`403 File already exists` a skipped name rather than a failure, so a re-run
-never overwrites a published name; a published filename can never be replaced,
-so the worst case is a tag whose names came from different builds rather than
-one that keeps degrading; and `verify` still refuses to publish the Release in
-that case, because no single statement covers the combined set, so the tag
-cannot both be mixed and announced as coherent. The bound is about damage, not
-about convergence: a tag that does reach the mixed state is the case above
-where a re-run must not be expected to repair it, and re-running is safe only
-in that it adds nothing further.
-
-Closing the residual needs a source that does not depend on the index — the
-run's own record that it was interrupted, which this pipeline does not have.
-That is the same gap as the recovery mechanism above, and it stays
-unimplemented.
+A stale index is no longer a safety problem, but it can still be a visible
+failure. `publish-release` runs after `publish-pypi` and refuses to fill a
+Release gap from a name the index omits, because it cannot fetch bytes it
+cannot address. With the retained build that gap does not exist on a healthy
+tag, so the refusal only fires when the destinations genuinely disagree; the
+tag stays a draft and the operator re-runs once the index is fresh.
 
 Bit-reproducible builds are not the answer and are not assumed: identical bytes
 would let a rebuild stand in for a carried one, but nothing in this pipeline
@@ -415,10 +367,10 @@ keeps the first published bytes canonical and leaves the attached bundle alone.
 ## Consequences
 
 - A failed release is repaired by re-running the same tag, not by inventing a
-  new version. The queued run reconciles against whatever the failed run
-  published. This holds unless the failure left a mixed release — names on PyPI
-  from two different builds — which re-running does not repair and which only
-  the manual route above addresses.
+  new version. The queued run publishes from the build retained on the Release,
+  so a partial PyPI upload converges on that build rather than mixing two. The
+  one state that cannot be repaired automatically is an incomplete retention,
+  which fails closed before PyPI is touched.
 - The canonical byte for a name is decided by the destinations, not by the
   build, so the pipeline must be able to read PyPI's index and the release's
   assets before it can decide anything. `publish-release` reads both as their
@@ -428,10 +380,11 @@ keeps the first published bytes canonical and leaves the attached bundle alone.
   snapshot `draft-release` uploaded, so a name it skips and a byte it carries
   are both established against a listing taken before this run could change
   either.
-- `publish-release` needs `publish-pypi` to have completed, so PyPI is always
-  the source of a release gap's bytes. That ordering is the mechanism, not an
-  incidental detail: reversing it would let the release carry bytes PyPI never
-  saw.
+- The Release is populated before PyPI: `draft-release` attaches the complete
+  build and `publish-pypi` waits on it, so every byte PyPI receives is the
+  retained build's. `publish-release` runs only after `publish-pypi`, so a
+  Release gap left by later damage is filled from bytes PyPI holds. Reversing
+  that ordering would let the Release carry bytes PyPI never saw.
 - Because that ordering holds, a name PyPI's index omits is a stale read
   rather than a new file: `publish-pypi` completes only when the index it read
   held every artefact of the run, and PyPI's simple index is served from a
@@ -451,20 +404,20 @@ keeps the first published bytes canonical and leaves the attached bundle alone.
   assets cannot be replaced. Scoping the refusal to the whole release is what
   makes the failure arrive while a clean retry is still possible.
 - Two different failures are refused at the two ends of the pipeline, and the
-  split is deliberate. `stage_pypi` refuses before an upload when PyPI already
-  holds part of the tag and the missing part would come from this run's
-  rebuild: no bytes move, so nothing can become irreparable. `publish-release`
-  refuses before publication when the Release's own contents are not covered by
-  a single statement. The first prevents the mixed state wherever the index
-  reports it; the second catches a Release that reached an inconsistent shape
-  by some other route, and leaves it a draft. Neither covers an index read that
-  omits every name, which is the residual the prevents-not-repairs section
-  records.
+  split is deliberate. `stage_pypi` refuses before an upload when either
+  destination already evidences an earlier run and the missing part would come
+  from this run's rebuild: no bytes move, so nothing can become irreparable.
+  `publish-release` refuses before publication when the Release's own contents
+  are not covered by a single statement. The first prevents the mixed state
+  from both the index and the retained build; the second catches a Release that
+  reached an inconsistent shape by some other route, and leaves it a draft.
 - The release jobs carry a copy of the PyPI index fetch as a YAML anchor
   (`*fetch-index`), so the retry policy is written once and used twice. The
   runner's `curl` cannot report `%{num_retries}`, so the loop retries network
-  errors, 429 and 5xx itself; a 404 is an empty index, because a first release
-  has no project page yet.
+  errors, 429 and 5xx itself; a 404 is read as an empty index, because a
+  project PyPI has never seen has no page. The index no longer decides whether
+  a local rebuild may be published: the retained build on the Release does, and
+  a 404 leaves that evidence intact.
 - A tag whose `pyproject.toml` version disagrees with the tag fails at
   `check-version` and never reaches an upload.
 - The sdist is built only on `x86_64`. It is platform-independent, so building

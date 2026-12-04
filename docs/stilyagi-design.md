@@ -1365,9 +1365,11 @@ sdist, or more than one, fails there.
 Publishing is the tag's job, and `release.yml` owns it. The two workflows meet
 at the build: `release.yml` calls the same `build-wheels.yml`, attests exactly
 the artefacts that build produced, and reconciles them against PyPI and the
-tag's GitHub Release. A file carried from one destination to the other is
-verified first — against this repository, the signing workflow, the tag's ref,
-and the commit it was built from — so a re-pushed tag's earlier bytes are
+tag's GitHub Release. The first run retains its complete build on the draft
+Release before PyPI is touched, so every later run of the tag publishes those
+bytes rather than a rebuild. A file carried from one destination to the other
+is verified first — against this repository, the signing workflow, the tag's
+ref, and the commit it was built from — so a re-pushed tag's earlier bytes are
 attributable rather than merely present. The smoke path and the release path
 therefore cannot diverge, and the smoke workflow stays a proof rather than a
 publisher — no pull-request run holds a publishing credential.

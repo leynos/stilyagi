@@ -273,30 +273,15 @@ def test_filling_the_gap_from_the_release_is_still_allowed(
     assert (publish / "b.whl").read_bytes() == b"canonical-b", publish
 
 
-def test_an_index_that_omits_every_name_is_not_refused(
+def test_an_empty_index_with_no_destination_evidence_is_a_first_release(
     tmp_path: pathlib.Path,
 ) -> None:
-    """The guard's blind spot, pinned so it cannot widen unnoticed.
+    """Neither destination holds anything, so this run's bytes are canonical.
 
-    The guard compares against what the index *reports*, so an index that
-    omits every one of the tag's names leaves it nothing to compare. That
-    state is byte-for-byte a first release: ``plan`` sees no PyPI holdings,
-    every name resolves to ``Source.LOCAL``, and nothing is refused.
-
-    Stating it here is deliberate. The refusal cannot be made on this
-    evidence -- a genuine first release is the same input, and refusing it
-    would refuse every release -- so what must not happen is the gap silently
-    growing to cover states the index *does* describe. An index that lists one
-    of the tag's names while another is due for upload is still refused, which
-    the test above holds.
-
-    The damage here is bounded, and worth recording: ``skip-existing`` means
-    an uploaded name is skipped rather than rejected, and a PyPI-held filename
-    can never be replaced, so the worst case is a tag whose two names came
-    from different builds. ``release_assets_cli verify`` still refuses to
-    publish the Release, because no single statement covers both. That is the
-    residual this repository accepts until a source that does not depend on the
-    index is implemented; ``adr-0015`` records it as unimplemented.
+    This is the one state in which a local upload is allowed, and it is not
+    decided by PyPI's index alone: the Release is the tag's retained build, so
+    a genuine first release has no Release holdings either. The test pins the
+    bootstrap case that must keep working.
     """
     publish = tmp_path / "publish"
     write_file(publish, "a.whl", b"rebuilt-a")
@@ -304,6 +289,87 @@ def test_an_index_that_omits_every_name_is_not_refused(
     state = State(publish=publish, pypi={}, github={})
     assert release_staging.stage_pypi(state, tmp_path) is True, state
     assert release_assets.local_names(publish) == ["a.whl", "b.whl"], publish
+
+
+def test_an_empty_index_beside_a_retained_release_is_refused(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A stale index cannot license a rebuild while the Release holds a build.
+
+    The Release holds ``a.whl`` from an earlier run, and PyPI's index omits
+    every name of the tag -- the cached read, or a 404, that used to look
+    byte-for-byte like a first release. It is not one: the tag's retained
+    build proves an earlier run began, and the missing ``b.whl`` must come
+    from that build rather than this run's rebuild.
+    """
+    publish = tmp_path / "publish"
+    carried = tmp_path / "github"
+    write_file(publish, "a.whl", b"rebuilt-a")
+    write_file(publish, "b.whl", b"rebuilt-b")
+    write_file(carried, "a.whl", b"canonical-a")
+    state = State(
+        publish=publish,
+        pypi={},
+        github={"a.whl": digest(carried / "a.whl")},
+    )
+    with pytest.raises(ReleaseAssetError, match="refusing to add this run's rebuild"):
+        release_staging.stage_pypi(state, carried)
+    assert release_assets.local_names(publish) == ["a.whl", "b.whl"], publish
+
+
+def test_a_release_holding_only_evidence_still_refuses_a_rebuild(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Any Release holding is evidence an earlier run began.
+
+    A retention attempt that uploaded the bundle before its artefacts leaves
+    exactly this state. There is no name to compare with the index, which is
+    why the guard cannot be asked of names alone: the Release's own existence
+    is the index-independent evidence that this tag is no longer a first
+    release.
+    """
+    publish = tmp_path / "publish"
+    write_file(publish, "a.whl", b"rebuilt-a")
+    write_file(publish, "b.whl", b"rebuilt-b")
+    bundle = "stilyagi-v0.2.0-run1-1.sigstore.json"
+    state = State(publish=publish, pypi={}, github={bundle: "ab"})
+    with pytest.raises(ReleaseAssetError, match="refusing to add this run's rebuild"):
+        release_staging.stage_pypi(state, tmp_path)
+
+
+def test_a_complete_retained_build_is_carried_on_an_empty_index(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A stale index leaves nothing to fill: every name comes from the Release.
+
+    No local byte is sent, so the release cannot become mixed even though
+    PyPI's index reports nothing. This is the re-run the retention mechanism
+    exists for.
+    """
+    publish = tmp_path / "publish"
+    carried = tmp_path / "github"
+    write_file(publish, "a.whl", b"rebuilt-a")
+    write_file(publish, "b.whl", b"rebuilt-b")
+    write_file(carried, "a.whl", b"canonical-a")
+    write_file(carried, "b.whl", b"canonical-b")
+    records = write_provenance(
+        tmp_path / "records",
+        {
+            "a.whl": {"a.whl": b"canonical-a"},
+            "b.whl": {"b.whl": b"canonical-b"},
+        },
+    )
+    state = State(
+        publish=publish,
+        pypi={},
+        github={
+            "a.whl": digest(carried / "a.whl"),
+            "b.whl": digest(carried / "b.whl"),
+        },
+    )
+    assert release_staging.stage_pypi(state, carried, records) is True, state
+    assert (publish / "a.whl").read_bytes() == b"canonical-a", publish
+    assert (publish / "b.whl").read_bytes() == b"canonical-b", publish
 
 
 def test_a_release_that_agrees_plans_nothing_on_a_second_run(

@@ -51,10 +51,13 @@ EXPECTED_JOBS: typ.Final = {
     "publish-release": {"check-version", "draft-release", "publish-pypi"},
 }
 
-#: The step in each job that verifies an attestation, by name.
+#: The steps in each job that verify an attestation, by name.
 STRICT_VERIFY: typ.Final = {
-    "draft-release": "Verify the carried assets' provenance",
-    "publish-release": "Verify the upload set's provenance",
+    "draft-release": (
+        "Retain the complete build on the draft release",
+        "Verify the carried assets' provenance",
+    ),
+    "publish-release": ("Verify the upload set's provenance",),
 }
 
 #: The write scopes each job may declare. Nothing else, and no job may inherit
@@ -98,18 +101,19 @@ def test_the_workflow_declares_no_permissions_of_its_own() -> None:
 
 
 def test_a_re_run_queues_rather_than_cancels() -> None:
-    """A pending run must survive the one ahead of it, however many there are.
+    """A re-pushed tag must not interrupt the release already in flight.
 
-    ``cancel-in-progress: false`` keeps a run that has started, but GitHub
-    allows only one *pending* run per group by default: a third push silently
-    replaces the second, which is exactly the run that would have reconciled
-    the tag.
+    ``cancel-in-progress: false`` keeps the running release alive. GitHub
+    keeps one pending run beside it and replaces that pending run on a further
+    push; the replacement repeats the same idempotent reconciliation, so the
+    tag still converges. The workflow therefore declares no queue depth,
+    which the repository's actionlint version cannot parse.
     """
     concurrency = DOCUMENT.get("concurrency")
     assert isinstance(concurrency, dict), "expected a concurrency mapping"
     assert concurrency.get("group") == "release-${{ github.ref }}", concurrency
     assert concurrency.get("cancel-in-progress") == "false", concurrency
-    assert concurrency.get("queue") == "max", concurrency
+    assert "queue" not in concurrency, concurrency
 
 
 #: Every policy flag an attestation lookup must state, and what each one
@@ -121,10 +125,43 @@ ATTESTATION_POLICY: typ.Final = ("--repo ", "--signer-workflow ", "--source-ref 
 
 def test_every_attestation_lookup_declares_its_scope() -> None:
     """``gh attestation`` is a read, and a job that makes it must be allowed to."""
-    for job in ("draft-release", "publish-release"):
-        script = step_script(workflow_job(DOCUMENT, job), STRICT_VERIFY[job])
-        missing = [flag for flag in ATTESTATION_POLICY if flag not in script]
-        assert not missing, (job, missing, script)
+    for job, steps in STRICT_VERIFY.items():
+        for name in steps:
+            script = step_script(workflow_job(DOCUMENT, job), name)
+            missing = [flag for flag in ATTESTATION_POLICY if flag not in script]
+            assert not missing, (job, name, missing, script)
+
+
+def test_draft_release_reports_whether_it_created_the_release() -> None:
+    """The created flag is what tells a first run to retain its build."""
+    declared = outputs(workflow_job(DOCUMENT, "draft-release"))
+    assert declared == {"created": "${{ steps.create.outputs.created }}"}, declared
+
+
+def test_the_first_run_retains_the_complete_build_before_pypi() -> None:
+    """A retained build is the evidence a later run publishes from."""
+    job = workflow_job(DOCUMENT, "draft-release")
+    retain = step(job, "Retain the complete build on the draft release")
+    assert retain.get("if") == "steps.create.outputs.created == 'true'", retain
+    script = step_script(job, "Retain the complete build on the draft release")
+    assert "dist/publish/*" in script, script
+    assert 'gh release upload "${GITHUB_REF_NAME}"' in script, script
+
+
+def test_the_retained_build_is_checked_before_the_publishing_jobs() -> None:
+    """A name the Release lacks must stop the run before PyPI is touched."""
+    job = workflow_job(DOCUMENT, "draft-release")
+    steps = job.get("steps")
+    assert isinstance(steps, list), "steps must be a list"
+    names = [str(entry.get("name")) for entry in steps if isinstance(entry, dict)]
+    assert names.index("Retain the complete build on the draft release") < (
+        names.index("Snapshot the release assets")
+    ), names
+    assert names.index("Require the retained build to be complete") > (
+        names.index("Verify the carried assets' provenance")
+    ), names
+    completeness = step_script(job, "Require the retained build to be complete")
+    assert "release_assets_cli require-retained" in completeness, completeness
 
 
 @pytest.mark.parametrize(("job", "needs"), sorted(EXPECTED_JOBS.items()))
