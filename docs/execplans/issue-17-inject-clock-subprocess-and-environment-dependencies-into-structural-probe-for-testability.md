@@ -660,8 +660,8 @@ The acceptance evidence is:
   16 Rust doctests, 2,169 Python tests, and 221 doctest-module tests with 3
   skipped.
 - [x] 2026-12-04: The pre-merge assessment's last two findings were addressed
-  after the Windows transport round. The production `run_child_process`
-  failure branch gained real-child coverage in
+  after the Windows transport round. The production `run_child_process` failure
+  branch gained real-child coverage in
   `tests/test_structural_probe_process.py`: a child reads its stdin, writes the
   byte count to stderr, and exits 3. With `check=True` the adapter raises
   `CalledProcessError` carrying the decoded stderr and empty stdout; with
@@ -673,7 +673,9 @@ The acceptance evidence is:
   so the suite rejects a missing raise. The developers' guide now names
   `run_child_process` as the runner port's production adapter, documents
   `read_probe_corpus` and the corpus-based `measure_probe` and `build_report`
-  signatures, and gives each probe module's responsibility.
+  signatures, and gives each probe module's responsibility. The tip `5bcb8c0f`
+  passed all six gates with 371 Rust tests, 16 Rust doctests, 2,172 Python
+  tests, and 221 doctest-module tests with 3 skipped.
 
 ## Outcomes & Retrospective
 
