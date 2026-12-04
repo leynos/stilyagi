@@ -418,10 +418,35 @@ production adapters that stand in for them:
 | Port                 | Type alias            | Production adapter     |
 | -------------------- | --------------------- | ---------------------- |
 | Monotonic clock      | `ClockFn`             | `time.perf_counter_ns` |
-| Child-process runner | `SubprocessRunner`    | `subprocess.run`       |
+| Child-process runner | `SubprocessRunner`    | `run_child_process`    |
 | Platform metadata    | `EnvironmentProvider` | `default_environment`  |
 
 _Table 1: Structural probe ports and their production adapters._
+
+`run_child_process` lives in `tests/performance/structural_probe_process.py`
+and wraps `subprocess.run`. It encodes standard input as UTF-8 bytes on a
+binary pipe and decodes the captured streams back to text, so platform newline
+translation cannot alter the measured source. Its `check` behaviour matches
+`subprocess.run`: a non-zero child raises `subprocess.CalledProcessError` with
+the decoded standard error attached.
+
+The probe modules divide as follows:
+
+- `structural_probe_boundary.py` declares the ports and their production
+  defaults, bundles them in `ProbeDependencies`, and owns the corpus data.
+  `read_probe_corpus(root)` discovers the three representative fixtures, raises
+  `FileNotFoundError` when one is missing, and returns a `ProbeCorpus` whose
+  requests were read once and whose repository-relative paths were recorded
+  when the corpus was built.
+- `structural_probe_process.py` provides the child-process adapter above.
+- `structural_probe_execution.py` owns measurement. Its `measure_probe(...)`
+  takes `mode`, `iterations`, and a `corpus`, and returns one run per request
+  and requested mode; it reads no fixture of its own.
+- `structural_probe_reporting.py` owns the JSON payload types and the path and
+  duration helpers shared by reporting and measurement.
+- `structural_probe.py` is the command-line facade. It re-exports the boundary
+  names, so its `measure_probe(...)` and `build_report(corpus=..., runs=...)`
+  take the already-read corpus rather than a root.
 
 All three are bundled in the frozen `ProbeDependencies` dataclass, whose single
 `DEFAULT_DEPENDENCIES` instance is the default for every injectable probe
