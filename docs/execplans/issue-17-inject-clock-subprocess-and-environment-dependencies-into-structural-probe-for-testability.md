@@ -655,7 +655,10 @@ The acceptance evidence is:
   original-issue assessment, the stdin transport and the prevalidated corpus
   paths landed in `35d62b6e`; the six gates pass on that tip with 371 Rust
   tests, 16 Rust doctests, 2,160 Python tests, and 221 doctest-module tests
-  with 3 skipped.
+  with 3 skipped. After the later Windows newline, per-syntax and CodeScene
+  findings, the final tip `d5c3e44b` passed all six gates with 371 Rust tests,
+  16 Rust doctests, 2,169 Python tests, and 221 doctest-module tests with 3
+  skipped.
 
 ## Outcomes & Retrospective
 
