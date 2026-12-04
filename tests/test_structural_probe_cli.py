@@ -93,6 +93,53 @@ def test_measure_cold_iteration_builds_child_argv() -> None:
     )
 
 
+_COLD_FIXTURES: dict[model.Syntax, pathlib.Path] = {
+    model.Syntax.MARKDOWN: boundary.MARKDOWN_FIXTURE,
+    model.Syntax.PYTHON_DOCSTRING: boundary.PYTHON_FIXTURE,
+    model.Syntax.RUST_DOC_COMMENT: boundary.RUST_FIXTURE,
+}
+
+
+@pytest.mark.parametrize(
+    "syntax",
+    tuple(_COLD_FIXTURES),
+    ids=[syntax.value for syntax in _COLD_FIXTURES],
+)
+def test_measure_cold_iteration_pins_each_requests_syntax(
+    syntax: model.Syntax,
+) -> None:
+    """Send each request's own syntax to the child interpreter.
+
+    The child chooses its extractor from this value, so a parent that
+    hard-coded Markdown would time the wrong extractor for the Python and Rust
+    fixtures while the report's labels still looked correct.
+    """
+    source = "# Synthetic cold source\n"
+    request = boundary.ProbeRequest(
+        path=boundary.repository_root() / _COLD_FIXTURES[syntax],
+        source=source,
+        syntax=syntax,
+        byte_count=len(source.encode()),
+    )
+    runner = StubRunner()
+
+    execution._measure_cold_iteration(
+        request,
+        dependencies=boundary.ProbeDependencies(subprocess_runner=runner),
+    )
+
+    argv, kwargs = runner.calls[0]
+    syntax_index = argv.index("--syntax")
+    assert_with_context(
+        argv[syntax_index + 1] == syntax.value,
+        f"expected {syntax.value} after --syntax in {argv}",
+    )
+    assert_with_context(
+        kwargs.get("input") == source,
+        f"expected the request source on stdin, got {kwargs.get('input')!r}",
+    )
+
+
 def test_measure_cold_iteration_transmits_the_request_source() -> None:
     """Send the request's own text on stdin, not merely the path to it.
 

@@ -684,17 +684,21 @@ modes with `Path.read_text` and `Path.read_bytes` disabled. A byte-count test
 pins the corpus totals to the caller's request, so a fallback to `Path.stat`
 would fail it.
 
-`tests/test_structural_probe_cli.py` collects fourteen command-line and
+`tests/test_structural_probe_cli.py` collects seventeen command-line and
 child-protocol cases, including the argv the child command is built from, the
-CRLF fallback, the `--text=-` stdin transport, and a recorder that pins the
-text and non-default syntax the child hands to the extractor. They live apart
-from the injection tests because the combined module would exceed the 400-line
-ceiling.
+CRLF fallback, the `--text=-` stdin transport, a recorder that pins the text
+and non-default syntax the child hands to the extractor, and a parametrised
+case for each registered syntax that pins the `--syntax` value sent to the
+child. They live apart from the injection tests because the combined module
+would exceed the 400-line ceiling.
 
-`tests/test_structural_probe_transport.py` collects seven real-process cases.
+`tests/test_structural_probe_transport.py` collects eight real-process cases.
 They record and compare the exact text and syntax the child receives under an
 embedded NUL, a source larger than the platform's per-argument limit, CRLF, and
-non-ASCII text while the child's streams are configured for Latin-1.
+non-ASCII text while the child's streams are configured for Latin-1. One case
+builds the argv from a Rust request and checks the child records that syntax;
+the new syntax cases were confirmed to fail against a `_child_command` mutated
+to hard-code Markdown.
 
 The review's pre-merge checks found that the example tests did not prove the
 warm path measured the request it was handed.

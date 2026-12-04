@@ -25,6 +25,7 @@ import pytest
 from stilyagi import model
 
 from tests.performance import structural_probe
+from tests.performance import structural_probe_boundary as boundary
 from tests.performance import structural_probe_execution as execution
 from tests.support.assertions import assert_with_context
 from tests.support.structural_probe_stubs import MARKDOWN_PATH
@@ -49,13 +50,7 @@ _CHILD_RECORDER = textwrap.dedent(
         return 1
 
     execution.measure_extraction = record
-    argv = [
-        '--child-run',
-        '--source', 'x',
-        '--text=-',
-        '--syntax', 'rust_doc_comment',
-    ]
-    probe.main(argv)
+    probe.main(sys.argv[1:])
     sys.stdout.flush()
     sys.stdout.buffer.write(
         b'RECORDED=' + json.dumps(recorded).encode('utf-8') + b'\\n')
@@ -151,7 +146,17 @@ def test_child_run_records_the_exact_text_under_differing_stream_encodings(
 ) -> None:
     """Decode stdin as UTF-8 even when the child's stream encoding differs."""
     completed = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] -- justified: fixed argv over a test wrapper; no user input reaches a shell
-        [sys.executable, "-c", _CHILD_RECORDER],
+        [
+            sys.executable,
+            "-c",
+            _CHILD_RECORDER,
+            "--child-run",
+            "--source",
+            "x",
+            "--text=-",
+            "--syntax",
+            "rust_doc_comment",
+        ],
         input=source,
         encoding="utf-8",
         cwd=REPOSITORY_ROOT,
@@ -169,4 +174,37 @@ def test_child_run_records_the_exact_text_under_differing_stream_encodings(
     assert_with_context(
         recorded == [[source, model.Syntax.RUST_DOC_COMMENT.value]],
         f"expected the exact text and syntax, got {recorded!r}",
+    )
+
+
+def test_parent_built_argv_reaches_the_child_with_a_non_markdown_syntax() -> None:
+    """Carry the parent's syntax choice into a real child process."""
+    source = "/// Synthetic Rust doc comment\nfn example() {}\n"
+    request = boundary.ProbeRequest(
+        path=boundary.repository_root() / boundary.RUST_FIXTURE,
+        source=source,
+        syntax=model.Syntax.RUST_DOC_COMMENT,
+        byte_count=len(source.encode()),
+    )
+    argv = execution._child_command(request)
+    child_args = argv[argv.index(execution.CHILD_RUN_FLAG) :]
+
+    completed = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] -- justified: fixed argv over a test wrapper; no user input reaches a shell
+        [sys.executable, "-c", _CHILD_RECORDER, *child_args],
+        input=source,
+        encoding="utf-8",
+        cwd=REPOSITORY_ROOT,
+        capture_output=True,
+        check=False,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    recorded_lines = [
+        line for line in completed.stdout.splitlines() if line.startswith("RECORDED=")
+    ]
+    assert recorded_lines, f"expected the recorder output; got {completed.stdout!r}"
+    recorded = json.loads(recorded_lines[-1].removeprefix("RECORDED="))
+    assert_with_context(
+        recorded == [[source, model.Syntax.RUST_DOC_COMMENT.value]],
+        f"expected the parent's syntax in the child, got {recorded!r}",
     )
