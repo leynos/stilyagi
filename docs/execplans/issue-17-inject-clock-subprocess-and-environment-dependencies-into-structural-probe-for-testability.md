@@ -644,7 +644,11 @@ The acceptance evidence is:
   harness's background limit mid-pytest with no failures recorded, and the
   re-run passed every stage. Nextest reports 371 Rust tests passed with none
   skipped, the Rust doctests report 16 passed, pytest reports 2,156 passed, and
-  the doctest-module lane reports 221 passed with 3 skipped.
+  the doctest-module lane reports 221 passed with 3 skipped. After the
+  original-issue assessment, the stdin transport and the prevalidated corpus
+  paths landed in `35d62b6e`; the six gates pass on that tip with 371 Rust
+  tests, 16 Rust doctests, 2,160 Python tests, and 221 doctest-module tests
+  with 3 skipped.
 
 ## Outcomes & Retrospective
 
