@@ -2121,7 +2121,7 @@ and Whitaker's `start` entry, which is what
 
 `run_recorded(target, tree, options)` runs a target to completion and returns
 the `RecordedRun` — exit status, stderr and every record in order. A test that
-must observe Make *while* it runs uses `start_recorded(target, tree, options)`
+must observe Make _while_ it runs uses `start_recorded(target, tree, options)`
 instead, which returns a `StartedRun` and does not wait:
 
 - `records()` returns the log as it stands. It skips one torn trailing line,
