@@ -366,9 +366,11 @@ jobs:
         with:
           platforms: arm64
 
-      - name: Install and smoke-test the Linux aarch64 wheel under emulation
+      - name: Stage the aarch64 wheel
+        id: stage-arm64
         env:
           DIST_DIR: dist
+          STAGING_DIR: ${{ runner.temp }}/aarch64-wheel
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -379,9 +381,16 @@ jobs:
             ls -al "${DIST_DIR}" >&2 || true
             exit 1
           fi
-          staging="${RUNNER_TEMP}/aarch64-wheel"
-          mkdir -p "${staging}"
-          cp "${wheels[0]}" "${staging}/"
+          rm -rf "${STAGING_DIR}"
+          mkdir -p "${STAGING_DIR}"
+          cp "${wheels[0]}" "${STAGING_DIR}/"
+
+      - name: Install and smoke-test the Linux aarch64 wheel under emulation
+        env:
+          STAGING_DIR: ${{ runner.temp }}/aarch64-wheel
+        run: |
+          set -euo pipefail
+          staging="$(cd "${STAGING_DIR}" && pwd)"
           docker run --rm --platform linux/arm64 \
             --volume "${staging}:/wheels:ro" \
             python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 \
