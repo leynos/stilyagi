@@ -583,16 +583,30 @@ The acceptance evidence is:
   the repository-wide spelling baseline (PR #260) and the module split (PR
   #261). The spelling baseline renamed `normalise_repository_path` and
   `summarise_durations` to their Oxford spellings, so the probe modules, their
-  tests, and the developers' guide now use `normalize_*` and `summarize_*`.
-  The only textual conflicts were the two probe modules and their test module;
-  each was resolved in favour of this branch's corpus-based design with the
-  rename applied. A merge-tool annotation left in a resolved test file and a
-  `weave` comment at the end of two modules were removed before the gates ran.
-  The rebased head `f134d474` passed `make check-fmt`, `make lint`,
+  tests, and the developers' guide now use `normalize_*` and `summarize_*`. The
+  only textual conflicts were the two probe modules and their test module; each
+  was resolved in favour of this branch's corpus-based design with the rename
+  applied. A merge-tool annotation left in a resolved test file and a `weave`
+  comment at the end of two modules were removed before the gates ran. The
+  rebased head `f134d474` passed `make check-fmt`, `make lint`,
   `make typecheck`, `make nixie`, and `make markdownlint` after one correction:
   the first emphasis in the developers' guide is now underscore (Table 1), so
   main's lone asterisk emphasis in the spelling-baseline section was converted
-  to match. `make test` is the final gate on this tree.
+  to match. `make test` was superseded by the next rebase.
+- [x] 2026-12-04: Rebased onto `origin/main` at `db0bba2b`, which carried the
+  builtin rule discovery work (2.3.2), the estate YAML lint baseline, and
+  dependency bumps. All 14 branch commits replay linearly. The only conflicts
+  were in the probe modules: main's issue #19 diagnostics overlapped this
+  branch's port design. Each was resolved by keeping the ports and expressing
+  the diagnostics through them: the logger blocks and `NullHandler` sit beside
+  the new `__all__`, fixture-discovery logging moved into `read_probe_corpus`,
+  and cold-run diagnostics wrap the injected runner while keeping main's exact
+  messages and per-iteration index. At `DEBUG` the boundary now logs each
+  discovered fixture, which is where discovery moved. The
+  `tests/test_structural_performance_probe_logging.py` module was adapted to
+  the corpus and dependency API; its command-line companion needed no change,
+  and the developers' guide no longer says only two probe modules log. A
+  mdtablefix reflow of the preceding entry was applied before the gate run.
 
 ## Outcomes & Retrospective
 
