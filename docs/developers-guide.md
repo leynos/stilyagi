@@ -505,7 +505,8 @@ path-normalization properties live in
 outgrows the size limit. Shared strategies and the temporary-corpus report
 builder live in `tests/support/structural_probe_strategies.py`. Add new
 strategies to that module rather than restating them in a test file, and keep
-generated fixtures tiny because each example writes its own temporary files.
+generated fixtures tiny because each example builds its own temporary root and
+corpus.
 
 Round-trip edit helpers exist to test fix safety before the full rule engine
 lands. They must preserve source text outside edited ranges, accept adjacent

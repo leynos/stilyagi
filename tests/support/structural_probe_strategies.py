@@ -5,10 +5,10 @@ strategies supply the readings those examples cannot cover: arbitrary
 duration sequences, repository-relative paths, and probe runs, all small
 enough that 64 examples stay cheap.
 
-Every generated fixture is a tiny file inside one per-example temporary
-directory. Real repository fixtures would make the module slow and tie the
-invariants to the corpus; the helpers under test read only a fixture's
-resolved location and byte size, never its content.
+Every generated fixture is an in-memory request with a recorded byte count,
+under one per-example temporary root. The report builder reads no fixture
+content, so the corpus needs no files on disk; the temporary root still gives
+path normalization a real ancestor.
 """
 
 import contextlib
@@ -20,6 +20,7 @@ import hypothesis.strategies as st
 from stilyagi import model
 
 from tests.performance import structural_probe
+from tests.performance.structural_probe_boundary import ProbeCorpus, ProbeRequest
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -115,29 +116,31 @@ def fixture_corpora(
 def create_corpus(
     root: pathlib.Path,
     fixture_specs: cabc.Iterable[tuple[pathlib.Path, int, model.Syntax]],
-) -> tuple[structural_probe.StructuralFixture, ...]:
-    """Write one file per spec beneath ``root`` and describe each as a fixture.
+) -> ProbeCorpus:
+    """Describe one in-memory request per spec beneath ``root``.
 
     Parameters
     ----------
     root:
-        Directory the generated corpus is written under.
+        Root the generated paths are normalized against.
     fixture_specs:
-        One ``(relative_path, byte_count, syntax)`` triple per fixture to
-        create.
+        One ``(relative_path, byte_count, syntax)`` triple per request.
 
     Returns
     -------
-    tuple[StructuralFixture, ...]
-        One fixture per written file, in the order supplied.
+    ProbeCorpus
+        One request per spec, in the order supplied.
     """
-    fixtures = []
-    for relative_path, byte_count, syntax in fixture_specs:
-        path = root / relative_path
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(b"x" * byte_count)
-        fixtures.append(structural_probe.StructuralFixture(path, syntax))
-    return tuple(fixtures)
+    requests = tuple(
+        ProbeRequest(
+            path=root / relative_path,
+            source="x" * byte_count,
+            syntax=syntax,
+            byte_count=byte_count,
+        )
+        for relative_path, byte_count, syntax in fixture_specs
+    )
+    return ProbeCorpus(root=root, requests=requests)
 
 
 @contextlib.contextmanager
@@ -145,25 +148,23 @@ def built_report(
     fixture_specs: cabc.Iterable[tuple[pathlib.Path, int, model.Syntax]],
     runs: cabc.Sequence[structural_probe.ProbeRun],
 ) -> cabc.Iterator[structural_probe.ReportPayload]:
-    """Build a report over a temporary corpus and remove it afterwards.
+    """Build a report over a temporary root and remove it afterwards.
 
     Parameters
     ----------
     fixture_specs:
-        One ``(relative_path, byte_count, syntax)`` triple per fixture to
-        create.
+        One ``(relative_path, byte_count, syntax)`` triple per request.
     runs:
         Measured runs to place in the report.
 
     Yields
     ------
     ReportPayload
-        A report describing the temporary corpus.
+        A report describing the generated corpus.
     """
     with tempfile.TemporaryDirectory(prefix="structural-probe-") as root_dir:
         root = pathlib.Path(root_dir)
         yield structural_probe.build_report(
-            repository_root=root,
-            fixtures=create_corpus(root, fixture_specs),
+            corpus=create_corpus(root, fixture_specs),
             runs=tuple(runs),
         )
