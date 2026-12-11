@@ -322,14 +322,16 @@ test: check-build-tools build tools-lint ## Run tests (nextest if available, oth
 	# Run pytest through the venv interpreter so the maturin-developed extension
 	# remains installed instead of being replaced by the uv_build wheel.
 	$(RESOLVE_VENV_PYTHON); \
-	"$$VENV_PYTHON" -m pytest -v && \
+	"$$VENV_PYTHON" -m pytest -v -n auto && \
 	"$$VENV_PYTHON" -m pytest -v --doctest-modules $(PY_DOCTEST_PATHS)
 
 # The docstring examples alone, Rust and Python. CI runs this instead of
 # `test`: the coverage run already executes both suites under the same
 # selection, and `check-fmt` and `lint` already run the format check and
 # Clippy, so the doctests are the only part of `test` nothing else runs. See
-# tests/test_suite_runs_once.py.
+# tests/test_suite_runs_once.py. The Python doctests run serial: they are a few
+# seconds beside the Rust doctests (18 to 32 s together in CI), so xdist's worker
+# start-up would cost more than it saves.
 test-doc: check-build-tools build ## Run the Rust and Python docstring examples
 	RUSTDOCFLAGS="$(RUSTDOC_FLAGS)" RUSTFLAGS="$(RUST_FLAGS)" $(CARGO_BUILD_ENV) $(CARGO) test $(TEST_FLAGS) --doc $(BUILD_JOBS)
 	$(RESOLVE_VENV_PYTHON); \
