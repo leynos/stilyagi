@@ -24,7 +24,7 @@ jobs:
     permissions:
       contents: read
       id-token: write # OIDC workflow-source resolution
-    uses: leynos/shared-actions/.github/workflows/mutation-cargo.yml@6f53870bc36cfac0c0c9893daaee77a5eb4327f4
+    uses: leynos/shared-actions/.github/workflows/mutation-cargo.yml@fe57299d77b1d02ebc0f7fff1bed76919c1b9a9f
     with:
       paths: "crates/"
       exclude-globs: "crates/stilyagi-test-fixtures/**,crates/stilyagi-test-support/**"
