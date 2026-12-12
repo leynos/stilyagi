@@ -134,7 +134,7 @@ def test_makefile_targets_run_expected_recipes(
         # failure never reaches the recipe's exit status. The two
         # commands and the `&&` that joins them have to be adjacent.
         expected_pytest_recipe = (
-            '"$$VENV_PYTHON" -m pytest -v && \\\n'
+            '"$$VENV_PYTHON" -m pytest -v -n auto && \\\n'
             '"$$VENV_PYTHON" -m pytest -v --doctest-modules $(PY_DOCTEST_PATHS)'
         )
         assert_with_context(

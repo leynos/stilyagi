@@ -145,7 +145,6 @@ jobs:
           # store, so it hands the measured figures over as an artefact.
           publish-baseline: never
           baseline-artefact-name: coverage-baseline-handover
-          pytest-workers: ''
 
       # Publishes whether the token exists, and nothing else. The token
       # stays out of every `env` on this job: the upload is a composite
