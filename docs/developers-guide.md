@@ -2426,7 +2426,13 @@ Their responsibilities are:
   - rerun `cargo clippy`
   - run Rust tests with `cargo-nextest` when available, otherwise `cargo test`
   - run Rust doc tests explicitly with Rustdoc warnings denied
-  - run Python tests through `.venv/bin/python -m pytest -v`
+  - run Python tests through `.venv/bin/python -m pytest -v -n auto`, which
+    spreads the suite over pytest-xdist workers (the coverage lanes in
+    `smoke.yml` and `coverage-main.yml` use the same xdist default through
+    `generate-coverage`)
+  - run the Python docstring examples serially through
+    `pytest --doctest-modules`, because they import a few modules and take
+    seconds, so worker start-up would cost more than it saves
 - `make test-doc`
   - run Rust doc tests with Rustdoc warnings denied
   - run the Python docstring examples through `pytest --doctest-modules`
