@@ -293,6 +293,33 @@ fn workflow_files(workflows: &Dir) -> std::io::Result<Vec<String>> {
     Ok(names)
 }
 
+/// Return whether `contents` enables `insta` update mode in any form.
+///
+/// A hosted workflow must fail on a snapshot mismatch, so neither a shell
+/// assignment (`INSTA_UPDATE=always` in a `run:` step) nor a YAML environment
+/// mapping (`INSTA_UPDATE: always` under `env:`) may appear. Matching the shell
+/// form only would let the mapping form pass the contract while still causing
+/// CI to rewrite snapshots instead of failing.
+fn enables_insta_update(contents: &str) -> bool {
+    contents.lines().any(|line| {
+        let trimmed = line.trim_start();
+        trimmed.contains("INSTA_UPDATE=") || trimmed.starts_with("INSTA_UPDATE:")
+    })
+}
+
+/// Both assignment and mapping forms count as enabling updates.
+#[rstest]
+#[case("run: INSTA_UPDATE=always cargo test", true)]
+#[case("          INSTA_UPDATE: always", true)]
+#[case("run: cargo test", false)]
+fn detects_every_form_that_enables_insta_updates(#[case] contents: &str, #[case] expected: bool) {
+    assert_eq!(
+        enables_insta_update(contents),
+        expected,
+        "update-mode detection for {contents:?} must be {expected}"
+    );
+}
+
 /// Return the target whose recipe holds the first line containing `needle`.
 fn enclosing_target<'a>(makefile: &'a str, needle: &str) -> Option<&'a str> {
     let mut target = None;
@@ -352,7 +379,7 @@ fn insta_update_mode_is_confined_to_the_local_recipe() {
             .read_to_string(&name)
             .expect("expected a readable hosted workflow file");
         assert!(
-            !contents.contains("INSTA_UPDATE="),
+            !enables_insta_update(&contents),
             ".github/workflows/{name} must not enable insta updates, so a mismatch fails the run"
         );
     }
