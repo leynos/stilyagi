@@ -24,6 +24,8 @@ stilyagi-ir = { path = "../stilyagi-ir" }
 # builds `--lib` in a container whose Python has no shared library — is
 # unaffected, and pyo3's build script no longer refuses that interpreter.
 pyo3 = { workspace = true, features = ["auto-initialize"] }
+insta.workspace = true
+proptest.workspace = true
 rstest.workspace = true
 rstest-bdd.workspace = true
 rstest-bdd-macros.workspace = true

@@ -1,0 +1,5 @@
+---
+source: crates/stilyagi-extract/tests/extract/spelling_display.rs
+expression: "format!(\"{}\", case.error)"
+---
+markdown IR extraction failed: stilyagi-markdown:invalid-heading: unexpected heading level; caused by: expected '# ' before text
