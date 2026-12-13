@@ -85,12 +85,28 @@ fn stale_snapshot(snapshot: &str) -> String {
 }
 
 /// Run both probes through Cargo without insta's update mode.
-fn run_probes() -> TestResult<Output> {
+fn run_probes() -> TestResult<Output> { run_probes_mode(MismatchProbe::FailFast) }
+
+/// Which probe-failure behaviour a [`run_probes`] phase needs.
+#[derive(Clone, Copy)]
+enum MismatchProbe {
+    /// Stop at the first failing test, as a default `cargo test` does.
+    FailFast,
+    /// Run every probe even after one fails, so both crates report a mismatch.
+    NoFailFast,
+}
+
+/// Run both probes through Cargo without insta's update mode.
+fn run_probes_mode(mode: MismatchProbe) -> TestResult<Output> {
     let mut command = std::process::Command::new("cargo");
     command
         .arg("test")
         .arg("--lib")
-        .args(["-p", "stilyagi-extract", "-p", "stilyagi-pyext"])
+        .args(["-p", "stilyagi-extract", "-p", "stilyagi-pyext"]);
+    if let MismatchProbe::NoFailFast = mode {
+        command.arg("--no-fail-fast");
+    }
+    command
         .arg("--")
         .args(["--ignored", SNAPSHOT_PROBE_FILTER])
         .current_dir(repository_root()?);
@@ -136,13 +152,11 @@ fn staged_snapshot_texts(root: &Path) -> TestResult<Vec<String>> {
 
 /// Facts one driver run produces, asserted by the test afterwards.
 struct SnapshotUpdateEvidence {
-    /// Ordinary run against the staged stale snapshots.
+    /// Ordinary run against the staged stale snapshots, with failures not
+    /// stopping the run, so both crates' probes report their own mismatch.
     mismatch: Output,
     /// Snapshot texts read after the mismatch run.
     stale_snapshots: Vec<String>,
-    /// Whether insta left a pending `.snap.new` for each staged probe, captured
-    /// straight after the mismatch run: a later passing run cleans them up.
-    stale_pending: Vec<bool>,
     /// The `make update-snapshots` run.
     update: Output,
     /// Snapshot texts read after the update run.
@@ -158,16 +172,14 @@ struct SnapshotUpdateEvidence {
 /// returning it, and an assertion there would panic past the caller's `?`.
 fn run_snapshot_update_phases() -> TestResult<SnapshotUpdateEvidence> {
     let staged = StagedProbeRoot::create()?;
-    let mismatch = run_probes()?;
+    let mismatch = run_probes_mode(MismatchProbe::NoFailFast)?;
     let stale_snapshots = staged_snapshot_texts(staged.root())?;
-    let stale_pending = pending_snapshots_exist(staged.root());
     let update = run_update_target()?;
     let regenerated_snapshots = staged_snapshot_texts(staged.root())?;
     let accepted = run_probes()?;
     let evidence = SnapshotUpdateEvidence {
         mismatch,
         stale_snapshots,
-        stale_pending,
         update,
         regenerated_snapshots,
         accepted,
@@ -178,39 +190,23 @@ fn run_snapshot_update_phases() -> TestResult<SnapshotUpdateEvidence> {
     Ok(evidence)
 }
 
-/// Report, per staged probe, whether insta wrote its pending `.snap.new`.
-///
-/// insta writes the pending file when a snapshot assertion fails and deletes it
-/// once the snapshot passes again, so it must be read immediately after the
-/// mismatch run.
-fn pending_snapshots_exist(root: &Path) -> Vec<bool> {
-    STAGED_PROBES
-        .iter()
-        .map(|probe| {
-            root.join(probe.directory)
-                .join(format!("{}.snap.new", probe.snapshot))
-                .is_file()
-        })
-        .collect()
-}
-
 /// Assert the stale snapshots failed the ordinary run and stayed untouched.
 ///
-/// A nonzero exit alone would also be produced by a build error, so this also
-/// proves the failure was a snapshot assertion: insta writes a `.snap.new`
-/// beside a failing snapshot, and at least one must exist. insta stops the
-/// process on its first snapshot failure, and the extract probe runs first, so
-/// the pyext probe never executes in this phase; the update phase below is what
-/// proves the target reaches both crates. Asserting one pending file rather
-/// than one per crate matches that stop-on-first-failure behaviour. Each staged
-/// file must also keep its stale bytes, which proves the failing run neither
-/// rewrote it nor deleted it.
+/// A nonzero exit alone would also be produced by a build error, so the report
+/// must also name each crate's probe as a snapshot failure. A pending `.snap.new`
+/// is not usable evidence: insta's default `auto` mode writes one locally but
+/// resolves to no-update under `CI`, so the file is absent on the hosted runner.
+/// Checking the report is mode-independent. The mismatch run keeps going after a
+/// failure (`--no-fail-fast`), so both crates' probes execute and report. Every
+/// staged file must also keep its stale bytes, which proves the failing run
+/// neither rewrote it nor deleted it.
 fn assert_stale_run_failed(evidence: &SnapshotUpdateEvidence) {
     assert!(
         !evidence.mismatch.status.success(),
         "expected the stale snapshots to fail an ordinary run:\n{}",
         child_report(&evidence.mismatch)
     );
+    let report = child_report(&evidence.mismatch);
     for (probe, staged) in STAGED_PROBES.iter().zip(&evidence.stale_snapshots) {
         assert_eq!(
             staged,
@@ -218,12 +214,13 @@ fn assert_stale_run_failed(evidence: &SnapshotUpdateEvidence) {
             "a failing probe must leave {}'s snapshot byte-identical, got:\n{staged}",
             probe.directory
         );
+        assert!(
+            report.contains(probe.snapshot),
+            "the mismatch run must report {}'s probe ({}) as a failing snapshot:\n{report}",
+            probe.directory,
+            probe.snapshot
+        );
     }
-    assert!(
-        evidence.stale_pending.iter().any(|&pending| pending),
-        "insta must leave a .snap.new behind the mismatch run, so the failure was a snapshot \
-         assertion rather than a build error"
-    );
 }
 
 /// Assert the target succeeded and rewrote both staged snapshots.
