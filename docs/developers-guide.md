@@ -2478,7 +2478,7 @@ record must name the commit it was built from. Those checks are what keep a
 re-pushed tag's earlier bytes attributable to a revision of this repository
 rather than merely signed by something.
 
-A staged bundle is verified *before* it is uploaded, not only after. The
+A staged bundle is verified _before_ it is uploaded, not only after. The
 post-upload check would catch a bundle whose signature does not hold, but it
 would catch it too late: a release asset cannot be replaced,
 `gh release upload` has no `--clobber`, and once the release holds a bundle the
@@ -2626,7 +2626,7 @@ the bytes the release holds.
    becomes public. A run that stops before that leaves a draft, which is
    visible only to a token allowed to write contents.
 5. If the run fails, read the failing job and fix the workflow or the scripts
-   on `main`. Re-running the *failed run* does not pick the fix up: GitHub
+   on `main`. Re-running the _failed run_ does not pick the fix up: GitHub
    re-runs a workflow at the commit and ref it originally ran at, so a fix on
    `main` is invisible to it. Re-push the same tag instead, which starts a new
    run at `main`'s tip:
