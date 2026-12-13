@@ -193,13 +193,17 @@ fn run_snapshot_update_phases() -> TestResult<SnapshotUpdateEvidence> {
 /// Assert the stale snapshots failed the ordinary run and stayed untouched.
 ///
 /// A nonzero exit alone would also be produced by a build error, so the report
-/// must also name each crate's probe as a snapshot failure. A pending `.snap.new`
-/// is not usable evidence: insta's default `auto` mode writes one locally but
-/// resolves to no-update under `CI`, so the file is absent on the hosted runner.
-/// Checking the report is mode-independent. The mismatch run keeps going after a
-/// failure (`--no-fail-fast`), so both crates' probes execute and report. Every
-/// staged file must also keep its stale bytes, which proves the failing run
-/// neither rewrote it nor deleted it.
+/// must also report each crate's probe as a snapshot-assertion failure. A
+/// pending `.snap.new` is not usable evidence: insta's default `auto` mode
+/// writes one locally but resolves to no-update under `CI`, so the file is
+/// absent on the hosted runner. A bare name match is not usable either: insta
+/// prints the name before it writes the pending snapshot and before it raises
+/// the assertion, so a write error would print the name without the failure.
+/// Matching insta's `snapshot assertion for '<name>' failed` line proves the
+/// assertion itself ran, and does so in both modes. The mismatch run keeps going
+/// after a failure (`--no-fail-fast`), so both crates' probes report. Every
+/// staged file must also keep its stale bytes, proving the run neither rewrote
+/// nor deleted it.
 fn assert_stale_run_failed(evidence: &SnapshotUpdateEvidence) {
     assert!(
         !evidence.mismatch.status.success(),
@@ -214,11 +218,11 @@ fn assert_stale_run_failed(evidence: &SnapshotUpdateEvidence) {
             "a failing probe must leave {}'s snapshot byte-identical, got:\n{staged}",
             probe.directory
         );
+        let failure = format!("snapshot assertion for '{}' failed", probe.snapshot);
         assert!(
-            report.contains(probe.snapshot),
-            "the mismatch run must report {}'s probe ({}) as a failing snapshot:\n{report}",
-            probe.directory,
-            probe.snapshot
+            report.contains(&failure),
+            "the mismatch run must report {}'s `{failure}`:\n{report}",
+            probe.directory
         );
     }
 }
