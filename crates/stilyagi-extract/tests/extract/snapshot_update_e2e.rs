@@ -30,20 +30,14 @@
 //! cross-process guard is a POSIX advisory lock. The parent module declares it
 //! under `cfg(unix)`, so nothing here needs a second platform story.
 
-use std::{
-    error::Error,
-    path::{Path, PathBuf},
-    process::Output,
-    thread,
-    time::{Duration, Instant},
-};
+use std::{error::Error, path::Path, process::Output};
+
+#[path = "snapshot_update_staging.rs"]
+mod staging;
 
 use cap_std::{ambient_authority, fs::Dir};
 use rstest::rstest;
-use rustix::{
-    fs::{FlockOperation, flock},
-    io::Errno,
-};
+use staging::StagedProbeRoot;
 use stilyagi_test_support::{
     repository_root,
     snapshot_update::{
@@ -55,7 +49,6 @@ use stilyagi_test_support::{
         PYEXT_PROBE_SNAPSHOT,
         SNAPSHOT_PROBE_FILTER,
         SNAPSHOT_PROBE_STALE,
-        snapshot_probe_root,
     },
 };
 
@@ -85,156 +78,6 @@ const STAGED_PROBES: [StagedProbe; 2] = [
         accepted: PYEXT_PROBE_ACCEPTED,
     },
 ];
-
-/// File name of the cross-process guard over the shared probe root.
-const PROBE_ROOT_LOCK_FILE: &str = "snapshot_update_e2e.lock";
-
-/// Longest a driver waits for another run to release the shared root.
-const LOCK_WAIT: Duration = Duration::from_secs(600);
-
-/// Pause between lock attempts while another driver owns the root.
-const LOCK_POLL_INTERVAL: Duration = Duration::from_millis(100);
-
-/// Exclusive cross-process guard over the shared probe root.
-///
-/// The lock lives on a descriptor opened through a directory handle, so it
-/// follows the capability-based filesystem policy the test estate uses rather
-/// than naming an ambient path. Holding the descriptor alive for the whole
-/// sequence is what keeps a second driver out; closing it releases the lock.
-/// The wait is bounded, so a driver that cannot take the root reports a
-/// timeout instead of blocking a gate indefinitely.
-struct ProbeRootLock {
-    /// Locked file, held for as long as the guard lives.
-    file: cap_std::fs::File,
-}
-
-impl ProbeRootLock {
-    /// Wait up to [`LOCK_WAIT`] for exclusive ownership of the probe root.
-    ///
-    /// # Errors
-    ///
-    /// Returns an I/O error when the lock file cannot be opened, when the
-    /// platform lock fails, or when the wait expires.
-    fn acquire(repository: &Path) -> TestResult<Self> {
-        let handle = Dir::open_ambient_dir(repository, ambient_authority())?;
-        handle.create_dir_all("target/tmp")?;
-        let mut options = cap_std::fs::OpenOptions::new();
-        options.create(true).read(true).write(true);
-        let file =
-            handle.open_with(Path::new("target/tmp").join(PROBE_ROOT_LOCK_FILE), &options)?;
-        wait_for_lock(&file)?;
-        Ok(Self { file })
-    }
-}
-
-impl Drop for ProbeRootLock {
-    fn drop(&mut self) {
-        // Best effort: closing the file releases the lock in any case, and a
-        // `Drop` has no channel through which to report an unlock failure.
-        let _released = flock(&self.file, FlockOperation::Unlock);
-    }
-}
-
-/// Poll `file` until this run owns the exclusive lock or the wait expires.
-///
-/// `flock` reports a held lock as `EWOULDBLOCK`, and the operation is retried
-/// after a short pause until the deadline. Any other error is a real failure
-/// and is propagated rather than retried.
-fn wait_for_lock(file: &cap_std::fs::File) -> TestResult<()> {
-    let deadline = Instant::now() + LOCK_WAIT;
-    loop {
-        match flock(file, FlockOperation::NonBlockingLockExclusive) {
-            Ok(()) => return Ok(()),
-            Err(Errno::WOULDBLOCK) if Instant::now() >= deadline => {
-                return Err(Box::new(std::io::Error::new(
-                    std::io::ErrorKind::TimedOut,
-                    "timed out waiting for another snapshot update driver",
-                )));
-            }
-            Err(Errno::WOULDBLOCK) => thread::sleep(LOCK_POLL_INTERVAL),
-            Err(error) => return Err(Box::new(std::io::Error::from(error))),
-        }
-    }
-}
-
-/// The staged probe root, the lock that owns it, and its cleanup.
-///
-/// Dropping the guard removes the staged root and then releases the lock, so
-/// the next driver never inherits a half-written tree and an early `?` part-way
-/// through the phases still cleans up.
-struct StagedProbeRoot {
-    /// Absolute path of the staged root.
-    root: PathBuf,
-    /// Repository the root lives under, needed to remove it.
-    repository: PathBuf,
-    /// Exclusive ownership of the root, released after the cleanup above.
-    _lock: ProbeRootLock,
-}
-
-impl StagedProbeRoot {
-    /// Take the lock and stage a stale snapshot for each crate.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the lock cannot be acquired, the repository root
-    /// cannot be resolved, or a staged snapshot cannot be written.
-    fn create() -> TestResult<Self> {
-        let repository = repository_root()?;
-        let lock = ProbeRootLock::acquire(&repository)?;
-        let root = stage_stale_snapshots(&repository)?;
-        Ok(Self {
-            root,
-            repository,
-            _lock: lock,
-        })
-    }
-
-    /// Return the staged root's absolute path.
-    fn root(&self) -> &Path { &self.root }
-
-    /// Remove the staged root, leaving the lock held.
-    fn remove_staged_root(&self) -> std::io::Result<()> {
-        let relative = self
-            .root
-            .strip_prefix(&self.repository)
-            .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidInput, error))?;
-        let target = Dir::open_ambient_dir(&self.repository, ambient_authority())?;
-        target.remove_dir_all(relative)
-    }
-}
-
-impl Drop for StagedProbeRoot {
-    fn drop(&mut self) {
-        // Best effort: a cleanup failure must not mask the driver's own result.
-        let _cleanup = self.remove_staged_root();
-    }
-}
-
-/// Stage a stale snapshot for each crate and return the scratch root.
-fn stage_stale_snapshots(repository: &Path) -> TestResult<PathBuf> {
-    let root = snapshot_probe_root()?;
-    let relative = root.strip_prefix(repository)?;
-    let target = Dir::open_ambient_dir(repository, ambient_authority())?;
-    target.remove_dir_all(relative).or_else(ignore_missing)?;
-    for probe in STAGED_PROBES {
-        let staged = relative.join(probe.directory);
-        target.create_dir_all(&staged)?;
-        target.open_dir(&staged)?.write(
-            format!("{}.snap", probe.snapshot),
-            stale_snapshot(probe.snapshot),
-        )?;
-    }
-    Ok(root)
-}
-
-/// Treat an absent scratch directory as already removed.
-fn ignore_missing(error: std::io::Error) -> std::io::Result<()> {
-    if error.kind() == std::io::ErrorKind::NotFound {
-        Ok(())
-    } else {
-        Err(error)
-    }
-}
 
 /// Render the stale snapshot file `insta` must replace.
 fn stale_snapshot(snapshot: &str) -> String {
@@ -293,10 +136,18 @@ fn staged_snapshot_texts(root: &Path) -> TestResult<Vec<String>> {
 
 /// Facts one driver run produces, asserted by the test afterwards.
 struct SnapshotUpdateEvidence {
+    /// Ordinary run against the staged stale snapshots.
     mismatch: Output,
+    /// Snapshot texts read after the mismatch run.
     stale_snapshots: Vec<String>,
+    /// Whether insta left a pending `.snap.new` for each staged probe, captured
+    /// straight after the mismatch run: a later passing run cleans them up.
+    stale_pending: Vec<bool>,
+    /// The `make update-snapshots` run.
     update: Output,
+    /// Snapshot texts read after the update run.
     regenerated_snapshots: Vec<String>,
+    /// Ordinary run after the snapshots were regenerated.
     accepted: Output,
 }
 
@@ -309,12 +160,14 @@ fn run_snapshot_update_phases() -> TestResult<SnapshotUpdateEvidence> {
     let staged = StagedProbeRoot::create()?;
     let mismatch = run_probes()?;
     let stale_snapshots = staged_snapshot_texts(staged.root())?;
+    let stale_pending = pending_snapshots_exist(staged.root());
     let update = run_update_target()?;
     let regenerated_snapshots = staged_snapshot_texts(staged.root())?;
     let accepted = run_probes()?;
     let evidence = SnapshotUpdateEvidence {
         mismatch,
         stale_snapshots,
+        stale_pending,
         update,
         regenerated_snapshots,
         accepted,
@@ -325,7 +178,33 @@ fn run_snapshot_update_phases() -> TestResult<SnapshotUpdateEvidence> {
     Ok(evidence)
 }
 
+/// Report, per staged probe, whether insta wrote its pending `.snap.new`.
+///
+/// insta writes the pending file when a snapshot assertion fails and deletes it
+/// once the snapshot passes again, so it must be read immediately after the
+/// mismatch run.
+fn pending_snapshots_exist(root: &Path) -> Vec<bool> {
+    STAGED_PROBES
+        .iter()
+        .map(|probe| {
+            root.join(probe.directory)
+                .join(format!("{}.snap.new", probe.snapshot))
+                .is_file()
+        })
+        .collect()
+}
+
 /// Assert the stale snapshots failed the ordinary run and stayed untouched.
+///
+/// A nonzero exit alone would also be produced by a build error, so this also
+/// proves the failure was a snapshot assertion: insta writes a `.snap.new`
+/// beside a failing snapshot, and at least one must exist. insta stops the
+/// process on its first snapshot failure, and the extract probe runs first, so
+/// the pyext probe never executes in this phase; the update phase below is what
+/// proves the target reaches both crates. Asserting one pending file rather
+/// than one per crate matches that stop-on-first-failure behaviour. Each staged
+/// file must also keep its stale bytes, which proves the failing run neither
+/// rewrote it nor deleted it.
 fn assert_stale_run_failed(evidence: &SnapshotUpdateEvidence) {
     assert!(
         !evidence.mismatch.status.success(),
@@ -333,12 +212,18 @@ fn assert_stale_run_failed(evidence: &SnapshotUpdateEvidence) {
         child_report(&evidence.mismatch)
     );
     for (probe, staged) in STAGED_PROBES.iter().zip(&evidence.stale_snapshots) {
-        assert!(
-            staged.contains(SNAPSHOT_PROBE_STALE),
-            "a failing probe must leave {}'s snapshot untouched, got:\n{staged}",
+        assert_eq!(
+            staged,
+            &stale_snapshot(probe.snapshot),
+            "a failing probe must leave {}'s snapshot byte-identical, got:\n{staged}",
             probe.directory
         );
     }
+    assert!(
+        evidence.stale_pending.iter().any(|&pending| pending),
+        "insta must leave a .snap.new behind the mismatch run, so the failure was a snapshot \
+         assertion rather than a build error"
+    );
 }
 
 /// Assert the target succeeded and rewrote both staged snapshots.

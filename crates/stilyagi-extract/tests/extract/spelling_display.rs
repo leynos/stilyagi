@@ -15,7 +15,14 @@
 //! every string parameter, including one that only names a snapshot.
 
 use rstest::rstest;
-use stilyagi_extract::{ExtractError, ExtractSyntax, RegionKind};
+use stilyagi_extract::{
+    ExtractError,
+    ExtractSyntax,
+    MarkdownIrFailure,
+    PythonExtractError,
+    RegionKind,
+    RustExtractError,
+};
 
 /// A committed snapshot name, kept separate from the type under test.
 #[derive(Clone, Copy)]
@@ -168,23 +175,54 @@ fn region_kind_try_from_round_trips_through_as_str(#[case] spelling: &str) {
     );
 }
 
-/// Pins the rendered text callers see for each representative error.
+/// One representative error and the snapshot pinning the text it renders.
+///
+/// The wrapper keeps `ExtractError` out of a bare `#[case]` parameter:
+/// `CodeScene`'s `String Heavy Function Arguments` advisory would count the
+/// type's owned `String` payload, and every field here is a fixed contract
+/// value rather than a free-form argument.
+#[derive(Clone)]
+struct ExtractErrorCase {
+    /// The error under test.
+    error: ExtractError,
+    /// Snapshot pinning its `Display` text.
+    snapshot: SnapshotName,
+}
+
+/// Pins the rendered text callers see for one representative of every variant.
 ///
 /// Every case names its own snapshot. A lookup that derived the name from the
 /// error would need a catch-all arm, so a newly added `ExtractError` variant
-/// could silently reuse an existing case's snapshot instead of failing.
+/// could silently reuse an existing case's snapshot instead of failing. One
+/// representative per variant is enough: `MarkdownIrFailure` renders its
+/// source, rule, reason, and causes, while `PythonIr` and `RustIr` render the
+/// fixed grammar-load message their nested error owns.
 #[rstest]
-#[case::unsupported_rust_doc_comment(
-    ExtractError::UnsupportedSyntax(ExtractSyntax::RustDocComment),
-    SnapshotName("extract_error_display__unsupported_rust_doc_comment")
-)]
-#[case::unknown_syntax(
-    ExtractError::UnknownSyntax("bogus".to_owned()),
-    SnapshotName("extract_error_display__unknown_syntax_bogus")
-)]
-fn extract_error_display_is_informative(
-    #[case] error: ExtractError,
-    #[case] snapshot_name: SnapshotName,
-) {
-    insta::assert_snapshot!(snapshot_name.0, format!("{error}"));
+#[case::unsupported_rust_doc_comment(ExtractErrorCase {
+    error: ExtractError::UnsupportedSyntax(ExtractSyntax::RustDocComment),
+    snapshot: SnapshotName("extract_error_display__unsupported_rust_doc_comment"),
+})]
+#[case::unknown_syntax(ExtractErrorCase {
+    error: ExtractError::UnknownSyntax("bogus".to_owned()),
+    snapshot: SnapshotName("extract_error_display__unknown_syntax_bogus"),
+})]
+#[case::markdown_ir(ExtractErrorCase {
+    error: ExtractError::MarkdownIr(MarkdownIrFailure {
+        source: "stilyagi-markdown".to_owned(),
+        rule_id: "invalid-heading".to_owned(),
+        reason: "unexpected heading level".to_owned(),
+        causes: vec!["expected '# ' before text".to_owned()],
+    }),
+    snapshot: SnapshotName("extract_error_display__markdown_ir"),
+})]
+#[case::python_ir(ExtractErrorCase {
+    error: ExtractError::PythonIr(PythonExtractError::GrammarLoad),
+    snapshot: SnapshotName("extract_error_display__python_ir"),
+})]
+#[case::rust_ir(ExtractErrorCase {
+    error: ExtractError::RustIr(RustExtractError::GrammarLoad),
+    snapshot: SnapshotName("extract_error_display__rust_ir"),
+})]
+fn extract_error_display_is_informative(#[case] case: ExtractErrorCase) {
+    insta::assert_snapshot!(case.snapshot.0, format!("{}", case.error));
 }
