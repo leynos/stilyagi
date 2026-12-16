@@ -23,6 +23,7 @@
       'stilyagi/cache/storage.py',
       'stilyagi/cache/storage_failure.py',
       'stilyagi/cache/storage_primitives.py',
+      'stilyagi/cache/storage_reads.py',
       'stilyagi/check_execution.py',
       'stilyagi/check_inputs.py',
       'stilyagi/check_metrics.py',
