@@ -263,10 +263,14 @@ the ~700-line working estimate.
       duplication gate (13 reasoned exceptions), and the Skylos gate.
 - [x] (2026-12-16) `ty check --python .venv --extra-search-path scripts`
       passes ("All checks passed!").
-- [ ] (2026-12-16) Pending: Clippy on the four changed crates, the Rust
-      `cargo check` in `make typecheck`, `make test`, and `make lint`'s
-      Whitaker and df12-Pylint stages are all queued behind a compile pool
-      servicing roughly 400–500 requests from other agents.
+- [ ] (2026-12-16) Pending: Clippy on the four changed crates (running;
+      dependency crates cleared, changed crates next), the Rust `cargo check`
+      in `make typecheck`, `make test`, and `make lint`'s Whitaker and
+      df12-Pylint stages. All queue behind a compile pool at capacity 4 with
+      roughly 300–500 waiting requests from other agents, and the df12-Pylint
+      stage additionally needs the shared uv cache lock, which another agent's
+      run held for over 14 minutes untended. Neither is a defect in this
+      change.
 - [ ] `EP-M4` Remaining gate sequence, in this order, captured with `tee` under
       `/tmp/<action>-stilyagi-<branch>.out`: `make check-fmt`, `make
       typecheck`, `make lint`, `make test`, `make markdownlint`, `make nixie`.
