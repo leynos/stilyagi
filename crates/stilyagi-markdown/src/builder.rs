@@ -213,8 +213,16 @@ impl<'source> MarkdownIrBuilder<'source> {
     }
 
     /// Records suppression comments found in the source span of an HTML node.
+    ///
+    /// An HTML span outside the source is diagnostic only: the extraction
+    /// still succeeds, so this emits a debug event rather than an IR error.
     fn push_suppression_candidates_for_html(&mut self, node_id: &str, span: SourceSpan) {
         let Some(source_slice) = self.source.get(span.byte_start..span.byte_end) else {
+            tracing::debug!(
+                byte_start = span.byte_start,
+                byte_end = span.byte_end,
+                "HTML span falls outside the source; skipping suppression scan"
+            );
             return;
         };
 

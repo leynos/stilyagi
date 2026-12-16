@@ -24,6 +24,7 @@ use self::node_attrs::{
 use crate::{
     builder::{MarkdownIrBuilder, StructuralParent},
     flatten::{SourceNodeId, flatten_region},
+    node_kind::node_kind,
 };
 
 /// Identity shared by the region constructors: the allocated region id, its
@@ -194,15 +195,40 @@ impl MarkdownIrBuilder<'_> {
     /// Builds a source-backed region for YAML or TOML frontmatter.
     ///
     /// Returns `None` when the node has no position or its span falls outside
-    /// the source.
+    /// the source. Each skip is diagnostic only and emits a debug event with
+    /// the node kind and every available byte offset, because the extraction
+    /// still succeeds without the region.
     fn frontmatter_region(
         &self,
         identity: RegionIdentity<'_>,
         format: &str,
         node: &Node,
     ) -> Option<IrRegion> {
-        let span = span_from_positioned_node(node)?;
-        let text = self.source.get(span.byte_start..span.byte_end)?.to_owned();
+        let Some(span) = span_from_positioned_node(node) else {
+            match node.position() {
+                Some(position) => tracing::debug!(
+                    node_kind = node_kind(node),
+                    start_offset = position.start.offset,
+                    end_offset = position.end.offset,
+                    "frontmatter node has an invalid source span; skipping region"
+                ),
+                None => tracing::debug!(
+                    node_kind = node_kind(node),
+                    "frontmatter node has no source position; skipping region"
+                ),
+            }
+            return None;
+        };
+        let Some(text) = self.source.get(span.byte_start..span.byte_end) else {
+            tracing::debug!(
+                node_kind = node_kind(node),
+                byte_start = span.byte_start,
+                byte_end = span.byte_end,
+                "frontmatter span falls outside the source; skipping region"
+            );
+            return None;
+        };
+        let text = text.to_owned();
         let segments = vec![IrSegment::new(
             0,
             text.clone(),

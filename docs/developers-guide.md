@@ -2246,6 +2246,65 @@ The Markdown crate's root tests live in
 `../snapshots` explicitly, so moving the test module under `tests/` keeps the
 existing `src/snapshots` goldens in place instead of regenerating them.
 
+### 4.5 Markdown extraction observability and IR consistency
+
+Markdown extraction reports failures and outcomes through `tracing` and
+`metrics`. The emission code lives in
+`crates/stilyagi-markdown/src/observe.rs`; the rule identifiers it classifies
+live in `crates/stilyagi-markdown/src/rule_ids.rs`. The library only emits
+events and increments counters. It never installs a global subscriber or
+metrics recorder, so the host application owns both, as it does for the
+tree-sitter extractors.
+
+The counters are:
+
+- `stilyagi_markdown_extraction_documents_total`, incremented once per
+  `markdown_ir_document` call.
+- `stilyagi_markdown_extraction_fatal_errors_total`, incremented once per
+  failure that prevents IR construction, with `phase` and `category` labels.
+- `stilyagi_markdown_extraction_recovery_errors_total`, incremented by the
+  number of recovery errors in `document.errors`, excluding the authored
+  directive error codes in `AUTHORED_DIRECTIVE_ERROR_CODES`.
+
+Both labels are bounded. `phase` is one of `parse`, `build`, `validate`, or
+`other`, and `category` is a catalogue rule identifier or `other`. Source paths
+and URIs are event fields only; they must never become metric labels, because
+they are unbounded.
+
+The public `markdown_ir_document` function carries a `markdown_extraction` span
+with the fields `syntax = "markdown"` and `source_len`. The span skips the
+`source` and `identity` arguments so that document text and source identity do
+not enter span data. A fatal failure emits one `tracing::error!` event with the
+fields `phase`, `rule_id`, `path`, `uri`, and `error`; parse, build, and
+validation failures all report through the single point in
+`markdown_ir_document_with_parser`. A successful extraction emits one
+`tracing::debug!` event with `node_count`, `region_count`, `suppression_count`,
+and `directive_error_count`; a non-zero recovery count also emits a
+`tracing::warn!` event with `recovery_error_count`.
+
+Skipped emission work is diagnostic only. A frontmatter node without a
+position, a node span that cannot be derived, and an HTML span outside the
+source each emit a `tracing::debug!` event with the node kind and every
+available byte offset. They add no metric and no IR error, because the
+extraction still succeeds.
+
+`MarkdownIrPhase` classifies a rule identifier as `Parse`, `Build`, `Validate`,
+or `Other`, and `MarkdownIrFailure::phase()` and
+`MarkdownIrFailure::category()` delegate to that catalogue. The builder's
+reason text for a node-span failure still contains `phase=parse`, because that
+text is part of the existing diagnostic contract. The structured phase for the
+same failure is `Build`, so consumers should read the phase from
+`MarkdownIrPhase` rather than parse the reason string.
+
+`validate_ir_consistency` in `crates/stilyagi-markdown/src/validation.rs`
+remains the single producer-side gate for canonical metadata. `stilyagi-extract`,
+`stilyagi-pyext`, and `python/stilyagi/engine/extraction.py` do not re-validate
+IR at runtime. The Markdown extraction cache already re-checks a hydrated
+document's `content_hash` against its cache key in
+`python/stilyagi/cache/ir.py`. Any future cache, loader, or persistence path
+that reads stored IR must likewise re-validate it against the source bytes
+before use, rather than trusting the stored `content_hash` and `line_index`.
+
 ## 5. Build workflow
 
 The standard development and release workflows are:

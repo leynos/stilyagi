@@ -264,6 +264,33 @@ fn content_hash_distinguishes_fixed_source_examples(#[case] left: &str, #[case] 
 }
 
 #[rstest]
+fn content_hash_distinguishes_lf_from_crlf() {
+    assert_ne!(
+        content_hash_for("a\nb"),
+        content_hash_for("a\r\nb"),
+        "the hash must cover the exact source bytes, including CRLF endings"
+    );
+}
+
+#[rstest]
+fn content_hash_distinguishes_a_trailing_newline() {
+    assert_ne!(
+        content_hash_for("a\nb"),
+        content_hash_for("a\nb\n"),
+        "a trailing newline is part of the source bytes and must change the hash"
+    );
+}
+
+#[rstest]
+fn line_index_for_counts_crlf_as_one_line_break() {
+    assert_eq!(
+        line_index_for("a\r\nb"),
+        vec![0, 3, 4],
+        "CRLF must yield one line start after the two-byte ending"
+    );
+}
+
+#[rstest]
 fn canonical_json_orders_metadata_deterministically() {
     let mut metadata = BTreeMap::new();
     metadata.insert("zeta".to_owned(), serde_json::json!(true));

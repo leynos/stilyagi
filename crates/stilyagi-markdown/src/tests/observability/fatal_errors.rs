@@ -1,0 +1,176 @@
+//! Tests that fatal Markdown failures report one bounded phase and category.
+//!
+//! Parse and build failures are driven through the public document boundary
+//! with an injected parser, so they exercise the single reporting point. The
+//! validation case reuses the existing mutation helpers to corrupt an
+//! otherwise valid document and then classifies the resulting diagnostic.
+
+use markdown::mdast::{Node, Root, Yaml};
+use rstest::rstest;
+use stilyagi_ir::SourceIdentity;
+
+use super::harness::observe;
+use crate::{
+    MarkdownDiagnosticContext,
+    markdown_ir_document,
+    markdown_ir_document_with_parser,
+    observe::record_fatal_error,
+    validate_ir_consistency,
+};
+
+#[rstest]
+fn parser_panic_records_parse_phase_and_category() {
+    let observation = observe(|| {
+        markdown_ir_document_with_parser("content", SourceIdentity::anonymous(), |_| {
+            panic!("forced parser panic")
+        })
+    });
+
+    assert!(
+        observation.value.is_err(),
+        "a parser panic must surface as a structured error"
+    );
+    assert_eq!(
+        observation.labelled_counter(
+            "stilyagi_markdown_extraction_fatal_errors_total",
+            &[("phase", "parse"), ("category", "parser-panic")],
+        ),
+        1,
+        "expected one parse-phase parser-panic counter"
+    );
+    assert!(
+        observation.events().contains("phase=\"parse\""),
+        "expected the parse phase in {:?}",
+        observation.events()
+    );
+    assert!(
+        observation.events().contains("rule_id=\"parser-panic\""),
+        "expected the parser-panic rule id in {:?}",
+        observation.events()
+    );
+}
+
+#[rstest]
+fn fatal_error_events_carry_source_fields_but_not_metric_labels() {
+    let observation = observe(|| {
+        markdown_ir_document_with_parser("content", SourceIdentity::anonymous(), |_| {
+            panic!("forced parser panic")
+        })
+    });
+
+    let events = observation.events();
+    assert!(
+        events.contains("path=\"<anonymous>\""),
+        "expected the anonymous path in the event, got {events:?}"
+    );
+    assert!(
+        events.contains("uri=\"<anonymous>\""),
+        "expected the anonymous URI in the event, got {events:?}"
+    );
+    for key in observation.counter_keys() {
+        assert!(
+            !key.contains("path=") && !key.contains("uri="),
+            "metric key {key:?} must not carry an unbounded path or URI label"
+        );
+    }
+}
+
+#[rstest]
+fn the_fatal_error_metric_uses_only_phase_and_category_labels() {
+    let observation = observe(|| {
+        markdown_ir_document_with_parser("content", SourceIdentity::anonymous(), |_| {
+            panic!("forced parser panic")
+        })
+    });
+
+    let key = observation
+        .counter_keys()
+        .into_iter()
+        .find(|key| key.starts_with("stilyagi_markdown_extraction_fatal_errors_total"))
+        .expect("expected a fatal-error counter key");
+    let mut labels = key
+        .split_once('[')
+        .map(|(_name, rest)| rest.trim_end_matches(']').split(',').collect::<Vec<_>>())
+        .unwrap_or_default();
+    labels.sort_unstable();
+
+    assert_eq!(
+        labels,
+        ["category=parser-panic", "phase=parse"],
+        "the fatal-error counter must carry exactly the two bounded labels, got {key:?}"
+    );
+}
+
+#[rstest]
+fn missing_node_span_records_build_phase() {
+    let node = Node::Root(Root {
+        children: vec![Node::Yaml(Yaml {
+            value: "title: Example".to_owned(),
+            position: None,
+        })],
+        position: None,
+    });
+    let observation = observe(|| {
+        markdown_ir_document_with_parser(
+            "---\ntitle: Example\n---",
+            SourceIdentity::anonymous(),
+            move |_| Ok(node),
+        )
+    });
+
+    assert!(
+        observation.value.is_err(),
+        "a node without a position must fail IR construction"
+    );
+    assert_eq!(
+        observation.labelled_counter(
+            "stilyagi_markdown_extraction_fatal_errors_total",
+            &[("phase", "build"), ("category", "missing-node-span")],
+        ),
+        1,
+        "expected one build-phase missing-node-span counter"
+    );
+    assert!(
+        observation.events().contains("phase=\"build\""),
+        "the structured phase must be build even though the reason says phase=parse, got {:?}",
+        observation.events()
+    );
+}
+
+#[rstest]
+fn validation_failure_records_validate_phase() {
+    let source = "# Heading\n\nBody";
+    let mut document = markdown_ir_document(source, SourceIdentity::anonymous())
+        .expect("expected a valid Markdown IR document");
+    document.document.content_hash = "sha256:bad".to_owned();
+    let context = MarkdownDiagnosticContext {
+        phase: "validate",
+        path: "docs/example.md",
+        uri: "file:///repo/docs/example.md",
+    };
+    let error = validate_ir_consistency(&document, source, &context)
+        .expect_err("expected a content hash validation failure");
+
+    let observation = observe(|| {
+        record_fatal_error(&error, "docs/example.md", "file:///repo/docs/example.md");
+    });
+
+    assert_eq!(
+        observation.labelled_counter(
+            "stilyagi_markdown_extraction_fatal_errors_total",
+            &[
+                ("phase", "validate"),
+                ("category", "ir-content-hash-mismatch"),
+            ],
+        ),
+        1,
+        "expected one validate-phase content-hash counter"
+    );
+    assert!(
+        observation
+            .events()
+            .contains("rule_id=\"ir-content-hash-mismatch\""),
+        "expected the content-hash rule id in {:?}",
+        observation.events()
+    );
+}
