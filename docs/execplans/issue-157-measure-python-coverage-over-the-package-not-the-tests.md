@@ -152,6 +152,15 @@ on `main` after merge writes the new baseline.
   would be absent from the unfiltered report and show as 0% under `--source`,
   so the scoped runtime figure could in principle be lower. The first
   `coverage-main.yml` run on `main` reports the authoritative value.
+- The narrower scope cannot fail the ratchet. `ratchet_coverage.py` compares
+  within a symmetric ±1.0 percentage-point dead-band: it fails only when the
+  current figure is more than one point *below* the baseline, and advances the
+  baseline when the figure is more than one point above. The scoped figure is
+  about four points higher than the old baseline, so both the pull-request lane
+  and the publisher pass and the publisher advances the baseline on its first
+  run. This is why the plan's "if the ratchet fails only because of the scope
+  change" arm is not reachable by this change; it stays in the pull request as
+  the standing instruction rather than as a forecast.
 
 ## Decision log
 
