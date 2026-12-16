@@ -104,6 +104,8 @@ ExecPlan files are excluded from all size counts.
 - [x] `make lint`: one real finding, now fixed. df12-pylint rejected
       `reads == []` as `use-implicit-booleaness-not-comparison`; the assertion
       is now `assert not reads`.
+- [x] CodeRabbit review (8 findings) adjudicated. Two were real defects, both
+      fixed with a failing case first; six were repository conventions, adopted.
 - [x] Full Python suite: 2501 passed. The 10 failures and 2 errors are all
       timeouts or Hypothesis deadlines under host load, in modules this change
       does not touch; the two Hypothesis ones were re-run in isolation and
@@ -124,6 +126,23 @@ is where the descriptor is already inspected for its type, and checking there
 refuses an oversized file before any buffer exists. `_read_all` keeps the
 accumulating check for a file that grows after that snapshot. Splitting the
 tests to match made the two obligations separately observable.
+
+Review found two defects the change itself introduced, both worth recording
+because each was invisible to the tests as first written.
+
+`_read_chunk` classified a failed `os.read` as `ENTRY_INVALID` whatever the
+caller asked for, so an unreadable ownership marker was reported as a spoiled
+entry — a class cleanup's recovery path does not know how to act on. The size
+fault already carried the caller's category; the read fault did not. Splitting
+the two into separate cases is what exposed it, and each now has its own test.
+
+The integer-limit fixtures read `sys.get_int_max_str_digits()` and used
+`digits + 1`, which is correct only while the limit is non-zero. Python
+documents `0` as "disabled", so the fixture built a two-digit integer that
+parsed, and in `test_cache_entry_validation` the failed `pytest.raises` ran
+during parameter construction and aborted collection of the whole module. Both
+fixtures now skip only their own case, and the entry-validation fixture runs
+from the test body so a skip cannot stop collection.
 
 The first entry bound was wrong, and measurement caught it. It was set to 4 MiB
 by reasoning from *source* size; a canonical IR is around twenty times the
