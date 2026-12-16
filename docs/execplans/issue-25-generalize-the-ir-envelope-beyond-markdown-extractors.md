@@ -276,14 +276,18 @@ the ~700-line working estimate.
 - [x] (2026-12-16) Clippy on `stilyagi-markdown` clean after replacing a
       `match origin` with `origin.map_or_else(...)`. `stilyagi-markdown` and
       `stilyagi-extract` libraries compile.
-- [ ] (2026-12-16) The `stilyagi-extract` integration-test clippy first found
-      four findings in `tests/extract/hydration.rs` (non-const fn, two
-      `expect()` calls and one indexing assignment in the payload helper). All
-      fixed by making the helper fallible and `producer_source` const. The
-      confirming `cargo clippy -p stilyagi-extract --all-targets` is blocked on
-      `rust-analyzer`'s build-directory lock, which it held for 12+ minutes.
-- [ ] (2026-12-16) Still to run: `make typecheck`'s Rust `cargo check`,
-      `make test`, and `make lint`'s Whitaker and df12-Pylint stages.
+- [x] (2026-12-16) Clippy is clean across all four changed crates with
+      `--all-targets --all-features -D warnings` (`EXIT=0`). The
+      `stilyagi-extract` integration test needed several iterations: a const
+      helper, no indexing, and `expect()` removed from the payload helper by
+      returning `Option` (which also avoided `panic_in_result_fn` when the
+      tests stayed assertion-based). Blocked twice on `rust-analyzer`'s
+      build-directory lock; resolved when it released.
+- [ ] (2026-12-16) `make test` in flight: it builds the extension into
+      `.venv` via `maturin develop`, then runs nextest, Rust doctests, pytest,
+      and pytest with doctests.
+- [ ] (2026-12-16) Still to run: `make typecheck`'s Rust `cargo check` and
+      `make lint`'s Whitaker and df12-Pylint stages.
 - [ ] `EP-M4` Remaining gate sequence, in this order, captured with `tee` under
       `/tmp/<action>-stilyagi-<branch>.out`: `make check-fmt`, `make
       typecheck`, `make lint`, `make test`, `make markdownlint`, `make nixie`.
