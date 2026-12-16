@@ -10,19 +10,17 @@ without parsing a message.
 Run via `make test`.
 """
 
-from __future__ import annotations
-
 import typing as typ
+
+if typ.TYPE_CHECKING:
+    from pathlib import Path
 
 import yaml
 
 from tests.support.errors import ReadingError
 
-if typ.TYPE_CHECKING:
-    import pathlib
 
-
-def read_text(path: pathlib.Path, *, reader: str) -> str:
+def read_text(path: Path, *, reader: str) -> str:
     """Return one file's text, naming the file when it cannot be read.
 
     Parameters

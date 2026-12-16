@@ -16,8 +16,6 @@ named, because an empty entry list satisfies every rule built on top of it.
 Run via `make test`.
 """
 
-from __future__ import annotations
-
 import re
 import typing as typ
 

@@ -18,10 +18,11 @@ built on top of it, so a broken reading must not be mistaken for compliance.
 Run via `make test`.
 """
 
-from __future__ import annotations
-
 import tomllib
 import typing as typ
+
+if typ.TYPE_CHECKING:
+    from pathlib import Path
 
 from tests.support.concordat_documents import (
     mapping,
@@ -31,9 +32,6 @@ from tests.support.concordat_documents import (
     strings,
 )
 from tests.support.errors import ReadingError
-
-if typ.TYPE_CHECKING:
-    from pathlib import Path
 
 #: The declaration file Concordat reads, at the repository root. Only this
 #: spelling is read; a `.concordat.yaml` beside it would be ignored, and the

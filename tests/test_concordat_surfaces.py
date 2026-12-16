@@ -16,8 +16,6 @@ would satisfy the rule while governing nothing.
 Run via `make test`.
 """
 
-from __future__ import annotations
-
 import pathlib
 import typing as typ
 

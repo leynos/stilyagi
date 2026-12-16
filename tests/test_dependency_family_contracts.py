@@ -19,8 +19,6 @@ multi-ecosystem group.
 Run via `make test`.
 """
 
-from __future__ import annotations
-
 import tomllib
 import typing as typ
 

@@ -14,8 +14,6 @@ declaration valid that the audit rejects outright.
 Run via `make test`.
 """
 
-from __future__ import annotations
-
 import typing as typ
 
 import pytest
@@ -30,7 +28,7 @@ from tests.support.concordat_manifest import (
 from tests.support.errors import ReadingError
 
 if typ.TYPE_CHECKING:
-    import pathlib
+    from pathlib import Path
 
 
 @pytest.mark.parametrize(
@@ -106,7 +104,7 @@ def test_a_malformed_declaration_is_refused_with_its_file(text: str, why: str) -
     assert raised.value.path == DECLARATION_NAME, f"{why}: {raised.value}"
 
 
-def test_a_missing_declaration_names_its_file(tmp_path: pathlib.Path) -> None:
+def test_a_missing_declaration_names_its_file(tmp_path: Path) -> None:
     """The file access is the boundary, and it reports the file too."""
     missing = tmp_path / DECLARATION_NAME
     with pytest.raises(ReadingError) as raised:
@@ -115,7 +113,7 @@ def test_a_missing_declaration_names_its_file(tmp_path: pathlib.Path) -> None:
     assert raised.value.path == str(missing), raised.value
 
 
-def test_the_workspace_glob_reading_follows_exclude(tmp_path: pathlib.Path) -> None:
+def test_the_workspace_glob_reading_follows_exclude(tmp_path: Path) -> None:
     """A crate the workspace excludes is not a member the declaration owes.
 
     Cargo resolves members as the `members` globs less `exclude`, and a reading
@@ -138,7 +136,7 @@ def test_the_workspace_glob_reading_follows_exclude(tmp_path: pathlib.Path) -> N
     )
 
 
-def test_a_workspace_without_globs_names_no_members(tmp_path: pathlib.Path) -> None:
+def test_a_workspace_without_globs_names_no_members(tmp_path: Path) -> None:
     """A repository whose root manifest is not a workspace owes no members."""
     (tmp_path / "Cargo.toml").write_text(
         '[package]\nname = "single"\nversion = "0.0.0"\n', encoding="utf-8"
@@ -148,7 +146,7 @@ def test_a_workspace_without_globs_names_no_members(tmp_path: pathlib.Path) -> N
     )
 
 
-def test_an_unreadable_root_manifest_names_its_file(tmp_path: pathlib.Path) -> None:
+def test_an_unreadable_root_manifest_names_its_file(tmp_path: Path) -> None:
     """A root manifest that is not TOML is the reader failing, with its file."""
     (tmp_path / "Cargo.toml").write_text("[workspace\n", encoding="utf-8")
     with pytest.raises(ReadingError) as raised:
