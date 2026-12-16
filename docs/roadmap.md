@@ -144,15 +144,14 @@ and [RFC 0001](rfcs/rfc-0001-stilyagi-intermediate-representation.md).
   - Do not let later rules infer suppression state ad hoc.
   - Success: `dump-ir` exposes suppressions and later steps can trust one
     source of truth.
-- [x] 2.1.3.1. Harden Markdown suppression parsing against coalesced or
-  adjacent HTML comment nodes.
-  - Addendum (from review:2.1.3; low). Split multi-comment HTML nodes or scan
-    for multiple canonical directives within one node so no directive is lost.
-    Lightweight addendum pass.
-- [x] 2.1.3.2. Add coverage for inline suppression directives in paragraphs.
-  - Addendum (from review:2.1.3; low). Exercise within-paragraph HTML
-    comments so verb-driven classification stays pinned. Lightweight addendum
-    pass.
+  - [x] 2.1.3.1. Harden Markdown suppression parsing against coalesced or
+    adjacent HTML comment nodes.
+    - Addendum (from review:2.1.3; low). Split multi-comment HTML nodes or scan
+      for multiple canonical directives within one node so no directive is lost.
+      Lightweight addendum pass.
+  - [x] 2.1.3.2. Add coverage for inline suppression directives in paragraphs.
+    - Addendum (from review:2.1.3; low). Exercise within-paragraph HTML comments
+      so verb-driven classification stays pinned. Lightweight addendum pass.
 - [x] 2.1.4. Preserve range-suppression polarity in the IR.
   - Requires 2.1.3.
   - Encode the open/close role in the suppression contract so downstream

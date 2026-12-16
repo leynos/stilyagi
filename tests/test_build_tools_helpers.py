@@ -9,6 +9,7 @@ machine this suite happens to run on.
 """
 
 import hashlib
+import time
 import typing as typ
 
 import pytest
@@ -120,6 +121,27 @@ def test_expected_checksum_reads_the_unique_matching_row(pins: PinWorkspace) -> 
 
     assert build_tools_pins.expected_checksum(pins.sums, MOLD_ARCHIVE) == digest, (
         "the checksum list's row must be returned verbatim"
+    )
+
+
+def test_mold_archive_is_byte_identical_across_calls() -> None:
+    """Repeated builds agree, so a digest from one matches bytes from another.
+
+    The fixtures compute a SHA256 from one `mold_archive()` call while
+    `serve_archive` writes the bytes of a separate call. A timestamp in the
+    tar entry or the gzip header would make those disagree whenever the two
+    calls straddle a clock second, surfacing as a spurious "checksum
+    mismatch" rather than the failure a test intends to assert.
+    """
+    first = mold_archive()
+    time.sleep(1.1)
+    second = mold_archive()
+
+    assert first == second, (
+        "mold_archive must be deterministic; the digests over two calls differ"
+    )
+    assert hashlib.sha256(first).digest() == hashlib.sha256(second).digest(), (
+        "the SHA256 over two calls must match, or checksum fixtures break"
     )
 
 
