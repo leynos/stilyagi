@@ -110,13 +110,14 @@ on `main` after merge writes the new baseline.
 - [x] `make check-fmt` passes on the corrected tip (520 files formatted, 86
       Markdown files unchanged).
 - [x] `make typecheck` passes (`All checks passed!`, ty 0.0.74).
-- [x] `make lint` cleared its Python stages: ruff, Interrogate at 100%,
-      Pylint 10.00/10 and the df12 plugin 10.00/10, Skylos, and the duplication
-      gate. `cargo doc` completed clean and `cargo clippy` began.
+- [x] `make lint` passes in full. Ruff, Interrogate at 100%, Pylint 10.00/10 and
+      the df12 plugin 10.00/10, Skylos and the duplication gate all passed;
+      `cargo doc` and `cargo clippy` were clean; Whitaker reported no findings;
+      and yamllint and actionlint closed the gate with no errors.
 - [x] `make markdownlint` passes: the spelling gate rewrote no `typos.toml`,
       and 87 Markdown files linted with no issues.
 - [x] `make nixie` passes; every Mermaid diagram validates.
-- [ ] Finish `make lint`'s Whitaker stage, then `make test`.
+- [ ] `make test`: the Rust suites and the Python suite.
 - [ ] Push, open a draft pull request, and take it to equilibrium.
 
 ## Surprises & discoveries
