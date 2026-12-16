@@ -106,21 +106,34 @@ def test_a_trailing_star_rejects_a_name_that_diverges_first(
     )
 
 
-@given(st.text(alphabet="abc", min_size=1, max_size=1))
-def test_a_single_question_mark_matches_exactly_one_character(character: str) -> None:
-    """`?` stands for one character and no more.
+@given(st.text(alphabet="abc", min_size=1, max_size=3))
+def test_a_question_mark_is_literal(fragment: str) -> None:
+    """`?` is a character, not a wildcard.
 
-    A reading that translated `?` to a zero-or-one quantifier, or to `.*`,
-    would match the empty string or a longer run, crediting a group with a
-    package it does not take. All three readings are distinguished here: the
-    one-character middle matches, while an empty or two-character middle does
-    not.
+    GitHub's options reference says of `patterns` and `exclude-patterns` that
+    "Both options support using `*` as a wild card"; `?` is not one. A reading
+    that promoted it to `.` would match `a3c` under the pattern `a?c`, and so
+    credit a group with a package Dependabot would not group. The only name the
+    pattern `a?c` matches is the literal `a?c`; here that is asserted by
+    requiring the pattern to reject any fragment built from `a`, `b`, `c`.
     """
-    assert glob_match("a?c", f"a{character}c") is True, (
-        f"'a?c' must match exactly one character between 'a' and 'c': "
-        f"{f'a{character}c'!r}"
+    assert glob_match("a?c", f"a{fragment}c") is False, (
+        f"'a?c' must not match {f'a{fragment}c'!r}: '?' is a literal character, "
+        f"so the pattern names the package 'a?c' and nothing else"
     )
-    assert glob_match("a?c", "ac") is False, "'a?c' must not match the empty middle"
-    assert glob_match("a?c", f"a{character}{character}c") is False, (
-        "'a?c' must not match two characters between 'a' and 'c'"
+    assert glob_match("a?c", "a?c") is True, "'a?c' must match the literal name 'a?c'"
+
+
+@given(st.text(alphabet="abc", min_size=1, max_size=6))
+def test_matching_ignores_case(name: str) -> None:
+    """A pattern matches its name whatever case either is written in.
+
+    Registry names are canonically lowercase, so a configuration that spells
+    one otherwise should still group it rather than silently dropping it.
+    """
+    assert glob_match(name.upper(), name) is True, (
+        f"the uppercased pattern {name.upper()!r} must match {name!r}"
+    )
+    assert glob_match(name, name.upper()) is True, (
+        f"the pattern {name!r} must match the uppercased name {name.upper()!r}"
     )

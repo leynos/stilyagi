@@ -59,6 +59,25 @@ def _entries() -> list[dict[str, object]]:
     return read_update_entries(REPOSITORY_ROOT / DEPENDABOT_NAME)
 
 
+def _covered_directories(entry: dict[str, object]) -> frozenset[str]:
+    """Return the directories an entry covers, normalized to one spelling.
+
+    Dependabot accepts both `directory` and `directories`, and a value may be
+    written with or without leading and trailing slashes. Comparing the raw
+    values would call `/` and `` different, or miss a `directories` entry
+    altogether, so both forms are folded to a leading-slash spelling here.
+    """
+    raw = entry.get("directories")
+    if raw is None:
+        single = entry.get("directory")
+        raw = [single] if isinstance(single, str) else []
+    normalized = set()
+    for value in raw if isinstance(raw, list) else []:
+        if isinstance(value, str):
+            normalized.add("/" + value.strip("/"))
+    return frozenset(normalized)
+
+
 def _defined_groups() -> frozenset[str]:
     """Return the multi-ecosystem groups the configuration defines."""
     config = (REPOSITORY_ROOT / DEPENDABOT_NAME).read_text(encoding="utf-8")
@@ -115,12 +134,12 @@ def test_the_plain_entry_ignores_the_group_member(member: str) -> None:
         if entry_takes_member(entry, member) and joined_multi_group(entry) is not None
     )
     ecosystem = holder.get("package-ecosystem")
-    directory = holder.get("directory")
+    directory = _covered_directories(holder)
     plain = [
         entry
         for entry in ecosystem_entries(_entries(), str(ecosystem))
         if joined_multi_group(entry) is None
-        and entry.get("directory") == directory
+        and _covered_directories(entry) == directory
         and not entry_takes_member(entry, member)
     ]
     ignoring = [entry for entry in plain if member in ignored_names(entry)]
@@ -128,6 +147,20 @@ def test_the_plain_entry_ignores_the_group_member(member: str) -> None:
         f"no {ecosystem} entry covering {directory!r} ignores {member!r}; the "
         f"group entry updates it, so the catch-all must not raise a second pull "
         f"request for it"
+    )
+    # An `ignore` that names update-types covers only those, so the member
+    # would still reach the catch-all for the rest. The rule must cover every
+    # update to keep the pair handled once.
+    limited = [
+        rule
+        for entry in ignoring
+        for rule in entry.get("ignore") or []
+        if isinstance(rule, dict) and "update-types" in rule
+    ]
+    assert not limited, (
+        f"the {ecosystem} entry's ignore rule for {member!r} is limited to "
+        f"update-types {[r['update-types'] for r in limited]}; an unqualified "
+        f"ignore is needed so the catch-all never takes the member again"
     )
 
 
@@ -171,18 +204,26 @@ def test_the_narrow_groups_precede_the_catch_all(ecosystem: str) -> None:
     """Dependabot takes the first group that matches, so order is the contract.
 
     A narrow group listed after the catch-all is shadowed by it and takes
-    nothing, which is DF-003. Asserted for the entries that carry groups rather
-    than for the group entries, which have no groups of their own.
+    nothing, which is DF-003. Each ecosystem here keeps a catch-all, and the
+    assertion is that it is last wherever one is declared. The `uv` entry has no
+    narrow group of its own, so for it this checks the catch-all's position
+    rather than a preceding sibling; the narrow-group ordering that matters is
+    asserted for `cargo`, which is where the families live.
     """
+    checked = 0
     for entry in ecosystem_entries(_entries(), ecosystem):
         names = list(group_names(entry))
         if CATCH_ALL not in names:
             continue
-        patterns = [group_patterns(entry, name) for name in names]
+        checked += 1
         assert names[-1] == CATCH_ALL, (
             f"the {ecosystem} entry lists {names}; the catch-all must be last "
-            f"so every narrow group is consulted before it ({patterns})"
+            f"so every narrow group is consulted before it"
         )
+    assert checked, (
+        f"no {ecosystem} entry declares a {CATCH_ALL!r} group, so this test "
+        f"asserted nothing; the ecosystem's grouping has changed shape"
+    )
 
 
 def test_the_rstest_bdd_family_precedes_the_catch_all() -> None:
@@ -219,9 +260,11 @@ def test_the_rstest_bdd_family_precedes_the_catch_all() -> None:
             "rstest-bdd*", "pytest-bdd", False, "a different package", id="other"
         ),
         pytest.param("*", "anything", True, "the catch-all", id="catch-all"),
-        pytest.param("pyo3?", "pyo3x", True, "one wildcard character", id="question"),
         pytest.param(
-            "pyo3?", "pyo3", False, "one character is exactly one", id="short"
+            "pyo3?", "pyo3", False, "`?` is literal, not a wildcard", id="question"
+        ),
+        pytest.param(
+            "PyO3", "pyo3", True, "a name matches case-insensitively", id="case"
         ),
         pytest.param("a+b", "a+b", True, "regex syntax is literal", id="plus"),
         pytest.param(

@@ -22,6 +22,7 @@ import tomllib
 import typing as typ
 
 if typ.TYPE_CHECKING:
+    import collections.abc as cabc
     from pathlib import Path
 
 from tests.support.concordat_documents import (
@@ -77,6 +78,26 @@ class Declaration(typ.NamedTuple):
     surfaces: tuple[SurfaceDeclared, ...]
 
 
+def _role_is_acceptable(role: object) -> bool:
+    """Return whether a declared role is absent or one the schema accepts.
+
+    The type is tested before membership: `role in SURFACE_ROLES` on an
+    unhashable value such as a YAML list raises `TypeError` rather than
+    answering the question.
+
+    Parameters
+    ----------
+    role:
+        The `role` value read from a surface entry, or ``None``.
+
+    Returns
+    -------
+    bool
+        Whether the role may be accepted.
+    """
+    return role is None or (isinstance(role, str) and role in SURFACE_ROLES)
+
+
 def _surface(entry: object, *, reader: str, path: str) -> SurfaceDeclared:
     """Return one validated surface entry.
 
@@ -112,7 +133,7 @@ def _surface(entry: object, *, reader: str, path: str) -> SurfaceDeclared:
         message = f"{path}: a language.rust.surfaces entry needs a string path"
         raise ReadingError(message, reader=reader, path=path)
     role = table.get("role")
-    if role is not None and role not in SURFACE_ROLES:
+    if not _role_is_acceptable(role):
         message = (
             f"{path}: a language.rust.surfaces role must be one of "
             f"{sorted(SURFACE_ROLES)}, not {role!r}"
@@ -236,20 +257,10 @@ def workspace_member_manifests(root: Path) -> tuple[str, ...]:
     -------
     tuple[str, ...]
         The member manifests' repository-relative paths, sorted.
-
-    Raises
-    ------
-    ReadingError
-        If the root manifest cannot be read or parsed, or its workspace tables
-        are malformed.
     """
     reader = "workspace_member_manifests"
     manifest_path = root / "Cargo.toml"
-    try:
-        manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
-        message = f"{manifest_path} could not be read as TOML: {error}"
-        raise ReadingError(message, reader=reader, path=str(manifest_path)) from error
+    manifest = _parse_manifest(manifest_path, reader=reader)
     workspace = mapping(
         manifest.get("workspace") or {},
         label="workspace",
@@ -270,7 +281,75 @@ def workspace_member_manifests(root: Path) -> tuple[str, ...]:
     )
     included = {path for pattern in members for path in _expand_glob(root, pattern)}
     excluded = {path for pattern in exclude for path in _expand_glob(root, pattern)}
-    return tuple(sorted(included - excluded))
+    governed = included - excluded
+    # A path dependency may itself pull in another, so close the set rather
+    # than reading one hop.
+    while True:
+        reached = _path_members(root, governed) - governed
+        if not reached:
+            break
+        governed |= reached
+    return tuple(sorted(governed))
+
+
+def _parse_manifest(manifest_path: Path, *, reader: str) -> dict[str, object]:
+    """Return one manifest parsed as TOML, naming the file on failure."""
+    try:
+        parsed = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
+        message = f"{manifest_path} could not be read as TOML: {error}"
+        raise ReadingError(message, reader=reader, path=str(manifest_path)) from error
+    return parsed
+
+
+def _path_members(root: Path, manifests: cabc.Iterable[str]) -> set[str]:
+    """Return manifests reached by an in-workspace path dependency.
+
+    Cargo also treats a path dependency inside the workspace as a member even
+    when no `members` glob names it, so a crate reached only that way is still
+    built. It is not a surface the declaration can omit, and a contract holding
+    the declaration to `members` alone would miss it.
+
+    Parameters
+    ----------
+    root:
+        The checkout the workspace lives in.
+    manifests:
+        The member manifests already resolved from the `members` globs.
+
+    Returns
+    -------
+    set[str]
+        Additional member manifests, repository-relative.
+    """
+    repository = root.resolve()
+    found: set[str] = set()
+    for manifest in manifests:
+        try:
+            parsed = tomllib.loads((root / manifest).read_text(encoding="utf-8"))
+        except OSError, tomllib.TOMLDecodeError, UnicodeDecodeError:
+            continue
+        for section in ("dependencies", "dev-dependencies", "build-dependencies"):
+            for value in (parsed.get(section) or {}).values():
+                target = _path_dependency_manifest(repository, manifest, value)
+                if target is not None:
+                    found.add(target)
+    return found
+
+
+def _path_dependency_manifest(
+    repository: Path, manifest: str, value: object
+) -> str | None:
+    """Return the in-workspace manifest one path dependency names, if any."""
+    if not isinstance(value, dict):
+        return None
+    declared = value.get("path")
+    if not isinstance(declared, str):
+        return None
+    candidate = (repository / manifest).parent / declared / "Cargo.toml"
+    if not candidate.is_file() or not candidate.resolve().is_relative_to(repository):
+        return None
+    return candidate.resolve().relative_to(repository).as_posix()
 
 
 def declares(root: Path, manifest: str, package: str) -> bool:

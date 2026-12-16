@@ -3715,8 +3715,8 @@ recorded relationships apply to this repository:
 `tests/test_dependency_family_contracts.py` asserts that arrangement in the
 rule's own terms: one group entry per member, the plain entry ignoring it, the
 group defined and scheduled, the narrow groups ahead of the catch-all, and a
-pattern reading that treats `*` and `?` as globs and every other character as
-literal.
+pattern reading that treats `*` as the only wildcard and every other character,
+`?` included, as literal, matching case-insensitively.
 
 `make concordat-audit` runs the dependency-family rule when the `concordat`
 command is installed. It is not part of `make lint`: Concordat is not a

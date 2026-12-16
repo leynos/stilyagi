@@ -38,11 +38,14 @@ def read_text(path: Path, *, reader: str) -> str:
     Raises
     ------
     ReadingError
-        If the file cannot be read.
+        If the file cannot be read, or is not valid UTF-8.
     """
     try:
         return path.read_text(encoding="utf-8")
-    except OSError as error:
+    except (OSError, UnicodeDecodeError) as error:
+        # `UnicodeDecodeError` is a `ValueError`, not an `OSError`, so an
+        # invalid byte would otherwise escape as a parser detail rather than a
+        # reading failure naming the file.
         message = f"{path} could not be read: {error}"
         raise ReadingError(message, reader=reader, path=str(path)) from error
 

@@ -35,15 +35,21 @@ if typ.TYPE_CHECKING:
 #: The Dependabot configuration, whose group order carries meaning.
 DEPENDABOT_NAME: typ.Final[str] = ".github/dependabot.yml"
 
-#: How Dependabot's two pattern wildcards translate to a regular expression.
-#: Every other character is literal, so `+` and `.` in a pattern are characters
-#: and not syntax; a regex reading would credit a member to a group whose
-#: pattern Dependabot would not match it with.
-_WILDCARDS: typ.Final[dict[str, str]] = {"*": ".*", "?": "."}
+#: How Dependabot's one pattern wildcard translates to a regular expression.
+#: GitHub's options reference says of `patterns` and `exclude-patterns`: "Both
+#: options support using `*` as a wild card". Only `*` is a wildcard; every
+#: other character is literal, so `?`, `+`, and `.` in a pattern are the
+#: characters themselves. A reading that promoted `?` to a wildcard would
+#: credit a member to a group Dependabot would not match it with.
+_WILDCARD: typ.Final[str] = "*"
 
 
 def glob_match(pattern: str, name: str) -> bool:
     """Return whether a Dependabot wildcard pattern selects *name*.
+
+    Both operands are compared case-insensitively: a registry name is
+    canonically lowercase, and a configuration that spells it otherwise should
+    still match rather than silently drop the member from its group.
 
     Parameters
     ----------
@@ -58,9 +64,10 @@ def glob_match(pattern: str, name: str) -> bool:
         Whether the whole name matches the whole pattern.
     """
     expression = "".join(
-        _WILDCARDS.get(character, re.escape(character)) for character in pattern
+        ".*" if character == _WILDCARD else re.escape(character)
+        for character in pattern.casefold()
     )
-    return re.fullmatch(expression, name) is not None
+    return re.fullmatch(expression, name.casefold()) is not None
 
 
 def update_entries(

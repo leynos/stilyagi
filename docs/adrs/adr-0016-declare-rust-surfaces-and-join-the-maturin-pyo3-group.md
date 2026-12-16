@@ -90,8 +90,7 @@ then carried against this checkout with no declaration, with the root surface
 alone, and with all nine surfaces produced identical findings in all three
 cases. At that commit the root-surface fallback already reaches workspace
 members, so the declaration is not what makes the facts readable today; it is
-what makes them readable without depending on a fallback, and what a crate
-added outside the `members` globs cannot slip past. The finding the group
+what makes them readable without depending on a fallback. The finding the group
 removes is a separate one — DF-002 — and reproducing the historical DF-006
 needed the older Concordat the audit actually ran: at `2a10f37` this checkout
 reports DF-006 for `sha2` and for `pyo3`, and declaring the root surface alone
@@ -143,9 +142,11 @@ dependency; `ortho-config-fluent-bundle` declares nothing here. A relationship
 that does not apply is not an unmeasured one — the rule records it as
 inapplicable, and adding a second member would make it apply and be measured.
 
-Python has one project and no surface declaration, as above. No family with a
-Python member applies: `pytest-pytest-bdd` is the only one whose members this
-repository declares, and it is protected by its ceiling.
+Python has one project and no surface declaration, as above. Both applicable
+relationships have a Python-side member: `maturin` is declared in
+`pyproject.toml`, and so are `pytest` and `pytest-bdd`. Each is protected by
+the mechanism named above — the `maturin-pyo3` group for the first, and the
+`pytest-bdd` ceiling for the second.
 
 ## Consequences
 
@@ -159,18 +160,21 @@ repository declares, and it is protected by its ceiling.
 - The Dependabot arrangement is asserted by
   `tests/test_dependency_family_contracts.py` in the rule's own terms: one
   group entry per member, the plain entry ignoring the group member, the group
-  defined and scheduled, and the pattern reading treating `*` and `?` as globs
-  rather than regular-expression syntax. A regression that would split the pair
-  fails there rather than waiting for the next estate audit.
+  defined and scheduled, and the pattern reading treating `*` as the only
+  wildcard and every other character, `?` included, as literal. A regression
+  that would split the pair fails there rather than waiting for the next estate
+  audit.
 - The `rust-toolchain` entry remains weekly, which the estate's
   `dependabot-update-shape` rule (DB-005) reports. That predates this decision,
   is deliberate (a Thursday-dated nightly is published weekly, and a weekly
   cadence makes a cooldown redundant), and is out of scope here; it is recorded
   rather than changed.
-- If a future crate declares a family member outside the workspace, the audit
-  will read it because the declaration covers the workspace, and a crate added
-  outside `members` will not be declared — which is a decision to revisit only
-  if the build starts producing one.
+- The guarantee is confined to the declared surfaces and the workspace members.
+  A `Cargo.toml` outside `members` is not a declared surface, so the audit
+  reads it only loosely and reports DF-006 if it declares a package some
+  relationship names; it is not silently read. Recording a new crate therefore
+  means adding it to `members` and to the declaration together, which the
+  contract test enforces for anything under `crates/`.
 
 ## References
 
