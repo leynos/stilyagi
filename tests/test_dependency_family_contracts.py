@@ -30,6 +30,7 @@ from tests.support.dependabot_config import (
     DEPENDABOT_NAME,
     ecosystem_entries,
     entry_patterns,
+    entry_takes_member,
     glob_match,
     group_names,
     group_patterns,
@@ -74,7 +75,7 @@ def test_each_pair_member_joins_the_same_multi_ecosystem_group(member: str) -> N
     joined = {
         joined_multi_group(entry)
         for entry in _entries()
-        if member in entry_patterns(entry)
+        if entry_takes_member(entry, member)
     }
     assert joined == {PAIR_GROUP}, (
         f"{member} is taken by multi-ecosystem groups {sorted(map(str, joined))}; "
@@ -91,7 +92,7 @@ def test_each_pair_member_has_exactly_one_group_entry(member: str) -> None:
     same bump. The plain entry stays, ignoring the member, to carry everything
     else in the ecosystem.
     """
-    entries = [entry for entry in _entries() if member in entry_patterns(entry)]
+    entries = [entry for entry in _entries() if entry_takes_member(entry, member)]
     assert len(entries) == 1, (
         f"{len(entries)} entries take {member} into a multi-ecosystem group; "
         f"exactly one group entry may select it"
@@ -111,7 +112,7 @@ def test_the_plain_entry_ignores_the_group_member(member: str) -> None:
     holder = next(
         entry
         for entry in _entries()
-        if member in entry_patterns(entry) and joined_multi_group(entry) is not None
+        if entry_takes_member(entry, member) and joined_multi_group(entry) is not None
     )
     ecosystem = holder.get("package-ecosystem")
     directory = holder.get("directory")
@@ -120,7 +121,7 @@ def test_the_plain_entry_ignores_the_group_member(member: str) -> None:
         for entry in ecosystem_entries(_entries(), str(ecosystem))
         if joined_multi_group(entry) is None
         and entry.get("directory") == directory
-        and member not in entry_patterns(entry)
+        and not entry_takes_member(entry, member)
     ]
     ignoring = [entry for entry in plain if member in ignored_names(entry)]
     assert ignoring, (
@@ -233,10 +234,10 @@ def test_the_pattern_reading_matches_dependabot(
 ) -> None:
     """Dependabot's patterns are globs, and a regex reading would over-match.
 
-    The group membership above is only as good as this reading: a `+` or `.`
-    treated as regex syntax would credit a member to a group whose pattern
-    Dependabot would not match it with, and the audit would then pass on a
-    configuration that splits the pair.
+    Membership above is decided through this reading (`entry_takes_member`), so
+    a `+` or `.` treated as regex syntax would credit a member to a group whose
+    pattern Dependabot would not match it with, and the audit would then pass
+    on a configuration that splits the pair.
     """
     assert glob_match(pattern, name) is expected, f"{pattern!r} vs {name!r}: {why}"
 

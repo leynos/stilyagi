@@ -204,6 +204,34 @@ def entry_patterns(
     )
 
 
+def entry_takes_member(
+    entry: dict[str, object], member: str, *, path: str = DEPENDABOT_NAME
+) -> bool:
+    """Return whether one entry's patterns select *member*.
+
+    The patterns are Dependabot globs, not literals, so membership has to be
+    decided by `glob_match`: a group entry written `pyo3*` takes `pyo3` and a
+    plain `in` test would miss it, while one written `*` takes everything.
+
+    Parameters
+    ----------
+    entry:
+        One `updates` entry.
+    member:
+        The published package name to test.
+    path:
+        The file's name, for refusals.
+
+    Returns
+    -------
+    bool
+        Whether any pattern in the entry selects the member.
+    """
+    return any(
+        glob_match(pattern, member) for pattern in entry_patterns(entry, path=path)
+    )
+
+
 def group_names(
     entry: dict[str, object], *, path: str = DEPENDABOT_NAME
 ) -> tuple[str, ...]:
@@ -320,6 +348,7 @@ __all__ = [
     "DEPENDABOT_NAME",
     "ecosystem_entries",
     "entry_patterns",
+    "entry_takes_member",
     "glob_match",
     "group_names",
     "group_patterns",
