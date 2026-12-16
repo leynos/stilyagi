@@ -144,8 +144,8 @@ fn describe_segments(finding: EnvelopeFinding) -> (&'static str, String) {
         EnvelopeFinding::OriginNodeInvalid { region, origin } => (
             "ir-origin-nodes-invalid",
             match origin {
-                Some(origin) => {
-                    format!("region id={region} origin_nodes contains unknown node {origin}")
+                Some(node) => {
+                    format!("region id={region} origin_nodes contains unknown node {node}")
                 }
                 None => format!("region id={region} origin_nodes is empty"),
             },
