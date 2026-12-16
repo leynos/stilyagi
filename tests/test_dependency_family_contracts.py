@@ -104,17 +104,29 @@ def test_the_plain_entry_ignores_the_group_member(member: str) -> None:
 
     A group entry and a plain entry both cover the same directory. Without the
     `ignore`, the plain entry's catch-all takes the member too, so the pair
-    arrives twice and the group buys nothing.
+    arrives twice and the group buys nothing. The ecosystem has to match: a
+    `cargo` `ignore` of `maturin` does nothing, because Dependabot resolves an
+    ignored name within the ecosystem whose entry declares it.
     """
-    plain = [
+    holder = next(
         entry
         for entry in _entries()
-        if joined_multi_group(entry) is None and member not in entry_patterns(entry)
+        if member in entry_patterns(entry) and joined_multi_group(entry) is not None
+    )
+    ecosystem = holder.get("package-ecosystem")
+    directory = holder.get("directory")
+    plain = [
+        entry
+        for entry in ecosystem_entries(_entries(), str(ecosystem))
+        if joined_multi_group(entry) is None
+        and entry.get("directory") == directory
+        and member not in entry_patterns(entry)
     ]
     ignoring = [entry for entry in plain if member in ignored_names(entry)]
     assert ignoring, (
-        f"no plain entry ignores {member!r}; the group entry updates it, so the "
-        f"catch-all must not raise a second pull request for it"
+        f"no {ecosystem} entry covering {directory!r} ignores {member!r}; the "
+        f"group entry updates it, so the catch-all must not raise a second pull "
+        f"request for it"
     )
 
 
