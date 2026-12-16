@@ -458,7 +458,48 @@ passed would be reported as a failed verification, not a success.
 
 ## Outcomes & Retrospective
 
-To be completed at EP-M6.
+What was delivered:
+
+- The pin moved to `cmd-mox==0.3.0b1`, with `uv.lock` changed only for that
+  package.
+- The blocking migration is done: four Makefile test modules no longer import
+  `cmd_mox.command_runner.CommandRunner`. They use
+  `tests/support/make_under_shims.py`, which runs the real `make` under the
+  fixture's shim `PATH` and reads the journal for its evidence.
+- Both upstream guides are vendored from `v0.3.0-beta1` and reproduce
+  byte-for-byte. `scripts/vendor-guide-formatter.sh` composes the two
+  formatters this repository's format gate needs.
+- `tests/test_cmd_mox_import_surface.py` guards the documented import surface,
+  with cases proving it rejects the removed import, a comma-separated variant,
+  and ignores import-shaped text in strings.
+- Five seeded faults each produce the expected failure; a sixth passed for a
+  reason that is recorded.
+- The postmortem covers documentation, API flexibility, API ergonomics,
+  engineering outcomes, performance and seven upstream findings, three of which
+  are filed as cmd-mox issues 425, 535 and 536.
+- Every deterministic gate passes in CI, including the Rust gates this host's
+  compile queue never freed.
+
+What was learned, in the order it mattered:
+
+1. The issue's own survey was slightly wrong, and copying it into the record
+   propagated the error. The migration guide has twenty sections, not
+   twenty-three, and section 12 does not name `CommandRunner`. Two review
+   passes caught this; the lesson is to check a supplied inventory against the
+   source before restating it as fact.
+2. A dependency bump can turn a latent host assumption into a hard failure.
+   The 0.3.0 shim's new `import uuid` exposes the `cmd_mox/platform.py`
+   collision only under the host interpreter, not the project's. Pinning the
+   shim to `sys.executable` was already the pattern in one harness, which is
+   why the other harness's omission stood out.
+3. The local gate could not be run on this host, and the temptation was to
+   keep retrying. The right move was to confirm the diff was Rust-neutral, run
+   what could run, and let CI do the rest on a machine with a free compiler.
+   The CI run passed in 6m23s.
+4. A gate that scans only tracked files will pass locally on work in progress.
+   The spelling failure that reached CI was one such case; running the gate on
+   the exact tree that would be pushed is what the repository's instructions
+   already ask for.
 
 ## Revision note
 
