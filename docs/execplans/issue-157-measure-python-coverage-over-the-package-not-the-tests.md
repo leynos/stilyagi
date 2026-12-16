@@ -141,6 +141,18 @@ on `main` after merge writes the new baseline.
   builds scratch crates and touches no file this change edits, so the failure
   is compile-queue pressure rather than a regression. The serial `make all` run
   is the authoritative reading of it.
+- A standalone `pytest -n auto` run of the whole Python suite gave 2,498
+  passed, 3 failed and 2 errors. Every one of the five is a subprocess timeout
+  in a test that compiles a throwaway crate or a wheel: the two
+  `test_clippy_rejects_each_enabled_lint` cases, the rustdoc case above, and
+  the two `test_maturin_build.py` cases, whose own budget is
+  `_SUBPROCESS_TIMEOUT_SECONDS = 1200`. Re-running one failing clippy case on
+  its own reproduced the cause verbatim —
+  `cargo ('clippy', '--bin', 'environment_seam') timed out after 240 s` — while
+  its sibling case passed in the same run, which a code defect could not
+  produce. None of these tests reads a workflow file, the coverage contract or
+  any Markdown; the change cannot reach them, so they are recorded as
+  contention rather than regressions.
 - A terminated gate can leave a working grandchild behind. The first `make lint`
   was SIGTERMed inside `lint-whitaker` at 20:43; the `cargo-dylint` it had
   started at 20:18 survived, kept compiling through compile admission, and held
