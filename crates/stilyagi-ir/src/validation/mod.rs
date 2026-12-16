@@ -243,24 +243,17 @@ pub fn validate_envelope(document: &IrDocument, source: &str) -> Result<(), Enve
     Ok(())
 }
 
-/// Return the first id that appears more than once, if any.
-///
-/// Shared by the tree, node, and region id checks so each collects its ids in
-/// the same order and reports the same first duplicate.
-pub(super) fn first_duplicate_id<'id>(ids: impl IntoIterator<Item = &'id str>) -> Option<&'id str> {
-    let mut seen = std::collections::BTreeSet::new();
-    ids.into_iter().find(|id| !seen.insert(*id))
-}
-
 /// Reject `ids` when it contains a duplicate, building the finding with `make`.
 ///
-/// Keeps the caller's duplicate-id check a single line while letting each
-/// check name its own finding variant.
+/// Shared by the tree, node, and region id checks so each collects its ids in
+/// the same order, reports the same first duplicate, and names its own finding
+/// variant.
 pub(super) fn reject_duplicate<'id>(
     ids: impl IntoIterator<Item = &'id str>,
     make: impl Fn(String) -> EnvelopeFinding,
 ) -> Result<(), EnvelopeFinding> {
-    match first_duplicate_id(ids) {
+    let mut seen = std::collections::BTreeSet::new();
+    match ids.into_iter().find(|id| !seen.insert(*id)) {
         Some(id) => Err(make(id.to_owned())),
         None => Ok(()),
     }
