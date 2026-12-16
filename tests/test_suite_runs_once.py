@@ -219,6 +219,59 @@ def test_every_coverage_lane_is_named() -> None:
     )
 
 
+def _assert_scope_entry_is_usable(workflow: str, entry: str) -> None:
+    """Assert one scope entry satisfies the coverage action's own preconditions.
+
+    The action passes `--source` through unchanged and refuses an entry that is
+    empty, padded with whitespace, or outside the repository. Reading each entry
+    exactly as SlipCover will avoids accepting a value the action rejects.
+    """
+    assert_with_context(
+        entry and entry == entry.strip(),
+        f"{workflow}: python-source entry {entry!r} is empty or padded, "
+        "which the coverage action refuses",
+    )
+    assert_with_context(
+        (REPOSITORY_ROOT / entry).is_dir(),
+        f"{workflow}: python-source entry {entry!r} names no directory "
+        "under the repository root",
+    )
+
+
+def _assert_lane_scope(workflow: str, inputs: dict[str, object]) -> None:
+    """Assert one lane declares the expected, resolvable Python scope."""
+    scope = inputs.get("python-source")
+    assert_with_context(
+        isinstance(scope, str) and scope.strip(),
+        f"{workflow}: coverage must declare a python-source scope",
+    )
+    for entry in typ.cast("str", scope).split(","):
+        _assert_scope_entry_is_usable(workflow, entry)
+    assert_with_context(
+        scope == EXPECTED_PYTHON_SOURCE,
+        f"{workflow}: python-source must be {EXPECTED_PYTHON_SOURCE!r}, got {scope!r}",
+    )
+
+
+def _measured_inputs(inputs: dict[str, object]) -> dict[str, object]:
+    """Return the inputs that decide what is measured, without the lane-specific."""
+    return {
+        key: value for key, value in inputs.items() if key not in LANE_SPECIFIC_INPUTS
+    }
+
+
+def _measured_differences(
+    measured: dict[str, dict[str, object]],
+) -> list[str]:
+    """Return the measured-input names on which the two lanes disagree."""
+    first, second = COVERAGE_LANES
+    return sorted(
+        key
+        for key in measured[first].keys() | measured[second].keys()
+        if measured[first].get(key) != measured[second].get(key)
+    )
+
+
 def test_coverage_lanes_measure_the_same_scope() -> None:
     """Hold both lanes to one Python scope, and to the same measured inputs.
 
@@ -230,49 +283,14 @@ def test_coverage_lanes_measure_the_same_scope() -> None:
     """
     coverage_inputs = _coverage_inputs()
     for workflow, inputs in coverage_inputs.items():
-        scope = inputs.get("python-source")
-        assert_with_context(
-            isinstance(scope, str) and scope.strip(),
-            f"{workflow}: coverage must declare a python-source scope",
-        )
-        # Checked against the action's own preconditions before the value is
-        # compared with the constant, so a malformed scope is reported as the
-        # fault it is. The action passes `--source` through unchanged and
-        # refuses an entry that is empty, padded with whitespace, or outside
-        # the repository; the entries are therefore read exactly as SlipCover
-        # will see them rather than stripped first, since stripping would
-        # accept a value the action rejects.
-        for entry in typ.cast("str", scope).split(","):
-            assert_with_context(
-                entry and entry == entry.strip(),
-                f"{workflow}: python-source entry {entry!r} is empty or padded, "
-                "which the coverage action refuses",
-            )
-            assert_with_context(
-                (REPOSITORY_ROOT / entry).is_dir(),
-                f"{workflow}: python-source entry {entry!r} names no directory "
-                "under the repository root",
-            )
-        assert_with_context(
-            scope == EXPECTED_PYTHON_SOURCE,
-            f"{workflow}: python-source must be {EXPECTED_PYTHON_SOURCE!r}, "
-            f"got {scope!r}",
-        )
+        _assert_lane_scope(workflow, inputs)
 
     measured = {
-        workflow: {
-            key: value
-            for key, value in inputs.items()
-            if key not in LANE_SPECIFIC_INPUTS
-        }
+        workflow: _measured_inputs(inputs)
         for workflow, inputs in coverage_inputs.items()
     }
+    differences = _measured_differences(measured)
     first, second = COVERAGE_LANES
-    differences = sorted(
-        key
-        for key in measured[first].keys() | measured[second].keys()
-        if measured[first].get(key) != measured[second].get(key)
-    )
     assert_with_context(
         not differences,
         f"{first} and {second} measure different inputs: "
