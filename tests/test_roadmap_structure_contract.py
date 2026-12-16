@@ -33,8 +33,7 @@ ROADMAP: typ.Final = REPOSITORY_ROOT / "docs" / "roadmap.md"
     ("document", "expected"),
     [
         pytest.param(
-            "## 1. P\n\n### 1.1. S\n\n- [ ] 1.1.1. Task.\n"
-            "  - [ ] 1.1.1.1. Sub-task.\n",
+            "## 1. P\n\n### 1.1. S\n\n- [ ] 1.1.1. Task.\n  - [ ] 1.1.1.1. Sub-task.\n",
             (),
             id="nested-sub-task-belongs",
         ),
@@ -110,12 +109,9 @@ def test_the_roadmap_nests_every_sub_task() -> None:
     """The repository's roadmap parses with `mapsplice export`."""
     offenders = orphaned_subtasks(read_text(ROADMAP, reader="roadmap"))
 
-    described = ", ".join(
-        f"{task.number} on line {task.line}" for task in offenders
-    )
+    described = ", ".join(f"{task.number} on line {task.line}" for task in offenders)
     assert not offenders, (
-        f"roadmap sub-tasks must nest beneath the task they extend; "
-        f"flat: {described}"
+        f"roadmap sub-tasks must nest beneath the task they extend; flat: {described}"
     )
 
 

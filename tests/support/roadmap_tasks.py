@@ -80,9 +80,7 @@ def numbered_tasks(text: str) -> tuple[tuple[int, RoadmapTask], ...]:
     for index, line in enumerate(text.splitlines(), start=1):
         match = _CHECKLIST.match(line)
         if match is not None:
-            task = RoadmapTask(
-                line=index, number=match["number"], rest=match["rest"]
-            )
+            task = RoadmapTask(line=index, number=match["number"], rest=match["rest"])
             found.append((_indent_width(match["indent"]), task))
     return tuple(found)
 
