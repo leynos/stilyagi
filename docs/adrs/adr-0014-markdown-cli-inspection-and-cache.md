@@ -134,7 +134,7 @@ project configuration.
 ### 2026-12-16: bounded reads and decoder refusals
 
 The original decision required a cache miss to be recoverable, and the
-implementation delivered that for the malformations it anticipated: an
+implementation delivered that for the malformations it anticipated: a
 malformed document and an unsupported format were both classified as
 `InvalidCacheEntryError`, which the extraction service turns into a fresh
 extraction. Two classes of refusals fell outside that set, and both were

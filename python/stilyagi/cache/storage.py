@@ -24,12 +24,11 @@ from .storage_primitives import (
     _open_directory_chain,
     _open_existing_child_directory,
     _raise_storage_error,
-    _read_marker,
-    _read_regular_file,
     _require_descriptor_support,
     _write_all,
     _write_marker,
 )
+from .storage_reads import _read_marker, _read_regular_file
 
 if typ.TYPE_CHECKING:
     import pathlib

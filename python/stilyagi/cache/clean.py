@@ -18,9 +18,9 @@ from .storage_primitives import (
     _FILE_FLAGS,
     _directory_identity,
     _open_directory_chain,
-    _read_marker,
     _write_marker,
 )
+from .storage_reads import _read_marker
 
 __all__ = ["CacheCleanResult", "clean_cache_tree"]
 

@@ -119,7 +119,8 @@ new maintainer needs to recognize quickly and omits transient cache contents.
     `stilyagi._stilyagi_rs` extension module produced by `maturin develop`.
 - `python/stilyagi/cache/`
   - Owns Markdown IR cache identity, checksummed serialization, descriptor-
-    anchored storage and cleanup. It does not cache rule analysis or fix plans.
+    anchored storage and cleanup, and the bounded reads of the files it stores.
+    It does not cache rule analysis or fix plans.
 - `python/stilyagi/engine/`
   - Owns the projection from canonical IR into the typed facts rules consume.
     `rule_projection.py` runs the per-document pass, `region_views.py` converts

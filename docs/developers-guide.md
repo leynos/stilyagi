@@ -1902,6 +1902,11 @@ adapters. `cache/storage.py` owns reads and atomic writes beneath a marked
 `stilyagi-v1` namespace. `cache/model.py` owns the exact filename classifier
 shared with `cache/clean.py`.
 
+`cache/storage_reads.py` owns reading a file behind a descriptor: the
+regular-file check, the two size checks, and the marker read that applies them.
+It is separate from the descriptor walk because the bound belongs to reading,
+not to traversal.
+
 Every read of a cache-owned file is bounded, because a timeout or a per-read
 size does not bound the bytes accumulated. `cache/model.py` owns the two bounds:
 `MAX_CACHE_ENTRY_BYTES` (4 MiB) for an entry envelope and

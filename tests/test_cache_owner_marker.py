@@ -13,6 +13,7 @@ import typing as typ
 
 import pytest
 from stilyagi.cache import storage_primitives as primitives
+from stilyagi.cache import storage_reads
 from stilyagi.cache.model import OWNER_MARKER_BYTES, OWNER_MARKER_NAME
 from stilyagi.cache.storage_primitives import (
     CacheStorageError,
@@ -31,7 +32,7 @@ def test_read_marker_returns_none_when_the_marker_is_absent(
     namespace_fd: int,
 ) -> None:
     """Treat an absent ownership marker as unmarked rather than failed."""
-    assert primitives._read_marker(namespace_fd) is None, (
+    assert storage_reads._read_marker(namespace_fd) is None, (
         "a missing marker must be distinguishable from an unreadable one"
     )
 
@@ -40,7 +41,7 @@ def test_read_marker_returns_the_marker_bytes(namespace_fd: int) -> None:
     """Return the exact marker contents for an owned namespace."""
     primitives._write_marker(namespace_fd)
 
-    assert primitives._read_marker(namespace_fd) == OWNER_MARKER_BYTES, (
+    assert storage_reads._read_marker(namespace_fd) == OWNER_MARKER_BYTES, (
         "the marker must read back byte for byte"
     )
 
@@ -50,10 +51,10 @@ def test_read_marker_classifies_a_denied_open(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Report a marker that exists but cannot be opened safely."""
-    monkeypatch.setattr(primitives.os, "open", _refusing_open)
+    monkeypatch.setattr(storage_reads.os, "open", _refusing_open)
 
     with pytest.raises(CacheStorageError, match="cannot safely read cache owner"):
-        primitives._read_marker(namespace_fd)
+        storage_reads._read_marker(namespace_fd)
 
 
 def test_read_marker_returns_none_for_a_fifo_marker(
@@ -62,7 +63,7 @@ def test_read_marker_returns_none_for_a_fifo_marker(
     """Refuse to treat a FIFO marker as proof of ownership."""
     os.mkfifo(OWNER_MARKER_NAME, dir_fd=namespace_fd)
 
-    assert primitives._read_marker(namespace_fd) is None, (
+    assert storage_reads._read_marker(namespace_fd) is None, (
         "a non-regular marker must not prove ownership"
     )
 
@@ -73,7 +74,7 @@ def test_write_marker_tolerates_an_existing_marker(namespace_fd: int) -> None:
 
     primitives._write_marker(namespace_fd)
 
-    assert primitives._read_marker(namespace_fd) == OWNER_MARKER_BYTES, (
+    assert storage_reads._read_marker(namespace_fd) == OWNER_MARKER_BYTES, (
         "a repeat marker write must not replace the owned marker"
     )
 
@@ -83,7 +84,7 @@ def test_write_marker_classifies_a_refused_creation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Report a marker the filesystem refuses to create."""
-    monkeypatch.setattr(primitives.os, "open", _refusing_open)
+    monkeypatch.setattr(storage_reads.os, "open", _refusing_open)
 
     with pytest.raises(CacheStorageError, match="cannot create cache owner marker"):
         primitives._write_marker(namespace_fd)
@@ -144,6 +145,6 @@ def test_marker_constants_keep_the_owned_regular_file_shape(
     metadata = os.stat(OWNER_MARKER_NAME, dir_fd=namespace_fd, follow_symlinks=False)
 
     assert stat.S_ISREG(metadata.st_mode), "the ownership marker must be a regular file"
-    assert primitives._read_marker(namespace_fd) == OWNER_MARKER_BYTES, (
+    assert storage_reads._read_marker(namespace_fd) == OWNER_MARKER_BYTES, (
         "the marker must carry the owned bytes"
     )
