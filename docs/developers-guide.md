@@ -3684,13 +3684,50 @@ What a pull-request lane keeps is the ratchet. `smoke.yml` runs
 gate from the repository's own history with no token and no second tool.
 
 **The two selections have to match.** The ratchet compares this commit's report
-against that baseline, so the inputs deciding _what_ is measured, the output
-path, the format, the runner and the feature set, must agree between the two
-lanes. A difference there makes the comparison report the difference between
-two builds rather than between two commits, and it does so silently.
-`publish-artefact` is the deliberate exception: the pull-request lane sets it to
-`'false'` because the publisher owns the artefact, and two uploads of one name
-from two lanes race.
+against that baseline, so the inputs deciding _what_ is measured — the output
+path, the format, the runner, the Python source scope and the feature set —
+must agree between the two lanes. A difference there makes the comparison
+report the difference between two builds rather than between two commits, and
+it does so silently. Only inputs that decide where a report or the baseline
+_goes_ may differ, and each lane's own publisher duty is why:
+`publish-artefact` is `'false'` on the pull-request lane because the publisher
+owns the artefact and two uploads of one name from two lanes race;
+`publish-baseline: never` and `baseline-artefact-name` are the publisher's,
+because its cache store is not the one the pull-request lanes read.
+`tests/test_suite_runs_once.py` holds the rule: it reads both lanes' `with:`
+blocks, requires an identical `python-source` of `python/stilyagi` on each, and
+compares every other input across the lanes, naming the ones that differ.
+
+**The Python scope is part of that selection.** Both lanes pass
+`python-source: python/stilyagi`, which SlipCover receives as one `--source`
+argument. Without it SlipCover measures every file it imports, `tests/`
+included, and the df12 lint's multi-line assertion messages then count as
+uncovered lines: a message line never executes unless its assertion fails. A
+pull request that adds tests and touches no product code therefore lowered the
+measured total, and the ratchet read that as a regression in the product (#136
+measured 91.72% against a 93.08% baseline for exactly that reason, and passed
+only once it added product-path tests). Scoping the measurement to the package
+makes the figure move with the package.
+
+**A scope change moves the baseline once.** Test lines stop counting when the
+scope narrows, so the denominator changes and the first report measured under
+the new scope is not comparable with the baseline written under the old one.
+The first successful push-triggered `coverage-main.yml` run on `main` after the
+change writes the new baseline; a pull request measured before that run still
+compares against the old, wider one, and a pull request measured after it has
+the narrower baseline to fall from.
+
+**Only a push refreshes the baseline, so a dispatch cannot recover it.** A
+merge that lands through the automerge workflow's `GITHUB_TOKEN` fires no push
+event, and at shared-actions `6f53870b` the hand-over step that feeds
+`publish-coverage-baseline` runs only when `github.event_name == 'push'` and
+the ref is `refs/heads/main`. A `workflow_dispatch` therefore measures and
+uploads coverage but hands over no figure, and the baseline keeps its previous
+value. Recovery needs a successful push-triggered run; a dispatch regenerates
+and uploads a report, and nothing more. When an automerged change leaves the
+baseline stale, the remedy is the next push to `main`, not a dispatch. The
+repository documents no way to reset a baseline, so a scope change is announced
+in the pull request that makes it and settled by that first push.
 
 **The runner is part of that selection.** Both lanes pin the same
 `generate-coverage` action commit, and at shared-actions `6f53870b` that
@@ -3854,6 +3891,19 @@ form, also raised when a reading finds nothing it must have found, because
 every rule built on these readings is a refusal and a refusal over an empty set
 is satisfied by any repository at all. A test catching `ReadingError` covers
 both.
+
+**One contract compares the coverage lanes' inputs.** `_coverage_inputs()` in
+`tests/test_suite_runs_once.py` returns each lane's measuring coverage step,
+keyed by workflow file, skipping the build-only step that measures nothing.
+`test_coverage_lanes_measure_the_same_scope` then requires both lanes to carry
+the same `python-source`, that its every comma-separated entry names a
+directory under the repository root, and that every other input agrees across
+the lanes. `LANE_SPECIFIC_INPUTS` names the exceptions: `publish-artefact`,
+`publish-baseline` and `baseline-artefact-name`, which decide where a report or
+the baseline goes rather than what is measured.
+`test_every_coverage_lane_is_named` refuses a workflow that invokes the
+coverage action but is absent from `COVERAGE_LANES`, so a third lane cannot
+arrive unmeasured by the parity rule.
 
 **The pull-request lane is a closure, not a trigger list.** A workflow
 declaring only `workflow_call` runs on a pull request when a pull-request
