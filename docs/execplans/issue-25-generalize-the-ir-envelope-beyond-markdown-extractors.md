@@ -263,6 +263,11 @@ the ~700-line working estimate.
       duplication gate (13 reasoned exceptions), and the Skylos gate.
 - [x] (2026-12-16) `ty check --python .venv --extra-search-path scripts`
       passes ("All checks passed!").
+- [x] (2026-12-16) Branch pushed to `origin` over SSH; remote head
+      `dc4e7808` matches local `HEAD` and the branch tracks
+      `origin/issue-25-generalize-the-ir-envelope-beyond-markdown-extractors`.
+      Checkpoint-only commits carry `[skip ci]`; the milestone commit that
+      opens the PR will omit it.
 - [x] (2026-12-16) Clippy on `stilyagi-ir` is clean (`EXIT=0` with
       `-D warnings`). It first found three real issues, all fixed: two
       `shadow_reuse` bindings in `region.rs` and one `option_if_let_else` in
