@@ -37,7 +37,7 @@ pub enum SourceFormat {
 }
 
 impl SourceFormat {
-    /// Every source format the v1 pipeline recognises, in canonical order.
+    /// Every source format the v1 pipeline recognizes, in canonical order.
     pub const ALL: &'static [Self] = &[Self::Markdown, Self::Python, Self::Rust];
 
     /// Return the stable serialized spelling for this format.

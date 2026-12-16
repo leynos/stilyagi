@@ -2059,7 +2059,7 @@ check to `stilyagi_ir::validation` and a rendering arm in
 `crates/stilyagi-markdown/src/validation.rs`; do not re-implement a check in a
 producer.
 
-The source *format* (`markdown`, `python`, `rust`) is distinct from the
+The source _format_ (`markdown`, `python`, `rust`) is distinct from the
 extractor identity (`markdown`, `python_docstring`, `rust_doc_comment`).
 `document.syntax`, `region.syntax`, and `tree.syntax` carry the format, which
 is what `RegionTarget(syntaxes=...)` matches; `ExtractSyntax` and Python's

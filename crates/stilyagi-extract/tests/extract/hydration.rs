@@ -81,7 +81,7 @@ fn same_major_schema_versions_hydrate(#[case] version: &str) {
 #[rstest]
 #[case::older_major("0.9.0")]
 #[case::newer_major("2.0.0")]
-#[case::unparseable_major("current")]
+#[case::unparsable_major("current")]
 fn other_major_schema_versions_are_rejected(#[case] version: &str) {
     let extracted =
         extract_document("# Heading\n", ExtractSyntax::Markdown).expect("Markdown should extract");

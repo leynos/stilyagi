@@ -56,7 +56,7 @@ def _request_source_format(request: ExtractionRequest) -> str:
     -------
     str
         The source format spelling the envelope records in
-        ``document.syntax``. An unrecognised syntax is echoed unchanged, so the
+        ``document.syntax``. An unrecognized syntax is echoed unchanged, so the
         comparison still rejects it.
     """
     try:
