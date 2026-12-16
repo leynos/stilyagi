@@ -28,11 +28,6 @@ def _canonical_metadata(document: model.Document) -> cabc.Mapping[str, object]:
     -------
     collections.abc.Mapping[str, object]
         Decoded canonical IR envelope.
-
-    Raises
-    ------
-    AssertionError
-        If the document carries no IR payload.
     """
     ir = document.ir
     assert ir is not None, "expected Markdown IR payload"

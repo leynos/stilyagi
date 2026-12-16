@@ -1,13 +1,14 @@
 # Add Markdown extraction observability and IR consistency diagnostics
 
-This ExecPlan (execution plan) is a living document. The sections
-`Constraints`, `Tolerances`, `Risks`, `Progress`, `Surprises & discoveries`,
-`Decision log`, `Outcomes & retrospective`, `Conformance basis`, and
-`Verification plan` must be kept up to date as work proceeds.
+This ExecPlan (execution plan) is a living document. The sections `Constraints`,
+`Tolerances`, `Risks`, `Progress`, `Surprises & discoveries`, `Decision log`,
+`Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
+be kept up to date as work proceeds.
 
 Status: IN PROGRESS
 
-Branch: `issue-24-add-markdown-extraction-observability-and-ir-consistency-diagnostics`
+Branch:
+`issue-24-add-markdown-extraction-observability-and-ir-consistency-diagnostics`
 
 Roadmap item: none directly. This plan delivers follow-up hardening for roadmap
 item 2.1.1 in `docs/roadmap.md`, tracked as issue #24.
@@ -111,27 +112,25 @@ force the directory-module decision.
 ## Risks
 
 - Risk: the shared compile queue delays Rust gates enough that a slow run looks
-  like a hang.
-  Severity: medium. Likelihood: high. Mitigation: submit gates once through
-  `scrutineer`, never start a second build, and read
+  like a hang. Severity: medium. Likelihood: high. Mitigation: submit gates
+  once through `scrutineer`, never start a second build, and read
   `build-limits-status` rather than retrying.
 - Risk: a `tracing` or `metrics` dependency resolves to a version absent from
-  the local registry cache, stalling the build.
-  Severity: low. Likelihood: low. Mitigation: pin `tracing-subscriber` to the
-  cached 0.3 line and confirm the lockfile resolves offline before editing
-  production code.
+  the local registry cache, stalling the build. Severity: low. Likelihood: low.
+  Mitigation: pin `tracing-subscriber` to the cached 0.3 line and confirm the
+  lockfile resolves offline before editing production code.
 - Risk: capturing formatted `tracing` output asserts on formatting that
-  changes with a subscriber version.
-  Severity: low. Likelihood: medium. Mitigation: assert on field fragments such
-  as `phase="validate"` and `rule_id="parser-panic"`, never on whole lines.
+  changes with a subscriber version. Severity: low. Likelihood: medium.
+  Mitigation: assert on field fragments such as `phase="validate"` and
+  `rule_id="parser-panic"`, never on whole lines.
 - Risk: a new counter label accidentally carries a path.
   Severity: high. Likelihood: low. Mitigation: the label set is a two-element
   constant; tests assert the rendered key contains only `phase` and `category`.
 - Risk: extending the Markdown property strategy makes generated input that
-  `markdown-rs` rejects, turning the property into a flaky test.
-  Severity: medium. Likelihood: medium. Mitigation: the new strategy emits only
-  plain text, one Unicode sentence, CRLF line endings, and the empty string —
-  all of which parse.
+  `markdown-rs` rejects, turning the property into a flaky test. Severity:
+  medium. Likelihood: medium. Mitigation: the new strategy emits only plain
+  text, one Unicode sentence, CRLF line endings, and the empty string — all of
+  which parse.
 
 ## Progress
 
@@ -141,20 +140,24 @@ force the directory-module decision.
 - [x] (2026-12-16 00:00Z) Branch renamed to
   `issue-24-add-markdown-extraction-observability-and-ir-consistency-diagnostics`;
   Lody session linked from issue #24.
-- [ ] `EP-M1` rule catalogue, phase classification, and extraction accessors.
-- [ ] `EP-M2` observability: span, counters, events, and skip diagnostics.
-- [ ] `EP-M3` boundary verification tests at IR, extraction, extension, and
-  Python cache levels.
+- [x] (2026-12-16 03:30Z) `EP-M1` rule catalogue, phase classification, and
+  extraction accessors. Committed in `af102377`.
+- [x] (2026-12-16 03:30Z) `EP-M2` observability: span, counters, events, and
+  skip diagnostics. Committed in `af102377`.
+- [x] (2026-12-16 03:30Z) `EP-M3` boundary verification tests at IR,
+  extraction, and extension levels. Committed in `af102377`.
 - [ ] `EP-M4` documentation, ExecPlan updates, gates, and draft pull request.
+  Documentation is written and committed in `af102377`; the full gate run and
+  the pull request remain.
 - [ ] CodeRabbit review clean and pull request merged.
 
 ## Surprises & discoveries
 
 - Observation: the branch name already existed locally, holding an archived
-  backup commit `4104cd5f` from session `fe69ac43`.
-  Evidence: `git branch -m` failed with "already exists"; `git log` showed a
-  single `chore: archive backup for session fe69ac43` commit containing this
-  issue's planned files. Impact: the stale branch was renamed to
+  backup commit `4104cd5f` from session `fe69ac43`. Evidence: `git branch -m`
+  failed with "already exists"; `git log` showed a single
+  `chore: archive backup for session fe69ac43` commit containing this issue's
+  planned files. Impact: the stale branch was renamed to
   `archive/fe69ac43-wip-issue-24`, and the archived commit became a reference
   for the design rather than a base to build on.
 - Observation: the Markdown producer's validation module emits eleven `ir-*`
@@ -164,38 +167,47 @@ force the directory-module decision.
   introduced alongside literal replacement, or the classification silently
   drifts from the emitted set.
 - Observation: `python/stilyagi/cache/ir.py` already re-validates
-  `content_hash` against the cache key during hydration.
-  Evidence: `_validate_ir_identity` compares
-  `document["content_hash"]` with `sha256:<source bytes>`. Impact: the
-  "future caches re-validate" requirement is already satisfied for the cache;
-  documentation must state it rather than adding a second runtime gate.
+  `content_hash` against the cache key during hydration. Evidence:
+  `_validate_ir_identity` compares `document["content_hash"]` with
+  `sha256:<source bytes>`. Impact: the "future caches re-validate" requirement
+  is already satisfied for the cache; documentation must state it rather than
+  adding a second runtime gate.
+- Observation: `docs/contents.md` indexes only roadmap-numbered ExecPlans, not
+  issue-named ones; `issue-17` is absent from it. Evidence:
+  `grep -c "execplans/" docs/contents.md` lists 18 entries, none of them
+  `issue-17`. Impact: this plan is not indexed, following precedent, and the
+  `EP-M4` step text was corrected accordingly.
+- Observation: the focused `cargo nextest` run for the three touched crates
+  passed 258/259; the one failure, `snapshot_update_e2e::make_update_snapshots_`
+  `regenerates_stale_snapshots_for_both_crates`, drives `make` and exceeded
+  nextest's per-test budget while queued behind the shared compile queue.
+  Evidence: `make test` writes to `/tmp/test-stilyagi-issue-24.out` and the
+  failure line was a nextest timeout, not an assertion. Impact: `make test`
+  uses a larger budget, so its result is the authoritative one for that test.
 
 ## Decision log
 
 - D1. Decision: put rule identifiers in
   `crates/stilyagi-markdown/src/rule_ids.rs` and re-export only
-  `MarkdownIrPhase` and `rule_category` from `lib.rs`.
-  Rationale: the constants are producer internals; only classification is a
-  consumer contract. Keeping them `pub(crate)` avoids enlarging the public API
-  and keeps the catalogue authoritative in one file.
-  Date/Author: 2026-12-16, implementing agent.
+  `MarkdownIrPhase` and `rule_category` from `lib.rs`. Rationale: the constants
+  are producer internals; only classification is a consumer contract. Keeping
+  them `pub(crate)` avoids enlarging the public API and keeps the catalogue
+  authoritative in one file. Date/Author: 2026-12-16, implementing agent.
 - D2. Decision: keep `markdown_ir_document_with_parser` as a real (non-test)
   private function that `markdown_ir_document` delegates to, rather than a
-  `#[cfg(test)]` seam.
-  Rationale: a test-only function used by nothing in production trips
-  `dead_code`; a production delegation keeps one code path and one
-  instrumentation point, and a test can still inject a panic-only parser.
+  `#[cfg(test)]` seam. Rationale: a test-only function used by nothing in
+  production trips `dead_code`; a production delegation keeps one code path and
+  one instrumentation point, and a test can still inject a panic-only parser.
   Date/Author: 2026-12-16, implementing agent.
 - D3. Decision: split the observability tests into a directory module
-  (`src/tests/observability/`) with a `harness` child.
-  Rationale: the archived single-file attempt was 469 lines against a 400-line
-  limit; the harness is reusable by both failure and outcome suites.
-  Date/Author: 2026-12-16, implementing agent.
+  (`src/tests/observability/`) with a `harness` child. Rationale: the archived
+  single-file attempt was 469 lines against a 400-line limit; the harness is
+  reusable by both failure and outcome suites. Date/Author: 2026-12-16,
+  implementing agent.
 - D4. Decision: add `tracing-subscriber` as a dev-dependency of
-  `stilyagi-markdown` only.
-  Rationale: tests need a real subscriber to capture formatted events; no
-  production code needs it, and the host owns the subscriber.
-  Date/Author: 2026-12-16, implementing agent.
+  `stilyagi-markdown` only. Rationale: tests need a real subscriber to capture
+  formatted events; no production code needs it, and the host owns the
+  subscriber. Date/Author: 2026-12-16, implementing agent.
 
 ## Outcomes & retrospective
 
@@ -211,15 +223,16 @@ entry point is `markdown_ir_document(source, identity)` in
 `MarkdownIrBuilder` (`builder.rs`, `region_emission/`), collects suppression
 candidates, and finally calls `validate_ir_consistency` in `validation.rs`.
 Every failure is a `markdown::message::Message` built by
-`stilyagi_markdown_message`, whose `reason` begins `phase=<phase> path=<path>
-uri=<uri> detail=<detail>` and whose `rule_id` is a static string.
+`stilyagi_markdown_message`, whose `reason` begins
+`phase=<phase> path=<path> uri=<uri> detail=<detail>` and whose `rule_id` is a
+static string.
 
 The extraction bridge is `crates/stilyagi-extract/`. `ExtractError::MarkdownIr`
-carries `MarkdownIrFailure`, which mirrors the parser message fields
-(`source`, `rule_id`, `reason`, `causes`). `crates/stilyagi-pyext/src/lib.rs`
-maps that error onto `RuntimeError` for Python. The Python package reaches the
-extension through `python/stilyagi/engine/extraction.py`; cached IR is
-revalidated in `python/stilyagi/cache/ir.py`.
+carries `MarkdownIrFailure`, which mirrors the parser message fields (`source`,
+`rule_id`, `reason`, `causes`). `crates/stilyagi-pyext/src/lib.rs` maps that
+error onto `RuntimeError` for Python. The Python package reaches the extension
+through `python/stilyagi/engine/extraction.py`; cached IR is revalidated in
+`python/stilyagi/cache/ir.py`.
 
 The reference implementation for observability is
 `crates/stilyagi-tree-sitter/src/python/observe.rs`: it emits
@@ -234,10 +247,10 @@ Canonical metadata lives in `crates/stilyagi-ir/src/canonical_json.rs`:
 `line_index_for` returns UTF-8 byte offsets of each line start plus the
 document end, and `content_hash_for` returns `sha256:<lowercase hex>`.
 
-Gate commands, run from the repository root, in this order:
-`make check-fmt`, `make lint`, `make test`. `make markdownlint` covers the
-Markdown and spelling gates. Compile work is admitted through
-`RUSTC_WRAPPER=build-limits-rustc`, shared with every other agent.
+Gate commands, run from the repository root, in this order: `make check-fmt`,
+`make lint`, `make test`. `make markdownlint` covers the Markdown and spelling
+gates. Compile work is admitted through `RUSTC_WRAPPER=build-limits-rustc`,
+shared with every other agent.
 
 ## Conformance basis
 
@@ -272,14 +285,15 @@ REQ-separation    -> EP-M4 -> docs/execplans/2-1-1-markdown-ir-envelope.md revis
 ### Abstract model
 
 Input: a Markdown source string `s` and a `SourceIdentity`. Pipeline:
-`parse(s) -> ast`, `build(ast) -> IrDocument`, `validate(document, s) ->
-Ok | Message`. Each of the three stages can return one diagnostic `Message`
-carrying `rule_id ∈ catalogue ∪ foreign`. Observable outputs are the returned
-`Result`, the emitted counters, and the emitted events.
+`parse(s) -> ast`, `build(ast) -> IrDocument`,
+`validate(document, s) -> Ok | Message`. Each of the three stages can return
+one diagnostic `Message` carrying `rule_id ∈ catalogue ∪ foreign`. Observable
+outputs are the returned `Result`, the emitted counters, and the emitted events.
 
-Classification is a total function `phase: rule_id -> {parse, build, validate,
-other}` and `category: rule_id -> catalogue ∪ {"other"}`. Both must be defined
-for every identifier the producer can emit and for any foreign identifier that
+Classification is a total function
+`phase: rule_id -> {parse, build, validate, other}` and
+`category: rule_id -> catalogue ∪ {"other"}`. Both must be defined for every
+identifier the producer can emit and for any foreign identifier that
 `markdown-rs` may return.
 
 ### Invariants and lemmas
@@ -315,10 +329,10 @@ for every identifier the producer can emit and for any foreign identifier that
 ### Methods per obligation
 
 - `INV-catalogue-total`: parameterized `rstest` over `rule_ids::ALL` plus an
-  unknown-id case. Artefact:
-  `crates/stilyagi-markdown/src/rule_ids.rs` unit tests. Evidence: the test
-  fails if a constant is added without a phase arm. Non-vacuity: `ALL` has 14
-  members across three phases; the unknown-id case exercises the fallback.
+  unknown-id case. Artefact: `crates/stilyagi-markdown/src/rule_ids.rs` unit
+  tests. Evidence: the test fails if a constant is added without a phase arm.
+  Non-vacuity: `ALL` has 14 members across three phases; the unknown-id case
+  exercises the fallback.
 - `INV-label-bounds`: local recorder plus a `metrics::Key` renderer that joins
   labels. Artefact: `src/tests/observability/harness.rs` and the fatal-error
   cases. Evidence: the rendered key equals
@@ -365,8 +379,8 @@ literal in `lib.rs` and `validation.rs` with the constant. Re-export the enum
 and classifier from `lib.rs`. Add `phase()` and `category()` to
 `MarkdownIrFailure` in `crates/stilyagi-extract/src/error.rs`, plus tests
 covering the catalogue, unknown ids, and the existing `parser.rs` and
-`ir_consistency.rs` failures. Acceptance: `make test` passes for the two
-crates; `EXTRACT_ERROR_SIZE_LIMIT_BYTES` still compiles.
+`ir_consistency.rs` failures. Acceptance: `make test` passes for the two crates;
+`EXTRACT_ERROR_SIZE_LIMIT_BYTES` still compiles.
 
 ### `EP-M2` Markdown extraction observability
 
@@ -397,17 +411,17 @@ that caches and loaders must re-validate stored IR. Append a dated revision
 note to `docs/execplans/2-1-1-markdown-ir-envelope.md` recording delivery and
 the separation from issue #19. Issue-named ExecPlans are not indexed in
 `docs/contents.md` (`issue-17` is not either), so this plan follows that
-precedent. Run
-`make check-fmt`, `make lint`, `make test`, and `make markdownlint`, then push,
-open a draft pull request, request `coderabbit review --agent`, and merge once
-the review and required checks are green.
+precedent. Run `make check-fmt`, `make lint`, `make test`, and
+`make markdownlint`, then push, open a draft pull request, request
+`coderabbit review --agent`, and merge once the review and required checks are
+green.
 
 ## Milestones and plateaus
 
 - Identifier and outcome: `EP-M1` — Markdown diagnostics are classifiable by
   phase and category through a stable catalogue, with no output change.
-  Requirements: `REQ-observability` (classification half).
-  Acceptance evidence: `rule_ids` unit tests, `markdown_ir_failure_phase_and_`
+  Requirements: `REQ-observability` (classification half). Acceptance evidence:
+  `rule_ids` unit tests, `markdown_ir_failure_phase_and_`
   `category_follow_the_catalogue`, `assert_validation_reports!` phase check.
   Conformance check:
   - `REQ-observability` classification satisfied.
@@ -416,17 +430,15 @@ the review and required checks are green.
   - No unapproved public interface change beyond two accessors and one enum.
   - No trust-boundary or persisted-format change.
   - Trace links current.
-  Recovery: revert the commit; no data migration is involved.
-  Remaining gaps: emission is not yet implemented.
-  Compatibility decision: none. The crate is pre-1.0 and unpublished
-  (`publish = false`).
+  Recovery: revert the commit; no data migration is involved. Remaining gaps:
+  emission is not yet implemented. Compatibility decision: none. The crate is
+  pre-1.0 and unpublished (`publish = false`).
 
 - Identifier and outcome: `EP-M2` — Markdown extraction emits one span, three
   bounded counters, one error event per failure, one completion event per
-  success, and skip diagnostics.
-  Requirements: `REQ-observability` (emission half).
-  Acceptance evidence: `src/tests/observability/*` and unchanged snapshots.
-  Conformance check:
+  success, and skip diagnostics. Requirements: `REQ-observability` (emission
+  half). Acceptance evidence: `src/tests/observability/*` and unchanged
+  snapshots. Conformance check:
   - `REQ-observability` emission satisfied.
   - Design still followed: emission mirrors `python/observe.rs`.
   - Upstream assumptions valid: counters only, no recorder installation.
@@ -434,37 +446,31 @@ the review and required checks are green.
     `tracing-subscriber` (dev).
   - No persisted-format change.
   - Trace links current.
-  Recovery: revert the commit; counters have no stored state.
-  Remaining gaps: boundary tests for metadata agreement.
-  Compatibility decision: none.
+  Recovery: revert the commit; counters have no stored state. Remaining gaps:
+  boundary tests for metadata agreement. Compatibility decision: none.
 
 - Identifier and outcome: `EP-M3` — metadata agreement is proven at four
-  boundaries.
-  Requirements: `REQ-consistency`.
-  Acceptance evidence: the four test artefacts listed in the verification plan.
-  Conformance check:
+  boundaries. Requirements: `REQ-consistency`. Acceptance evidence: the four
+  test artefacts listed in the verification plan. Conformance check:
   - `REQ-consistency` satisfied.
   - Design still followed: one producer-side gate.
   - Upstream assumptions valid: canonical helpers unchanged.
   - No unapproved interface change.
   - No persisted-format change.
   - Trace links current.
-  Recovery: revert the test commit; no production change.
-  Remaining gaps: documentation.
-  Compatibility decision: none.
+  Recovery: revert the test commit; no production change. Remaining gaps:
+  documentation. Compatibility decision: none.
 
 - Identifier and outcome: `EP-M4` — documentation published and pull request
-  delivered.
-  Requirements: `REQ-observability`, `REQ-consistency`, `REQ-separation`.
-  Acceptance evidence: green `make check-fmt`, `make lint`, `make test`,
-  `make markdownlint`, an approving CodeRabbit review, and a merged pull
-  request.
-  Conformance check:
+  delivered. Requirements: `REQ-observability`, `REQ-consistency`,
+  `REQ-separation`. Acceptance evidence: green `make check-fmt`, `make lint`,
+  `make test`, `make markdownlint`, an approving CodeRabbit review, and a
+  merged pull request. Conformance check:
   - All three requirements discharged.
   - Docs match implementation.
   - Issue #19 untouched.
-  Recovery: the pull request can be closed without affecting `main`.
-  Remaining gaps: none.
+  Recovery: the pull request can be closed without affecting `main`. Remaining
+  gaps: none.
 
 ## Concrete steps
 
