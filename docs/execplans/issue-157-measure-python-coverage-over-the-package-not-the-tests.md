@@ -129,6 +129,29 @@ on `main` after merge writes the new baseline.
   builds scratch crates and touches no file this change edits, so the failure
   is compile-queue pressure rather than a regression. The serial `make all` run
   is the authoritative reading of it.
+- The measured figures were taken from the report of the last successful
+  `coverage-main.yml` run before this branch, run `49157025416` on `7aeb6106`,
+  which is this branch's base. That run's log states
+  `Coverage command: format=cobertura, source scope=default` and reports
+  `GC_PYTHON_PERCENT: 92.34`. Its `coverage` artefact holds the Cobertura XML
+  the figure came from, so the change can be quantified rather than estimated:
+  summing `//class/lines/line` the way the action's
+  `get_line_coverage_percent_from_cobertura` does gives 41104/44516 =
+  **92.34%** over every measured file. Restricting the same report to
+  `python/stilyagi/` gives **96.48%** (7322/7589), which is what
+  `--source python/stilyagi` measures. The difference is the point of the issue:
+  `tests/` alone contributes 28621/31303 = 91.43% and `scripts/` 689/777 =
+  88.67% of the old denominator, both below the package, so both pulled the
+  total down, and a test-heavy pull request moved the figure because its test
+  lines entered that denominator.
+- The 96.48% figure is the report's `python/stilyagi/` subset rather than a
+  fresh slipcover run under `--source`. The two agree here because every class
+  under `python/stilyagi/` is already in the report: `--source` narrows which
+  files are pinned, and the tests import the whole package, so those files'
+  covered and total counts are unchanged. A package module no test imported
+  would be absent from the unfiltered report and show as 0% under `--source`,
+  so the scoped runtime figure could in principle be lower. The first
+  `coverage-main.yml` run on `main` reports the authoritative value.
 
 ## Decision log
 
