@@ -3666,6 +3666,72 @@ If a workflow's behaviour genuinely depends on a feature only present from a
 particular commit onwards, express that as a comment or a changelog note, not
 as a test assertion on the SHA string.
 
+### 6f-ter. The Concordat declaration and Dependabot dependency families
+
+`.concordat` at the repository root declares `language.rust.surfaces`, the
+Cargo manifests the estate's Rust rules may govern. The list holds the workspace
+root and every member crate. It is what the
+`dependency-family-contracts` rule needs before it can read a nested manifest:
+without it, the rule reads the root `Cargo.toml` only and reports DF-006
+indeterminate for a nested manifest that declares a package some recorded
+relationship names. That was the finding a Rust refresh audit raised, on
+`sha2` in `crates/stilyagi-ir` and `pyo3` in `crates/stilyagi-pyext`.
+
+The schema is Concordat's, and it accepts `path` plus an optional `role` of
+`workspace` or `crate`. There is no `language.python.surfaces`: the rule reads
+the root `pyproject.toml` and every nested one against the lock beside it, so a
+Python project needs no declaration. Do not invent a key an audit ignores.
+
+Declaring a member crate that has no `[profile]` table does not subject it to
+the development-build, footprint, or Makefile rules. Concordat stamps every
+resolved surface with `build_root` — true for the root manifest, and for another
+only when it declares a profile — and those rules judge build roots alone.
+Every surface stays in the resolution, so the dependency-family collector still
+reads them all.
+
+`tests/test_concordat_surfaces.py` holds the declaration to the workspace's
+`members` globs less `exclude`. Adding a crate under `crates/` therefore means
+adding one declaration entry, and forgetting it fails the suite rather than
+letting the crate escape the audit. The contract also refuses an undeclared
+block, an empty list, a path that does not exist, a path the workspace does not
+build, and a role the schema would reject.
+
+`.github/dependabot.yml` supplies the protection the same rule judges. Two
+recorded relationships apply to this repository:
+
+- `maturin-pyo3` (a tuple) is repaired by joining both members to one
+  `maturin-pyo3` multi-ecosystem group. Dependabot raises one pull request for
+  the group, so one CI run builds the pair together. The group's own schedule
+  supplies the cadence; each member's group entry carries the `patterns`, and
+  the plain entry for the same ecosystem carries an `ignore` of that member so
+  it is handled once. An exact pin is not a ceiling — it is the thing a version
+  update replaces — which is why the pin alone never satisfied DF-002.
+- `pytest-pytest-bdd` (a tuple) is protected by the explicit
+  `pytest-bdd>=9.0.0,<10.0.0` ceiling, which the rule accepts, so it needs no
+  group.
+
+`tests/test_dependency_family_contracts.py` asserts that arrangement in the
+rule's own terms: one group entry per member, the plain entry ignoring it, the
+group defined and scheduled, the narrow groups ahead of the catch-all, and a
+pattern reading that treats `*` and `?` as globs and every other character as
+literal.
+
+`make concordat-audit` runs the real rule when the `concordat` command is
+installed. It is not part of `make lint`: Concordat is not a repository
+dependency, and a gate that silently skipped when it was absent would report
+compliance it had not established. The target fails when the command is missing
+rather than passing, and reports the estate's verdict on every package it can
+run. To run one package directly:
+
+```shell
+concordat artefact rule run dependency-family-contracts --repo . --format json
+```
+
+The `rust-toolchain` entry stays weekly, which `dependabot-update-shape`
+(DB-005) reports. That predates the declaration and is deliberate: a
+Thursday-dated nightly is published weekly, and a weekly cadence makes a
+cooldown redundant.
+
 ### 6f-bis. Whitaker in continuous integration
 
 `.github/workflows/smoke.yml` provisions Whitaker through the shared

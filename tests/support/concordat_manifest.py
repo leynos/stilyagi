@@ -1,0 +1,263 @@
+"""Reading the Concordat declaration and the workspace it governs.
+
+`.concordat` names the Rust surfaces the estate's rules may govern, and the
+`dependency-family-contracts` rule needs that declaration before it can read a
+nested manifest rather than report DF-006 indeterminate. The root `Cargo.toml`
+names the workspace's members, which Cargo resolves from `members` less
+`exclude` and which that rule therefore already reads. Both readings are here
+because they answer one question together: is every manifest the build produces
+one the audit has been told about?
+
+The declaration reading is pure over supplied text, and
+`read_declared_surfaces` takes the path to read rather than finding one, so a
+contract can point it at a fixture tree. A document that cannot be read, does
+not parse, or parses to a shape the schema refuses is reported with its name.
+That matters more here than usual: an empty surface list satisfies every rule
+built on top of it, so a broken reading must not be mistaken for compliance.
+
+Run via `make test`.
+"""
+
+from __future__ import annotations
+
+import tomllib
+import typing as typ
+from pathlib import Path
+
+from tests.support.concordat_documents import (
+    mapping,
+    parse_yaml,
+    read_text,
+    refuse,
+    sequence,
+    strings,
+)
+
+#: The declaration file Concordat reads, at the repository root. Only this
+#: spelling is read; a `.concordat.yaml` beside it would be ignored, and the
+#: declaration contract fails on the difference rather than hiding it.
+DECLARATION_NAME: typ.Final[str] = ".concordat"
+
+#: The roles the estate schema accepts for a Rust surface.
+SURFACE_ROLES: typ.Final[frozenset[str]] = frozenset({"workspace", "crate"})
+
+
+class SurfaceDeclared(typ.NamedTuple):
+    """One entry of `language.rust.surfaces`, as declared.
+
+    Attributes
+    ----------
+    path:
+        The repository-relative POSIX spelling of the Cargo manifest.
+    role:
+        The declared `role`, or `None` when the entry leaves it to be inferred.
+    """
+
+    path: str
+    role: str | None
+
+
+class Declaration(typ.NamedTuple):
+    """The Rust surfaces a repository declares, and whether it declares any.
+
+    The estate schema distinguishes an absent block, where a root `Cargo.toml`
+    implies one surface, from a present and empty one, which states there is no
+    governed Rust. The two are different answers, so `declared` keeps them
+    apart rather than letting an empty tuple mean both.
+
+    Attributes
+    ----------
+    declared:
+        Whether `language.rust.surfaces` is present at all.
+    surfaces:
+        The declared entries, in declaration order.
+    """
+
+    declared: bool
+    surfaces: tuple[SurfaceDeclared, ...]
+
+
+def _surface(entry: object, *, reader: str, path: str) -> SurfaceDeclared:
+    """Return one validated surface entry.
+
+    Concordat accepts only a repository-relative `Cargo.toml` and, when a role
+    is given, only `workspace` or `crate`. Enforcing that shape here keeps a
+    declaration this suite calls valid from being one the audit refuses.
+    """
+    table = mapping(
+        entry, label="a language.rust.surfaces entry", reader=reader, path=path
+    )
+    declared = table.get("path")
+    if not isinstance(declared, str):
+        message = f"{path}: a language.rust.surfaces entry needs a string path"
+        raise refuse(message, reader=reader, path=path)
+    role = table.get("role")
+    if role is not None and role not in SURFACE_ROLES:
+        message = (
+            f"{path}: a language.rust.surfaces role must be one of "
+            f"{sorted(SURFACE_ROLES)}, not {role!r}"
+        )
+        raise refuse(message, reader=reader, path=path)
+    return SurfaceDeclared(path=declared, role=typ.cast("str | None", role))
+
+
+def declared_surfaces(text: str, *, path: str = DECLARATION_NAME) -> Declaration:
+    """Return the Rust surfaces a `.concordat` document declares.
+
+    The nesting Concordat resolves is mirrored here: `language`, then `rust`,
+    then `surfaces`. An absent key at any level leaves the block undeclared,
+    while a present `surfaces` key must be a list.
+
+    Parameters
+    ----------
+    text:
+        The declaration file's text.
+    path:
+        The file's name, for the refusal.
+
+    Returns
+    -------
+    Declaration
+        Whether the block is declared, and the validated entries.
+
+    Raises
+    ------
+    ReadingError
+        If the document is not valid YAML, is not a mapping, or an entry is
+        malformed.
+    """
+    reader = "declared_surfaces"
+    document = parse_yaml(text, reader=reader, path=path)
+    if document is None:
+        return Declaration(declared=False, surfaces=())
+    root = mapping(document, label="the document", reader=reader, path=path)
+    language = root.get("language")
+    if language is None:
+        return Declaration(declared=False, surfaces=())
+    rust = mapping(language, label="language", reader=reader, path=path).get("rust")
+    if rust is None:
+        return Declaration(declared=False, surfaces=())
+    rust_table = mapping(rust, label="language.rust", reader=reader, path=path)
+    if "surfaces" not in rust_table:
+        return Declaration(declared=False, surfaces=())
+    entries = sequence(
+        rust_table["surfaces"],
+        label="language.rust.surfaces",
+        reader=reader,
+        path=path,
+    )
+    return Declaration(
+        declared=True,
+        surfaces=tuple(_surface(entry, reader=reader, path=path) for entry in entries),
+    )
+
+
+def read_declared_surfaces(path: Path) -> Declaration:
+    """Return the Rust surfaces the `.concordat` at *path* declares.
+
+    Parameters
+    ----------
+    path:
+        The declaration file to read.
+
+    Returns
+    -------
+    Declaration
+        Whether the block is declared, and the validated entries.
+
+    Raises
+    ------
+    ReadingError
+        If the file cannot be read, or if the document is malformed.
+    """
+    return declared_surfaces(
+        read_text(path, reader="read_declared_surfaces"),
+        path=str(path),
+    )
+
+
+def _expand_glob(root: Path, pattern: str) -> set[str]:
+    """Return the repository-relative `Cargo.toml` paths one glob governs.
+
+    A Cargo `members` glob names package *directories*, so `crates/*` selects
+    `crates/stilyagi-ir` and the manifest the rule reads sits beneath it. A
+    pattern that names a manifest directly is accepted too. The glob is
+    resolved against the checkout rather than restated in a second matcher, so
+    the reading agrees with what Cargo would build; a candidate outside the
+    checkout contributes nothing.
+    """
+    repository = root.resolve()
+    found: set[str] = set()
+    for candidate in repository.glob(pattern):
+        manifest = (
+            candidate if candidate.name == "Cargo.toml" else candidate / "Cargo.toml"
+        )
+        if manifest.is_file() and manifest.resolve().is_relative_to(repository):
+            found.add(manifest.relative_to(repository).as_posix())
+    return found
+
+
+def workspace_member_manifests(root: Path) -> tuple[str, ...]:
+    """Return every `Cargo.toml` the root workspace's globs name.
+
+    Cargo resolves a workspace's members as `members` less `exclude`, and the
+    estate's dependency-family rule reads exactly that set for a governed root.
+    The member crates are therefore already governed by the root surface and
+    need no entry of their own; this reading lets a contract hold the
+    declaration to the workspace rather than to a hand-kept copy of it.
+
+    Parameters
+    ----------
+    root:
+        The checkout whose root `Cargo.toml` is read.
+
+    Returns
+    -------
+    tuple[str, ...]
+        The member manifests' repository-relative paths, sorted.
+
+    Raises
+    ------
+    ReadingError
+        If the root manifest cannot be read or parsed, or its workspace tables
+        are malformed.
+    """
+    reader = "workspace_member_manifests"
+    manifest_path = root / "Cargo.toml"
+    try:
+        manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
+        message = f"{manifest_path} could not be read as TOML: {error}"
+        raise refuse(message, reader=reader, path=str(manifest_path)) from error
+    workspace = mapping(
+        manifest.get("workspace") or {},
+        label="workspace",
+        reader=reader,
+        path=str(manifest_path),
+    )
+    members = strings(
+        workspace.get("members"),
+        label="workspace.members",
+        reader=reader,
+        path=str(manifest_path),
+    )
+    exclude = strings(
+        workspace.get("exclude"),
+        label="workspace.exclude",
+        reader=reader,
+        path=str(manifest_path),
+    )
+    included = {path for pattern in members for path in _expand_glob(root, pattern)}
+    excluded = {path for pattern in exclude for path in _expand_glob(root, pattern)}
+    return tuple(sorted(included - excluded))
+
+
+__all__ = [
+    "DECLARATION_NAME",
+    "SURFACE_ROLES",
+    "Declaration",
+    "SurfaceDeclared",
+    "declared_surfaces",
+    "read_declared_surfaces",
+    "workspace_member_manifests",
+]

@@ -1,0 +1,28 @@
+# Concordat declaration for this repository.
+#
+# `language.rust.surfaces` is authoritative when present: it names every Cargo
+# manifest the estate's Rust rules may govern, and it is what lets the
+# `dependency-family-contracts` rule (DF-006) read a nested manifest instead of
+# reporting that the facts could not be established. The list holds the
+# workspace root and every member crate; the contract test
+# `tests/test_concordat_surfaces.py` holds it to the workspace's `members`
+# globs, so a crate that is added but not declared fails the suite rather than
+# quietly escaping the audit.
+#
+# There is no `language.python.surfaces` key in the approved schema. The
+# dependency-family rule reads the root `pyproject.toml` and every nested one
+# on its own, so the single Python project here needs no declaration. See ADR
+# 0016.
+language:
+  rust:
+    surfaces:
+      - path: Cargo.toml
+        role: workspace
+      - path: crates/stilyagi-core/Cargo.toml
+      - path: crates/stilyagi-extract/Cargo.toml
+      - path: crates/stilyagi-ir/Cargo.toml
+      - path: crates/stilyagi-markdown/Cargo.toml
+      - path: crates/stilyagi-pyext/Cargo.toml
+      - path: crates/stilyagi-test-fixtures/Cargo.toml
+      - path: crates/stilyagi-test-support/Cargo.toml
+      - path: crates/stilyagi-tree-sitter/Cargo.toml

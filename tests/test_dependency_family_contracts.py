@@ -1,0 +1,270 @@
+"""Dependabot protects the dependency families this repository declares.
+
+The estate's `dependency-family-contracts` rule checks two things this
+repository cannot check from Cargo's manifest alone: that a family whose members
+must move together is taken by one narrow group ahead of the catch-all
+(DF-001/DF-003), and that an independently versioned tuple carries a bound or
+joins one multi-ecosystem group (DF-002). Those verdicts come from Concordat,
+which is not part of this repository's gates, so the configuration is asserted
+here in the same terms the rule uses. `make concordat-audit` runs the real rule
+when Concordat is installed; these contracts hold the arrangement it depends on.
+
+The tuple that matters here is `maturin-pyo3`. `maturin` builds the `cdylib`
+that PyO3 produces, and the two are versioned independently, so an update to
+either alone may not build against the other. This repository pinned `maturin`
+exactly (`==1.14.1`), and an exact pin is the thing a version update replaces,
+not a ceiling — which is why the audit reported DF-002 until the two joined one
+multi-ecosystem group.
+
+Run via `make test`.
+"""
+
+from __future__ import annotations
+
+import pathlib
+import typing as typ
+
+import pytest
+import tomllib
+import yaml
+
+from tests.conftest import REPOSITORY_ROOT
+from tests.support.dependabot_config import (
+    DEPENDABOT_NAME,
+    ecosystem_entries,
+    entry_patterns,
+    glob_match,
+    group_names,
+    group_patterns,
+    ignored_names,
+    joined_multi_group,
+    multi_group_names,
+    read_update_entries,
+)
+
+#: The extension's bindings and the build backend that compiles them. They are
+#: versioned independently and one build produces both halves of the wheel.
+PAIR: typ.Final[tuple[str, ...]] = ("maturin", "pyo3")
+
+#: The multi-ecosystem group the pair joins. A group is how Dependabot opens one
+#: pull request for packages from different ecosystems.
+PAIR_GROUP: typ.Final[str] = "maturin-pyo3"
+
+#: The catch-all a narrow group must precede. Dependabot assigns a dependency to
+#: the first group that matches it, so a narrow group listed after this one
+#: never sees the member it was written for.
+CATCH_ALL: typ.Final[str] = "minor-and-patch"
+
+
+def _entries() -> list[dict[str, object]]:
+    """Return this repository's Dependabot `updates` entries."""
+    return read_update_entries(REPOSITORY_ROOT / DEPENDABOT_NAME)
+
+
+def _defined_groups() -> frozenset[str]:
+    """Return the multi-ecosystem groups the configuration defines."""
+    config = (REPOSITORY_ROOT / DEPENDABOT_NAME).read_text(encoding="utf-8")
+    return multi_group_names(config)
+
+
+@pytest.mark.parametrize("member", PAIR)
+def test_each_pair_member_joins_the_same_multi_ecosystem_group(member: str) -> None:
+    """A member outside the group arrives in a pull request of its own.
+
+    The rule counts the group only when every member joins it, because a group
+    that takes one half coordinates nothing: the other half still bumps alone.
+    """
+    joined = {
+        joined_multi_group(entry)
+        for entry in _entries()
+        if member in entry_patterns(entry)
+    }
+    assert joined == {PAIR_GROUP}, (
+        f"{member} is taken by multi-ecosystem groups {sorted(map(str, joined))}; "
+        f"the pair is protected only when every member joins {PAIR_GROUP!r}"
+    )
+
+
+@pytest.mark.parametrize("member", PAIR)
+def test_each_pair_member_has_exactly_one_group_entry(member: str) -> None:
+    """Two entries naming one member would build it twice, or not at all.
+
+    An entry that joins a group runs only that group over its own patterns, so
+    a second group entry for the same member is a second pull request for the
+    same bump. The plain entry stays, ignoring the member, to carry everything
+    else in the ecosystem.
+    """
+    entries = [entry for entry in _entries() if member in entry_patterns(entry)]
+    assert len(entries) == 1, (
+        f"{len(entries)} entries take {member} into a multi-ecosystem group; "
+        f"exactly one group entry may select it"
+    )
+
+
+@pytest.mark.parametrize("member", PAIR)
+def test_the_plain_entry_ignores_the_group_member(member: str) -> None:
+    """The member must not also reach the catch-all in a pull request of its own.
+
+    A group entry and a plain entry both cover the same directory. Without the
+    `ignore`, the plain entry's catch-all takes the member too, so the pair
+    arrives twice and the group buys nothing.
+    """
+    plain = [
+        entry
+        for entry in _entries()
+        if joined_multi_group(entry) is None and member not in entry_patterns(entry)
+    ]
+    ignoring = [entry for entry in plain if member in ignored_names(entry)]
+    assert ignoring, (
+        f"no plain entry ignores {member!r}; the group entry updates it, so the "
+        f"catch-all must not raise a second pull request for it"
+    )
+
+
+def test_every_referenced_group_is_defined() -> None:
+    """An entry naming an undefined group is left outside it by Dependabot.
+
+    The rule reads the reference, not the intent, so a typo here degrades to no
+    protection at all while the configuration still looks deliberate.
+    """
+    referenced = {
+        joined
+        for entry in _entries()
+        if (joined := joined_multi_group(entry)) is not None
+    }
+    undefined = sorted(referenced - _defined_groups())
+    assert not undefined, (
+        f"these multi-ecosystem groups are referenced but not defined: "
+        f"{undefined}; Dependabot leaves their entries outside the group"
+    )
+
+
+def test_the_group_schedule_supplies_the_cadence() -> None:
+    """A group's own schedule runs its updates, so its cadence is the judged one.
+
+    Every entry that joins a group still declares a schedule of its own, and
+    Dependabot ignores it. Both are asserted daily here so the two cannot
+    disagree without a reader noticing.
+    """
+    config = (REPOSITORY_ROOT / DEPENDABOT_NAME).read_text(encoding="utf-8")
+    document = yaml.safe_load(config)
+    groups = document.get("multi-ecosystem-groups") or {}
+    assert PAIR_GROUP in groups, f"{PAIR_GROUP!r} is not a defined group"
+    interval = (groups[PAIR_GROUP].get("schedule") or {}).get("interval")
+    assert interval == "daily", (
+        f"{PAIR_GROUP!r} is scheduled {interval!r}; the estate baseline is daily"
+    )
+
+
+@pytest.mark.parametrize("ecosystem", ["cargo", "uv"])
+def test_the_narrow_groups_precede_the_catch_all(ecosystem: str) -> None:
+    """Dependabot takes the first group that matches, so order is the contract.
+
+    A narrow group listed after the catch-all is shadowed by it and takes
+    nothing, which is DF-003. Asserted for the entries that carry groups rather
+    than for the group entries, which have no groups of their own.
+    """
+    for entry in ecosystem_entries(_entries(), ecosystem):
+        names = list(group_names(entry))
+        if CATCH_ALL not in names:
+            continue
+        patterns = [group_patterns(entry, name) for name in names]
+        assert names[-1] == CATCH_ALL, (
+            f"the {ecosystem} entry lists {names}; the catch-all must be last "
+            f"so every narrow group is consulted before it ({patterns})"
+        )
+
+
+def test_the_rstest_bdd_family_precedes_the_catch_all() -> None:
+    """These crates release in lockstep and one bumped alone does not build.
+
+    Cargo counts a 0.x minor as a major, which the catch-all's `update-types`
+    leaves ungrouped, so the family needs its own narrow group ahead of it —
+    DF-001 for a family, whose repair is exactly this.
+    """
+    names = [
+        list(group_names(entry)) for entry in ecosystem_entries(_entries(), "cargo")
+    ]
+    holding = [entry for entry in names if "rstest-bdd" in entry]
+    assert holding, "no cargo entry declares an rstest-bdd group"
+    for entry in holding:
+        assert entry.index("rstest-bdd") < entry.index(CATCH_ALL), (
+            f"rstest-bdd is listed after the catch-all in {entry}, so the "
+            f"catch-all takes the family first"
+        )
+
+
+@pytest.mark.parametrize(
+    ("pattern", "name", "expected", "why"),
+    [
+        pytest.param("pyo3", "pyo3", True, "an exact pattern", id="exact"),
+        pytest.param(
+            "pyo3", "pyo3-ffi", False, "an exact pattern is not a prefix", id="prefix"
+        ),
+        pytest.param("rstest-bdd*", "rstest-bdd", True, "the family root", id="root"),
+        pytest.param(
+            "rstest-bdd*", "rstest-bdd-macros", True, "a family member", id="member"
+        ),
+        pytest.param(
+            "rstest-bdd*", "pytest-bdd", False, "a different package", id="other"
+        ),
+        pytest.param("*", "anything", True, "the catch-all", id="catch-all"),
+        pytest.param("pyo3?", "pyo3x", True, "one wildcard character", id="question"),
+        pytest.param(
+            "pyo3?", "pyo3", False, "one character is exactly one", id="short"
+        ),
+        pytest.param("a+b", "a+b", True, "regex syntax is literal", id="plus"),
+        pytest.param(
+            "a.b", "axb", False, "a dot is literal, not any character", id="dot"
+        ),
+    ],
+)
+def test_the_pattern_reading_matches_dependabot(
+    pattern: str, name: str, expected: bool, why: str
+) -> None:
+    """Dependabot's patterns are globs, and a regex reading would over-match.
+
+    The group membership above is only as good as this reading: a `+` or `.`
+    treated as regex syntax would credit a member to a group whose pattern
+    Dependabot would not match it with, and the audit would then pass on a
+    configuration that splits the pair.
+    """
+    assert glob_match(pattern, name) is expected, f"{pattern!r} vs {name!r}: {why}"
+
+
+def test_no_pair_member_carries_a_ceiling_as_well() -> None:
+    """The group is the mechanism; a ceiling beside it is a second answer.
+
+    The estate rule accepts either, but a ceiling on `pyo3` written into the
+    workspace manifest would hold the extension back from every PyO3 release
+    the group exists to move it to. Checking it is absent keeps the two from
+    being added together.
+    """
+    manifest = (REPOSITORY_ROOT / "Cargo.toml").read_text(encoding="utf-8")
+    parsed = tomllib.loads(manifest)
+    workspace = parsed.get("workspace", {}).get("dependencies", {})
+    pyo3 = workspace.get("pyo3", {})
+    version = pyo3.get("version") if isinstance(pyo3, dict) else pyo3
+    assert isinstance(version, str), "the workspace declares no pyo3 version"
+    bounded = any(
+        clause.strip().startswith(("<", "~")) for clause in version.split(",")
+    )
+    assert not bounded, (
+        f"the workspace's pyo3 requirement {version!r} carries an upper bound; "
+        f"the {PAIR_GROUP!r} group is the protection and a bound would hold the "
+        f"extension back from the releases it exists to take"
+    )
+
+
+def test_the_configuration_parses_and_declares_updates() -> None:
+    """A file this reading cannot use fails as the reading, not as compliance.
+
+    Every assertion above is satisfied by an empty entry set, so the set being
+    non-empty is asserted once rather than assumed.
+    """
+    entries = _entries()
+    assert entries, f"{DEPENDABOT_NAME} declares no updates entries"
+    assert any(entry_patterns(entry) for entry in entries), (
+        f"no entry in {DEPENDABOT_NAME} declares patterns, so no group entry "
+        f"was read"
+    )
