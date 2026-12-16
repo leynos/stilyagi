@@ -3712,14 +3712,22 @@ makes the figure move with the package.
 **A scope change moves the baseline once.** Test lines stop counting when the
 scope narrows, so the denominator changes and the first report measured under
 the new scope is not comparable with the baseline written under the old one.
-The first successful `coverage-main.yml` run on `main` after the change writes
-the new baseline; a pull request measured before that run still compares
-against the old, wider one. A merge that lands through the automerge workflow's
-`GITHUB_TOKEN` fires no push event, so if no publisher run follows a merge,
-dispatch `coverage-main.yml` on `main` by hand rather than leaving the baseline
-stale. The repository documents no way to reset a baseline, so a scope change
-is announced in the pull request that makes it and settled by that first
-publisher run.
+The first successful push-triggered `coverage-main.yml` run on `main` after the
+change writes the new baseline; a pull request measured before that run still
+compares against the old, wider one, and a pull request measured after it has
+the narrower baseline to fall from.
+
+**Only a push refreshes the baseline, so a dispatch cannot recover it.** A
+merge that lands through the automerge workflow's `GITHUB_TOKEN` fires no push
+event, and at shared-actions `6f53870b` the hand-over step that feeds
+`publish-coverage-baseline` runs only when `github.event_name == 'push'` and
+the ref is `refs/heads/main`. A `workflow_dispatch` therefore measures and
+uploads coverage but hands over no figure, and the baseline keeps its previous
+value. Recovery needs a successful push-triggered run; a dispatch regenerates
+and uploads a report, and nothing more. When an automerged change leaves the
+baseline stale, the remedy is the next push to `main`, not a dispatch. The
+repository documents no way to reset a baseline, so a scope change is announced
+in the pull request that makes it and settled by that first push.
 
 **The runner is part of that selection.** Both lanes pin the same
 `generate-coverage` action commit, and at shared-actions `6f53870b` that

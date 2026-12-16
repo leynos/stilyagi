@@ -5,7 +5,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: IN PROGRESS (gates green; drop the marker to start CI)
+Status: IN PROGRESS (hosted CI is the test-gate authority)
 
 Branch: `issue-157-measure-python-coverage-over-the-package-not-the-tests`
 
@@ -77,9 +77,11 @@ on `main` after merge writes the new baseline.
 ## Risks
 
 - **The baseline moves once.** The first pull request measured after the merge
-  may compare against the old, wider baseline until `coverage-main.yml` runs on
-  `main`. An automerged change fires no push event, so the publisher may need a
-  manual dispatch. The pull request states this.
+  may compare against the old, wider baseline until a push-triggered
+  `coverage-main.yml` run lands on `main`. An automerged change fires no push
+  event and a `workflow_dispatch` hands over no figure, because the hand-over
+  step requires a push, so only the next push settles the baseline. The pull
+  request states this.
 - **The action's validation rejects a bad scope.** `run_python.py` refuses an
   empty entry, an entry with surrounding whitespace, and an entry that resolves
   outside the repository. `python/stilyagi` satisfies all three, and the new
@@ -120,7 +122,14 @@ on `main` after merge writes the new baseline.
 - [x] Clear the CodeScene advisory finding: the scope test was split into
       `_assert_lane_scope`, `_assert_scope_entry_is_usable`, `_measured_inputs`
       and `_measured_differences`, and CodeScene now passes (10.00).
-- [ ] `make test`: the Rust suites and the Python suite.
+- [ ] `make test` is **not** green locally. It ran 378 tests: 375 passed and
+      two compile-bound tests timed out (`snapshot_update_e2e` at its 180 s
+      default, `stilyagi-ir::ui` at its 1500 s trybuild budget), so `make`
+      exited before the doctests and the two pytest passes. Hosted CI's
+      `lint-test` job runs the same target on hardware where the queue is one
+      job's own compile, and that is the authoritative reading. The two
+      timeout incidents, and the separate standalone Python run's five
+      subprocess timeouts, are recorded under "Surprises & discoveries".
 - [x] Push, open a draft pull request, and take it to equilibrium.
 
 ## Surprises & discoveries
@@ -251,14 +260,15 @@ That is a four-point rise, well outside the ratchet's one-point band, so the
 pull-request lane passes on measurement and the publisher will advance the
 baseline untouched.
 
-**What cost the most time was not the change.** Every gate is green, but the
-host ran between 300 and 600 queued compiler requests for hours, and five
-scratch-crate or wheel-building tests crossed subprocess timeouts that CI
-passes easily — one of them, the snapshot-update end-to-end test, reproduces
-its 180 s timeout even alone, because nextest's budget does not anticipate a
-queue this deep. The lesson for the next operator: separate the budget from the
-code by re-running the single test, and check the same test's result in a green
-CI run, before recording a timeout as a defect.
+**What cost the most time was not the change.** Every gate but `make test`
+passed locally, and hosted CI supplies the test verdict; but the host ran
+between 300 and 600 queued compiler requests for hours, and five scratch-crate
+or wheel-building tests crossed subprocess timeouts that CI passes easily — one
+of them, the snapshot-update end-to-end test, reproduces its 180 s timeout even
+alone, because nextest's budget does not anticipate a queue this deep. The
+lesson for the next operator: separate the budget from the code by re-running
+the single test, and check the same test's result in a green CI run, before
+recording a timeout as a defect.
 
 ## Conformance basis
 
