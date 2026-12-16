@@ -266,17 +266,14 @@ class TestSourceFormatProjection:
 
     def test_document_syntax_source_format_maps_to_the_envelope_spelling(self) -> None:
         """Each extractor names the source format the IR envelope records."""
+        expected = {
+            model.Syntax.MARKDOWN: "markdown",
+            model.Syntax.PYTHON_DOCSTRING: "python",
+            model.Syntax.RUST_DOC_COMMENT: "rust",
+        }
+        actual = {syntax: syntax.source_format for syntax in model.Syntax}
         assert_with_context(
-            {
-                model.Syntax.MARKDOWN: model.Syntax.MARKDOWN.source_format,
-                model.Syntax.PYTHON_DOCSTRING: model.Syntax.PYTHON_DOCSTRING.source_format,
-                model.Syntax.RUST_DOC_COMMENT: model.Syntax.RUST_DOC_COMMENT.source_format,
-            }
-            == {
-                model.Syntax.MARKDOWN: "markdown",
-                model.Syntax.PYTHON_DOCSTRING: "python",
-                model.Syntax.RUST_DOC_COMMENT: "rust",
-            },
+            actual == expected,
             "each extractor must name the source format the envelope records",
         )
 

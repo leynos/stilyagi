@@ -34,7 +34,7 @@ class Syntax(enum.StrEnum):
 
     @property
     def source_format(self) -> str:
-        """Return the source format this extractor reads.
+        """The source format this extractor reads.
 
         Returns
         -------
