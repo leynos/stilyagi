@@ -88,10 +88,13 @@ fn the_fatal_error_metric_uses_only_phase_and_category_labels() {
         .into_iter()
         .find(|key| key.starts_with("stilyagi_markdown_extraction_fatal_errors_total"))
         .expect("expected a fatal-error counter key");
-    let mut labels = key
+    let (_name, rendered_labels) = key
         .split_once('[')
-        .map(|(_name, rest)| rest.trim_end_matches(']').split(',').collect::<Vec<_>>())
-        .unwrap_or_default();
+        .expect("a labelled counter key must render its labels");
+    let mut labels = rendered_labels
+        .trim_end_matches(']')
+        .split(',')
+        .collect::<Vec<_>>();
     labels.sort_unstable();
 
     assert_eq!(

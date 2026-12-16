@@ -195,36 +195,41 @@ fn markdown_ir_document_with_parser(
         vec![markdown_producer()],
     );
 
-    let parse_context = MarkdownDiagnosticContext {
-        phase: "parse",
-        path: &source_path,
-        uri: &source_uri,
+    let contexts = MarkdownDiagnosticContexts {
+        parse: MarkdownDiagnosticContext {
+            phase: "parse",
+            path: &source_path,
+            uri: &source_uri,
+        },
+        validate: MarkdownDiagnosticContext {
+            phase: "validate",
+            path: &source_path,
+            uri: &source_uri,
+        },
     };
-    let validation_context = MarkdownDiagnosticContext {
-        phase: "validate",
-        path: &source_path,
-        uri: &source_uri,
-    };
-    let document = markdown_ir_document_with_context(
-        source,
-        context,
-        &parse_context,
-        &validation_context,
-        parser,
-    )
-    .inspect_err(|error| record_fatal_error(error, &source_path, &source_uri))?;
+    let document = markdown_ir_document_with_context(source, context, &contexts, parser)
+        .inspect_err(|error| record_fatal_error(error, &source_path, &source_uri))?;
     record_extraction_outcome(&document);
     Ok(document)
+}
+
+/// Diagnostic contexts for the two reporting phases of one document build.
+struct MarkdownDiagnosticContexts<'a> {
+    /// Context for parser and AST-building diagnostics.
+    parse: MarkdownDiagnosticContext<'a>,
+    /// Context for consistency-validation diagnostics.
+    validate: MarkdownDiagnosticContext<'a>,
 }
 
 /// Builds and validates an IR document using the supplied diagnostic contexts.
 fn markdown_ir_document_with_context(
     source: &str,
     context: IrBuildContext,
-    parse_context: &MarkdownDiagnosticContext<'_>,
-    validation_context: &MarkdownDiagnosticContext<'_>,
+    contexts: &MarkdownDiagnosticContexts<'_>,
     parser: impl FnOnce(&str) -> Result<Node, Message>,
 ) -> Result<IrDocument, Message> {
+    let parse_context = &contexts.parse;
+    let validation_context = &contexts.validate;
     let ast = parse_markdown_ast_with_context(source, parse_context, parser)?;
     let mut document = IrDocument::empty(context.document, context.producers, source);
     document.trees.push(IrTree {
