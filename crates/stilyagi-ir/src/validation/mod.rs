@@ -253,8 +253,7 @@ pub(super) fn reject_duplicate<'id>(
     make: impl Fn(String) -> EnvelopeFinding,
 ) -> Result<(), EnvelopeFinding> {
     let mut seen = std::collections::BTreeSet::new();
-    match ids.into_iter().find(|id| !seen.insert(*id)) {
-        Some(id) => Err(make(id.to_owned())),
-        None => Ok(()),
-    }
+    ids.into_iter()
+        .find(|id| !seen.insert(*id))
+        .map_or(Ok(()), |id| Err(make(id.to_owned())))
 }

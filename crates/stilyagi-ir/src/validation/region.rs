@@ -71,9 +71,9 @@ fn render_segment(finding: &EnvelopeFinding, formatter: &mut fmt::Formatter<'_>)
             "source segment mismatch region id={region} segment text={text} span={span:?}"
         ),
         EnvelopeFinding::OriginNodeInvalid { region, origin } => match origin {
-            Some(origin) => write!(
+            Some(node) => write!(
                 formatter,
-                "region id={region} origin_nodes contains unknown node {origin}"
+                "region id={region} origin_nodes contains unknown node {node}"
             ),
             None => write!(formatter, "region id={region} origin_nodes is empty"),
         },
@@ -262,10 +262,10 @@ fn suppression_finding(error: crate::suppression::SuppressionValidationError) ->
         } => (suppression_id, origin, Some(span)),
     };
     match span {
-        Some(span) => EnvelopeFinding::SuppressionSpanInvalid {
+        Some(bad_span) => EnvelopeFinding::SuppressionSpanInvalid {
             suppression: suppression_id,
             origin,
-            span,
+            span: bad_span,
         },
         None => EnvelopeFinding::SuppressionOriginUnresolved {
             suppression: suppression_id,
