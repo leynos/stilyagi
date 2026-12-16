@@ -106,7 +106,9 @@ def test_every_cmd_mox_import_uses_a_documented_module(
 def test_the_guard_recognises_an_undocumented_import() -> None:
     """The scan is not vacuous: it reports an internal module as undocumented."""
     source = "from cmd_mox.command_runner import CommandRunner\n"
-    assert _imported_modules(source) == {"cmd_mox.command_runner"}
+    assert _imported_modules(source) == {"cmd_mox.command_runner"}, (
+        "the scan must find the module in a `from` import"
+    )
     assert _imported_modules(source) - DOCUMENTED_MODULES == {
         "cmd_mox.command_runner"
     }, "the guard must reject the import this suite removed"
@@ -120,4 +122,5 @@ def test_the_guard_accepts_each_documented_form() -> None:
         "from cmd_mox.record import FixtureFile\n"
         "from cmd_mox.ipc.wire import dumps\n"
     )
-    assert _imported_modules(source) - DOCUMENTED_MODULES == set()
+    undocumented = _imported_modules(source) - DOCUMENTED_MODULES
+    assert not undocumented, f"documented forms must pass, got {sorted(undocumented)}"

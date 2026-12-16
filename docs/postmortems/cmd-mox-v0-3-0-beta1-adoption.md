@@ -14,6 +14,7 @@ so.
 
 - [Baseline](#baseline)
 - [Scope of the upgrade](#scope-of-the-upgrade)
+- [The upgraded suite still detects failures](#the-upgraded-suite-still-detects-failures)
 - [Documentation](#documentation)
 - [API flexibility](#api-flexibility)
 - [API ergonomics](#api-ergonomics)
@@ -100,6 +101,34 @@ small, at most a handful of shims are open at once, `create_shims` and the
 platform override are unused). Sections 16 to 23 cover record and replay, the
 removed double aliases, `response_policy` and `InvocationMatcher`, none of
 which this repository uses.
+
+## The upgraded suite still detects failures
+
+An upgrade that leaves a suite green proves nothing on its own; a suite that
+passes because its assertions no longer run is indistinguishable from one that
+passes because the code is right. Five seeded faults were applied to the
+upgraded tree, one at a time, each reverted immediately:
+
+| Fault | Test that must fail | Observed |
+| ----- | ------------------- | -------- |
+| Delete the doctest phase from the `test` recipe | `test_the_test_recipe_runs_both_pytest_phases` | `expected the doctest pytest phase to run` |
+| Drop `tests/support` from the doctest phase's paths | `test_the_test_recipe_runs_both_pytest_phases` | `expected the doctest phase to name both paths` |
+| Join the two pytest phases with `;` instead of `&&` | `test_a_failing_unit_phase_stops_the_recipe` | `expected make test to fail when the unit suite fails` |
+| Swap the df12 Pylint and ambrleaks recipe lines | `test_lint_recipe_executes_df12_tools_before_rust_checks` | `expected df12 Pylint and ambrleaks before every Rust lint stage` |
+| Re-import `cmd_mox.command_runner.CommandRunner` into a test module | `test_every_cmd_mox_import_uses_a_documented_module` | `imports undocumented CmdMox module(s) ['cmd_mox.command_runner']` |
+
+Each failure names the contract that was broken rather than a traceback, so
+each is evidence that the assertion ran and read the real journal. The first
+three are the mutations the developer's guide already records for `make test`;
+they still fail for the same reasons after the transport changed, which is the
+strongest single statement that the migration preserved behaviour.
+
+A fifth fault was tried and *passed*, and the reason is worth recording: remove
+the shim directory from the `PATH` this repository's helper builds, and the
+Makefile tests still pass, because CmdMox's pytest fixture has already prepended
+its own directory. That is the documented mechanism working, not a gap, and it
+is why the helper restates the shim directory only as a guard rather than as the
+mechanism.
 
 ## Documentation
 
@@ -324,7 +353,41 @@ rather than growing it.
 
 ## Performance
 
-To be completed.
+### Methodology
+
+The measured workload is the six test modules that drive CmdMox directly,
+run serially through `/tmp/issue339-bench.py` (three repetitions, median
+reported), with the Rust extension already installed so no compiler work falls
+inside the measured window. The same script, the same host and the same
+interpreter were used before and after; only the pinned CmdMox version and the
+test modules changed.
+
+The four Makefile modules were also run on their own, because they are the ones
+whose mechanism changed: before, `make` ran through `CommandRunner`; after,
+through a plain subprocess. The two build-tools modules did not change and act
+as a control: if they move, the host moved.
+
+### What is deliberately excluded
+
+Wall clock for the whole suite is not reported as a comparison. Two reasons,
+both measured rather than assumed:
+
+- This host runs other agents' builds. During this work
+  `build-limits-status` reported a full pool (four slots held) with tens of
+  `cargo check` runs queued, and single test files that take two seconds on an
+  idle host took thousands. A whole-suite number here would measure the
+  neighbour's compiler, not CmdMox.
+- Several tests in this repository compile Rust inside the test body. They are
+  dominated by the compile queue and cannot be attributed to a mocking change.
+
+Shim start-up was not measured separately. The shims are the same generated
+launchers in both versions, and this suite's tests call a handful of them per
+test; a per-invocation figure would need instrumentation neither version
+exposes. That limitation is recorded rather than papered over.
+
+### Results
+
+To be completed once the post-upgrade measurement finishes.
 
 ## Upstream recommendations
 
