@@ -103,7 +103,7 @@ def test_every_cmd_mox_import_uses_a_documented_module(
     )
 
 
-def test_the_guard_recognises_an_undocumented_import() -> None:
+def test_the_guard_recognizes_an_undocumented_import() -> None:
     """The scan is not vacuous: it reports an internal module as undocumented."""
     source = "from cmd_mox.command_runner import CommandRunner\n"
     assert _imported_modules(source) == {"cmd_mox.command_runner"}, (
