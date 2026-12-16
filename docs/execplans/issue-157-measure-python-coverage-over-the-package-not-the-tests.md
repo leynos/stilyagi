@@ -320,3 +320,11 @@ existence on disk — is verified by the contract test.
 
 Initial version, written after the workflow, test and documentation changes
 were in place and their gates had not yet run.
+
+Second revision, after the gates ran. It records the measured coverage figures
+from the last main report, the CodeScene advisory finding and its
+decomposition, the local `make test` timeouts and why they are contention
+rather than regressions, and two corrections from a CodeRabbit review: that
+only a push refreshes the ratchet baseline, never a dispatch, and that the gate
+record must not call `make test` green when only hosted CI supplies that
+verdict.
