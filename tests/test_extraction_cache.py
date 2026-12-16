@@ -9,6 +9,7 @@ from stilyagi.cache.extraction import CacheExtractionService, CacheServiceConfig
 from stilyagi.cache.model import CACHE_NAMESPACE_NAME, MAX_CACHE_ENTRY_BYTES
 from stilyagi.config import StilyagiConfig
 
+from tests.support.assertions import assert_with_context
 from tests.support.cache_extraction import (
     CacheServiceRegistrar,
     CacheTestRequest,
@@ -226,16 +227,18 @@ def test_the_entry_bound_admits_a_large_document(
     extract_cached_document(service, config, request)
     entry = next((config.cache_dir / CACHE_NAMESPACE_NAME).glob("[0-9a-f]*.json"))
 
-    assert entry.stat().st_size < MAX_CACHE_ENTRY_BYTES, (
+    assert_with_context(
+        entry.stat().st_size < MAX_CACHE_ENTRY_BYTES,
         "the fixture's own IR must sit inside the bound for this case to mean "
-        f"anything: {entry.stat().st_size} bytes"
+        f"anything: {entry.stat().st_size} bytes",
     )
     warm = extract_cached_document(service, config, request)
 
     assert warm.canonical_json is not None, "a large document must still hydrate"
-    assert calls == [request.source], (
+    assert_with_context(
+        calls == [request.source],
         "a document inside the bound must be served from cache on the second run, "
-        f"got {len(calls)} extraction(s)"
+        f"got {len(calls)} extraction(s)",
     )
     assert service.counters.hits == 1, "the large entry must count as a hit"
     service.close()
@@ -263,17 +266,21 @@ def test_an_oversized_entry_degrades_to_a_fresh_extraction(
 
     oversized = extract_cached_document(service, config, request)
 
-    assert oversized.canonical_json is not None, (
-        "an oversized entry must still yield canonical IR"
+    assert_with_context(
+        oversized.canonical_json is not None,
+        "an oversized entry must still yield canonical IR",
     )
-    assert calls == [request.source, request.source], (
+    assert_with_context(
+        calls == [request.source, request.source],
         "an oversized entry must fall back to one fresh extraction, got "
-        f"{len(calls)} extraction(s)"
+        f"{len(calls)} extraction(s)",
     )
-    assert service.counters.bypasses >= 1, (
-        "the refused read must be counted as a bypass"
+    assert_with_context(
+        service.counters.bypasses >= 1,
+        "the refused read must be counted as a bypass",
     )
-    assert service.counters.hits == 0, (
-        "an oversized entry must never be served as a hit"
+    assert_with_context(
+        service.counters.hits == 0,
+        "an oversized entry must never be served as a hit",
     )
     service.close()

@@ -21,6 +21,8 @@ from stilyagi.cache import storage_reads
 from stilyagi.cache.storage_failure import StorageFailureCategory
 from stilyagi.cache.storage_primitives import CacheStorageError
 
+from tests.support.assertions import assert_with_context
+
 #: The largest file each bounded read in this module is allowed to accumulate.
 SMALL_LIMIT = 1024
 
@@ -83,8 +85,9 @@ def test_read_all_accepts_a_file_at_the_limit(tmp_path: pathlib.Path) -> None:
 
     content = _with_descriptor(regular, os.O_RDONLY, _read_bounded)
 
-    assert content == b"x" * SMALL_LIMIT, (
-        "a file at the limit is within the bound and must be read in full"
+    assert_with_context(
+        content == b"x" * SMALL_LIMIT,
+        "a file at the limit is within the bound and must be read in full",
     )
 
 
@@ -114,8 +117,9 @@ def test_read_regular_file_refuses_an_oversized_file_before_reading(
     with pytest.raises(CacheStorageError, match="exceeds the") as failure:
         _with_descriptor(regular, os.O_RDONLY, _read_regular_bounded)
 
-    assert failure.value.category is StorageFailureCategory.ENTRY_INVALID, (
-        "an oversized entry is a spoiled entry, not a lease or marker fault"
+    assert_with_context(
+        failure.value.category is StorageFailureCategory.ENTRY_INVALID,
+        "an oversized entry is a spoiled entry, not a lease or marker fault",
     )
     assert not reads, "an oversized file must be refused before any read"
 
@@ -183,8 +187,9 @@ def test_read_regular_file_returns_none_for_a_fifo(tmp_path: pathlib.Path) -> No
             maximum_bytes=SMALL_LIMIT,
             category=StorageFailureCategory.ENTRY_INVALID,
         )
-        assert content is None, (
-            "a non-regular descriptor must not be read as cache content"
+        assert_with_context(
+            content is None,
+            "a non-regular descriptor must not be read as cache content",
         )
     finally:
         os.close(descriptor)
@@ -205,6 +210,35 @@ def test_read_regular_file_classifies_an_inspection_fault(
         )
 
 
+def test_a_read_fault_carries_the_callers_category(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Keep the caller's category when `os.read` itself fails, not only `fstat`.
+
+    A marker read is a read fault waiting to happen: the descriptor opens, the
+    size is fine, and then the read fails. Classifying that as an entry fault
+    would tell cleanup to treat an unreadable ownership marker as a spoiled
+    entry, which is not a class its recovery path knows how to act on.
+    """
+    regular = tmp_path / "file"
+    regular.write_bytes(b"contents")
+    monkeypatch.setattr(storage_reads.os, "read", _raise_oserror)
+
+    with pytest.raises(CacheStorageError, match="cannot read cache file") as failure:
+        storage_reads._read_regular_file(
+            os.open(regular, os.O_RDONLY),
+            subject="cache owner marker",
+            maximum_bytes=SMALL_LIMIT,
+            category=StorageFailureCategory.MARKER_UNTRUSTED,
+        )
+
+    assert_with_context(
+        failure.value.category is StorageFailureCategory.MARKER_UNTRUSTED,
+        "a failed read must keep the class its caller supplied, as a size fault does",
+    )
+
+
 def test_a_size_fault_carries_the_callers_category() -> None:
     """Keep the failure class the caller chose, not a default of the reader.
 
@@ -221,11 +255,13 @@ def test_a_size_fault_carries_the_callers_category() -> None:
             StorageFailureCategory.MARKER_UNTRUSTED,
         )
 
-    assert failure.value.category is StorageFailureCategory.MARKER_UNTRUSTED, (
-        "the reader must not substitute its own failure class"
+    assert_with_context(
+        failure.value.category is StorageFailureCategory.MARKER_UNTRUSTED,
+        "the reader must not substitute its own failure class",
     )
-    assert "storage_read_marker_untrusted" in str(failure.value), (
-        "the bounded outcome must name the class a log or operator can read"
+    assert_with_context(
+        "storage_read_marker_untrusted" in str(failure.value),
+        "the bounded outcome must name the class a log or operator can read",
     )
 
 
@@ -237,8 +273,9 @@ def test_read_regular_file_keeps_a_regular_files_identity(
     regular.write_bytes(b"contents")
     metadata = regular.stat()
 
-    assert stat.S_ISREG(metadata.st_mode), (
-        "the fixture must be a regular file for this contract to mean anything"
+    assert_with_context(
+        stat.S_ISREG(metadata.st_mode),
+        "the fixture must be a regular file for this contract to mean anything",
     )
     content = _with_descriptor(regular, os.O_RDONLY, _read_regular_bounded)
 

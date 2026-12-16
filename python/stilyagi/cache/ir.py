@@ -65,25 +65,15 @@ def _validate_ir_identity(
 
 
 def _parse_envelope(content: bytes, key: str) -> cabc.Mapping[str, object]:
-    """Decode outer JSON and validate its version and key before IR parsing.
-
-    ``json.loads`` raises more than ``JSONDecodeError`` for input a caller did
-    not compose. CPython's integer conversion limit makes a long integer a
-    plain ``ValueError``, and a deeply nested document exhausts the decoder's
-    recursion budget with ``RecursionError``. Both describe a spoilt entry
-    exactly as a syntax error does, yet neither is the ``JSONDecodeError``
-    that ``UnicodeDecodeError`` and a syntax error are, so both would escape
-    ``InvalidCacheEntryError`` recovery and turn a disposable cache entry into
-    a failed command. Catching ``ValueError`` covers the whole decoder family
-    rather than the two members observed, so a future refusal is a miss too.
-
-    Returns
-    -------
-    collections.abc.Mapping
-        The decoded envelope, with its fields, version, and key validated. A
-        decoder refusal that escapes as a field, version, or key failure is
-        reported as `InvalidCacheEntryError` by the shared rejection helper.
-    """
+    """Decode outer JSON and validate its version and key before IR parsing."""
+    # `json.loads` refuses input a caller did not compose in more ways than
+    # `JSONDecodeError`: CPython's integer conversion limit makes a long
+    # integer a plain `ValueError`, and deep nesting exhausts the decoder's
+    # recursion budget with `RecursionError`. Both describe a spoilt entry
+    # exactly as a syntax error does, and both would escape the caller's
+    # `InvalidCacheEntryError` recovery and fail the command. Catching the
+    # whole `ValueError` family covers the two observed refusals and any
+    # future one.
     try:
         envelope = json.loads(content)
     except (RecursionError, ValueError) as error:

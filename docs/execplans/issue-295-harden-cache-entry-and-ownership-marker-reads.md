@@ -71,7 +71,7 @@ ExecPlan files are excluded from all size counts.
 ## Risks
 
 - Risk: the entry bound refuses a legitimately large IR.
-  Severity: high. Likelihood: medium — realised in the first draft, which set 4
+  Severity: high. Likelihood: medium — realized in the first draft, which set 4
   MiB from source size while the IR is about twenty times larger. Mitigation:
   the bound is 64 MiB, derived from the measured 6.4 MiB IR of this
   repository's own largest document, and

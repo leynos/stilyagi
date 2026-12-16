@@ -18,9 +18,10 @@ import typing as typ
 import pytest
 from stilyagi import cli, cli_dump_ir
 from stilyagi.cache.extraction import CacheExtractionService, CacheServiceConfig
-from stilyagi.cache.model import CACHE_NAMESPACE_NAME
+from stilyagi.cache.model import CACHE_NAMESPACE_NAME, OWNER_MARKER_NAME
 from stilyagi.cli_args import CheckOptions, DumpIrOptions
 
+from tests.support.assertions import assert_with_context
 from tests.support.cache_extraction import (
     counting_extractor,
     forbidden_cache_callback,
@@ -117,23 +118,28 @@ def _stored_entry_paths(namespace: pathlib.Path) -> tuple[pathlib.Path, ...]:
     return tuple(
         path
         for path in namespace.iterdir()
-        if path.name.endswith(".json") and path.name != "owner.json"
+        if path.suffix == ".json" and path.name != OWNER_MARKER_NAME
     )
 
 
-#: A 4300-digit integer is CPython's default conversion limit; one digit more
-#: makes `json.loads` raise a plain `ValueError` while decoding. The envelope
-#: is otherwise a stored entry shape, so only the decoder's own refusal stands
-#: between this file and a cache miss.
-_INTEGER_OVERFLOW_ENTRY = (
-    b'{"format": 1, "ir_json": "{}", "ir_sha256": "'
-    + b"0" * 64
-    + b'", "key": "'
-    + b"0" * 64
-    + b'", "n": '
-    + b"9" * (sys.get_int_max_str_digits() + 1)
-    + b"}\n"
-)
+def _integer_overflow_entry() -> bytes:
+    """Build a stored-entry-shaped envelope the JSON decoder must refuse."""
+    # One digit past the running interpreter's conversion limit makes
+    # `json.loads` raise a plain `ValueError`. The limit is read rather than
+    # assumed because `0` means it is disabled, and then no integer is
+    # refused however long it is.
+    digits = sys.get_int_max_str_digits()
+    if digits == 0:
+        pytest.skip("integer string conversion limit is disabled")
+    return (
+        b'{"format": 1, "ir_json": "{}", "ir_sha256": "'
+        + b"0" * 64
+        + b'", "key": "'
+        + b"0" * 64
+        + b'", "n": '
+        + b"9" * (digits + 1)
+        + b"}\n"
+    )
 
 
 @pytest.mark.parametrize("command", ["check", "dump-ir"])
@@ -158,25 +164,28 @@ def test_a_hostile_entry_the_json_decoder_refuses_is_a_miss(
     status and streams are: an injected stream would hide whether the
     command wrote its document at all.
     """
+    hostile_entry = _integer_overflow_entry()
     with pytest.raises(ValueError, match="Exceeds the limit"):
-        json.loads(_INTEGER_OVERFLOW_ENTRY)
+        json.loads(hostile_entry)
     monkeypatch.chdir(tmp_path)
     (tmp_path / "notes.md").write_bytes(SOURCE.encode())
     namespace = tmp_path / ".stilyagi_cache" / CACHE_NAMESPACE_NAME
-    assert cli.main([command, "notes.md"]) == 0, (
-        "the warm-up run must publish the entry this case then spoils"
+    assert_with_context(
+        cli.main([command, "notes.md"]) == 0,
+        "the warm-up run must publish the entry this case then spoils",
     )
     entries = _stored_entry_paths(namespace)
     assert len(entries) == 1, f"expected exactly one stored entry, got {entries}"
-    entries[0].write_bytes(_INTEGER_OVERFLOW_ENTRY)
+    entries[0].write_bytes(hostile_entry)
     capsys.readouterr()
 
     status = cli.main([command, "notes.md"])
 
     captured = capsys.readouterr()
-    assert status == 0, (
+    assert_with_context(
+        status == 0,
         f"{command} must treat a decoder-refused entry as a miss, "
-        f"not an operational failure; stderr={captured.err!r}"
+        f"not an operational failure; stderr={captured.err!r}",
     )
     assert captured.out, f"{command} must still emit its normal output"
 

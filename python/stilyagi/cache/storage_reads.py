@@ -41,7 +41,7 @@ def _require_within_size_limit(
         )
 
 
-def _read_chunk(descriptor: int) -> bytes:
+def _read_chunk(descriptor: int, category: StorageFailureCategory) -> bytes:
     """Read one bounded chunk, classifying an operating-system refusal."""
     try:
         return os.read(descriptor, _READ_SIZE)
@@ -49,7 +49,7 @@ def _read_chunk(descriptor: int) -> bytes:
         _raise_storage_error(
             f"cannot read cache file: {error}",
             error,
-            category=StorageFailureCategory.ENTRY_INVALID,
+            category=category,
         )
 
 
@@ -60,25 +60,15 @@ def _read_all(
     subject: str,
     category: StorageFailureCategory,
 ) -> bytes:
-    """Read an already-open file no further than ``maximum_bytes``.
-
-    The bound is enforced twice, because one check cannot bound the bytes
-    accumulated. ``fstat`` is a snapshot of a file any process reaching the
-    cache directory may write, so a small reported size proves only that the
-    file *was* small; it lets an oversized file be refused before a buffer is
-    allocated, or not at all. The running total then bounds a file that grew
-    after that snapshot.
-
-    Returns
-    -------
-    bytes
-        The file's contents, accumulated no further than the bound. A file
-        that grows past the bound and a failed read are both reported as
-        `CacheStorageError`, in the category the caller supplied.
-    """
+    """Read an already-open file no further than ``maximum_bytes``."""
+    # The running total is checked here as well as against `fstat` in
+    # `_read_regular_file`. `fstat` is a snapshot of a file any process
+    # reaching the cache directory may write, so a small reported size proves
+    # only that the file *was* small; one check alone cannot bound the bytes
+    # accumulated.
     chunks: list[bytes] = []
     total = 0
-    while chunk := _read_chunk(descriptor):
+    while chunk := _read_chunk(descriptor, category):
         total += len(chunk)
         _require_within_size_limit(total, maximum_bytes, subject, category)
         chunks.append(chunk)
@@ -92,29 +82,12 @@ def _read_regular_file(
     maximum_bytes: int,
     category: StorageFailureCategory,
 ) -> bytes | None:
-    """Read a regular file descriptor, returning None for other file types.
-
-    Parameters
-    ----------
-    descriptor
-        An already-open no-follow descriptor for the candidate file.
-    subject
-        Bounded name of the kind of file being read, used in fault detail.
-    maximum_bytes
-        The most this read may accumulate.
-    category
-        The failure class a size or read fault carries. The caller owns it
-        because the same primitive serves entries and ownership markers,
-        whose faults are classified differently.
-
-    Returns
-    -------
-    bytes or None
-        The file's bytes, or ``None`` when the descriptor is not a regular
-        file. Only a regular file is read, so a FIFO cannot stall the caller.
-        An uninspectable descriptor, a size above the bound, and a failed read
-        are each reported as `CacheStorageError` in the supplied category.
-    """
+    """Read a regular file descriptor, returning None for other file types."""
+    # `category` is the caller's because the same primitive serves entries and
+    # ownership markers, whose faults the surrounding recovery paths classify
+    # differently. Only a regular file is read, so a FIFO cannot stall the
+    # caller; the `fstat` size check refuses an oversized file before a buffer
+    # is allocated for it.
     try:
         metadata = os.fstat(descriptor)
     except OSError as error:

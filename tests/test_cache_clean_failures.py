@@ -13,6 +13,8 @@ from stilyagi.cache.model import (
     cache_entry_name,
 )
 
+from tests.support.assertions import assert_with_context
+
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
     import pathlib
@@ -175,8 +177,9 @@ def test_clean_refuses_an_oversized_marker_and_keeps_the_namespace(
     result = clean.clean_cache_tree(tmp_path)
 
     assert result.removed_files == 0, "an unverifiable namespace must lose no files"
-    assert result.removed_namespaces == 0, (
-        "an unverifiable namespace must not be removed"
+    assert_with_context(
+        result.removed_namespaces == 0,
+        "an unverifiable namespace must not be removed",
     )
     assert any(
         OWNER_MARKER_NAME in error
@@ -184,8 +187,9 @@ def test_clean_refuses_an_oversized_marker_and_keeps_the_namespace(
         and "storage_read_marker_untrusted" in error
         for error in result.errors
     ), f"the oversized marker must be reported as a marker fault, got {result.errors}"
-    assert owned_entry.read_bytes() == b"owned", (
-        "an entry in an unverifiable namespace must survive cleanup"
+    assert_with_context(
+        owned_entry.read_bytes() == b"owned",
+        "an entry in an unverifiable namespace must survive cleanup",
     )
     assert namespace.is_dir(), "the unverifiable namespace itself must survive"
 

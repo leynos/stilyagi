@@ -17,6 +17,7 @@ from stilyagi.cache.model import (
 from stilyagi.cache.storage_primitives import CacheStorageError
 
 if typ.TYPE_CHECKING:
+    import collections.abc as cabc
     import pathlib
 
 
@@ -255,19 +256,14 @@ def test_decode_cache_entry_accepts_a_matching_source_identity(
 
 
 def _integer_limited_document() -> bytes:
-    """Build an envelope whose integer exceeds CPython's conversion limit.
-
-    The case below is only meaningful when ``json.loads`` refuses the
-    integer, so the limit is read from the running interpreter and the
-    refusal is asserted here. A test that assumed a fixed limit would stop
-    exercising the decoder's ``ValueError`` the moment the default changed.
-
-    Returns
-    -------
-    bytes
-        The envelope, whose decoding the caller's case then exercises.
-    """
+    """Build an envelope whose integer exceeds CPython's conversion limit."""
+    # `get_int_max_str_digits()` returns 0 when the limit is disabled, and then
+    # no integer is refused however long it is. This runs from a test body
+    # rather than a parameter list, because a skip there would abort
+    # collection of the whole module instead of skipping one case.
     digits = sys.get_int_max_str_digits()
+    if digits == 0:
+        pytest.skip("integer string conversion limit is disabled")
     payload = (
         b'{"format": 1, "ir_json": "{}", "ir_sha256": "'
         + b"0" * 64
@@ -283,30 +279,31 @@ def _integer_limited_document() -> bytes:
 
 
 @pytest.mark.parametrize(
-    ("content", "expected"),
+    ("build_content", "expected"),
     [
-        # CPython 3.14 refuses an integer longer than 4300 digits while
-        # decoding, and raises a plain `ValueError` rather than the
+        # CPython 3.14 refuses an integer longer than its conversion limit
+        # while decoding, and raises a plain `ValueError` rather than the
         # `JSONDecodeError` a malformed document raises. A corrupt or hostile
         # entry must still be a cache miss, so the outer decode has to
         # classify it like any other malformed envelope.
-        pytest.param(_integer_limited_document(), "not valid JSON", id="int-limit"),
+        pytest.param(_integer_limited_document, "not valid JSON", id="int-limit"),
         # Deeply nested JSON exhausts the decoder's recursion budget. It is
         # neither a `UnicodeDecodeError` nor a `JSONDecodeError` either.
         pytest.param(
-            b"[" * 100_000 + b"]" * 100_000,
+            lambda: b"[" * 100_000 + b"]" * 100_000,
             "not valid JSON",
             id="nesting-depth",
         ),
     ],
 )
 def test_decode_cache_entry_rejects_envelopes_json_refuses_to_decode(
-    content: bytes,
+    build_content: cabc.Callable[[], bytes],
     expected: str,
 ) -> None:
     """Classify every envelope the JSON decoder itself refuses as a bad entry."""
     from stilyagi.cache.ir import InvalidCacheEntryError
 
+    content = build_content()
     with pytest.raises(InvalidCacheEntryError, match=expected):
         _decode(content)
 
