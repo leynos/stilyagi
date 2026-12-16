@@ -33,7 +33,7 @@ repository_root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 uv_run="env UV_CACHE_DIR=$repository_root/.uv-cache UV_TOOL_DIR=$repository_root/.uv-tools uv"
 
 # The vendoring tool passes the paths as it was given them, relative to the
-# caller's working directory. Absolutise them first: the tools below run from
+# caller's working directory. Absolutize them first: the tools below run from
 # the repository root, where a relative path from a subdirectory would point
 # somewhere else.
 absolute_paths=

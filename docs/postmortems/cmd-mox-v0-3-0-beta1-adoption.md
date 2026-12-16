@@ -86,10 +86,9 @@ the guide's 23 numbered sections, three imposed a change:
   assertion; it hangs until `CMOX_IPC_TIMEOUT` and then fails with a shim
   diagnostic. This was the one surprise of the upgrade.
 - **Section 11, diagnostic text.** No test asserted on CmdMox's own error
-  text, but `tests/support/build_tools_harness.py` asserts on the
-  application's diagnostics, and the survey checked that no CmdMox message
-  reaches those assertions. It does not, so no change was needed beyond
-  confirming it.
+  text, but `tests/support/build_tools_harness.py` asserts on the application's
+  diagnostics, and the survey checked that no CmdMox message reaches those
+  assertions. It does not, so no change was needed beyond confirming it.
 
 Ten further sections were reviewed and needed no change, because the construct
 they cover is absent or already compliant: 1 (Python 3.14 is above the 3.12
@@ -127,11 +126,10 @@ First, section 8 (standard input) is filed under "Required if called: code that
 runs commands with an open stdin pipe". This suite does not run commands with
 an open stdin pipe: it passed `stdin=""` to `CommandRunner`, which closed the
 pipe for the child. The obligation only appeared once the transport changed,
-because a shim behaves differently from a plain subprocess. The guide's
-"who is affected" column cannot express "callers of an undocumented helper
-that happens to close stdin on your behalf", so a reader following the table
-would skip the section and then spend time working out why a shimmed `make`
-hung.
+because a shim behaves differently from a plain subprocess. The guide's "who is
+affected" column cannot express "callers of an undocumented helper that happens
+to close stdin on your behalf", so a reader following the table would skip the
+section and then spend time working out why a shimmed `make` hung.
 
 Second, section 12 says only that these names "were never part of the
 documented API, but were importable". It does not say what a caller should use
@@ -154,8 +152,7 @@ Three times:
   `env_mgr.shim_dir` in its absolute-path recipe, but the attribute itself has
   no API-reference entry. The tests already depended on it before the upgrade.
 - To confirm the shim's standard-input behaviour, which the guide states in
-  the `Invocation.stdin` field documentation rather than in the migration
-  guide.
+  the `Invocation.stdin` field documentation rather than in the migration guide.
 
 ### What documentation change would help the next adopter?
 
@@ -194,10 +191,11 @@ documented example.
 A documented, supported "run this program with the shim environment, and give
 me its result" helper would. Every suite that tests a build system, a task
 runner, a shell script or a `Makefile` faces the same problem: the tool under
-test must be real, and everything it shells out to must be fake. Upstream issue
-#419 proposes deleting `CommandRunner.run`, so this repository's replacement
-lives locally; if upstream later exposes a supported route, the local helper
-should be deleted in favour of it.
+test must be real, and everything it shells out to must be fake. Upstream
+[issue 419](https://github.com/leynos/cmd-mox/issues/419) proposes deleting
+`CommandRunner.run`, so this repository's replacement lives locally; if
+upstream later exposes a supported route, the local helper should be deleted in
+favour of it.
 
 A second, smaller extension: `CmdMox.environment` and its `shim_dir` deserve an
 API-reference entry. They are the documented way to point a tool at a shim by
@@ -208,9 +206,9 @@ of the public surface.
 
 ### Discoverability
 
-The three double kinds read well and are named for what they do. `stub`,
-`mock` and `spy` are the right words, and their verification behaviour is
-stated in one short list.
+The three double kinds read well and are named for what they do. `stub`, `mock`
+and `spy` are the right words, and their verification behaviour is stated in
+one short list.
 
 ### Diagnostics
 
@@ -284,14 +282,14 @@ Three things surprised the implementer, all documented but none prominent:
 Excluding the vendored guides and the lockfile, the upgrade added one
 test-support module and one shell script, and shortened four test modules:
 
-| Change | Lines |
-| ------ | ----- |
-| `tests/support/make_under_shims.py` (new) | 144 |
-| `scripts/vendor-guide-formatter.sh` (new) | 60 |
-| `tests/test_makefile_recipes.py` | −15 |
-| `tests/test_makefile_ruff_commands.py` | −16 |
-| `tests/test_make_test_execution.py` | −5 |
-| `tests/test_make_test_doc_execution.py` | −8 |
+| Change                                    | Lines |
+| ----------------------------------------- | ----- |
+| `tests/support/make_under_shims.py` (new) | 144   |
+| `scripts/vendor-guide-formatter.sh` (new) | 60    |
+| `tests/test_makefile_recipes.py`          | −15   |
+| `tests/test_makefile_ruff_commands.py`    | −16   |
+| `tests/test_make_test_execution.py`       | −5    |
+| `tests/test_make_test_doc_execution.py`   | −8    |
 
 The four test modules each lost their hand-built `Invocation`, their
 `CommandRunner` construction and their `dict(os.environ, HOME=...)` argument,
@@ -330,4 +328,139 @@ To be completed.
 
 ## Upstream recommendations
 
-To be completed.
+Each finding names the evidence, the affected surface, a minimal reproduction
+where one is feasible, its practical impact, and a direction that is not
+specific to this repository. Existing issues were searched first; one finding
+already had one, one reused it, and one is new.
+
+### U1 — The shim's `platform` collision is now fatal
+
+**Observed problem.** The 0.3.0 shim imports `uuid` at module scope, and `uuid`
+imports the standard library's `platform`. When the shim runs from a symbolic
+link under an interpreter that puts the link's resolved directory on `sys.path`
+(CPython 3.12 does), `import platform` resolves to `cmd_mox/platform.py`, which
+has no `system()`. The shim dies with an `AttributeError` that names neither
+CmdMox nor the shim.
+
+**Evidence.** Reproduced against `0.3.0b1` and against the `v0.2.0` tag: the
+0.2.0 shim runs under the same launcher and the 0.3.0b1 shim does not. The
+consequence and the reproduction are recorded on the existing issue.
+
+**Affected surface.** `cmd_mox/shim.py` and `cmd_mox/platform.py`; see
+<https://github.com/leynos/cmd-mox/issues/425>.
+
+**Minimal reproduction.**
+
+```console
+$ mkdir -p /tmp/probe && ln -s "$SITE_PACKAGES/cmd_mox/shim.py" /tmp/probe/uv
+$ /usr/bin/env python3 /tmp/probe/uv --version
+AttributeError: module 'platform' has no attribute 'system'
+```
+
+**Practical impact and priority.** High. Every test in an affected suite fails,
+and the failure is opaque. For this repository it was the only defect that
+stopped the upgrade working at all.
+
+**Proposed direction.** Issue #425's proposal already covers it: drop the
+script directory from `sys.path` before any package import, or launch through
+`python -m cmd_mox.shim`, then rename `cmd_mox/platform.py`. Nothing here is
+repository-specific.
+
+**Status.** Comment added to #425 with this repository's reproduction.
+
+### U2 — The guide does not say a shim needs a working `python3`
+
+**Observed problem.** A shim is `#!/usr/bin/env python3`, so an interpreter
+must be reachable on the `PATH` the caller passes. Nothing in the user's guide
+says so, and two documented recipes build or inherit a `PATH` for a child
+process.
+
+**Affected surface.** The user's guide's "Point a tool at a shim by absolute
+path" and "Troubleshooting" sections; see
+<https://github.com/leynos/cmd-mox/issues/535>.
+
+**Practical impact.** Moderate. It turns a self-inflicted `PATH` problem into
+an opaque shim failure. The fix is two sentences.
+
+**Proposed direction.** State the requirement in the absolute-path recipe, and
+add a troubleshooting entry for a shim that exits non-zero with a traceback
+from an unexpected path. Issue #535 proposes the wording.
+
+**Status.** New issue raised.
+
+### U3 — Section 12 does not say what to use instead
+
+**Observed problem.** The migration guide's section 12 lists names that moved
+and says to import from the new private modules. For `CommandRunner` there is
+no private successor and no documented replacement, so the advice cannot be
+followed.
+
+**Affected surface.** `docs/v0-3-0-migration-guide.md`, section 12.
+
+**Practical impact.** Moderate, and it is a documentation problem rather than a
+defect. An adopter spends time looking for a documented route that does not
+exist.
+
+**Proposed direction.** Per name, say whether a documented route exists and
+what it is, and link the tracking issue where none does. Upstream issue #419
+already covers deleting `CommandRunner.run`; a cross-reference would do.
+
+**Status.** Not raised separately. It is a note for whoever edits section 12,
+and #419 is the substantive issue.
+
+### U4 — There is no documented way to run a real program with a shimmed tree
+
+**Observed problem.** The tests in this repository need the real `make` to run
+while everything it spawns is doubled. CmdMox's doubles name a command; no
+documented API says "run this process, leave its own resolution alone, and
+intercept what it runs".
+
+**Affected surface.** The user's guide's "Run commands the way the code does".
+
+**Practical impact.** Moderate. Every suite testing a build system, a task
+runner or a shell script has this shape, and each one reinvents it.
+
+**Proposed direction.** A documented helper of the shape "spawn this program
+with the shim environment and hand back its result" would cover it, rather than
+a `CommandRunner`-shaped escape hatch. This is a feature request, not a defect;
+it overlaps #419.
+
+**Status.** Not raised separately, because #419 changes the same code and a
+second issue would fragment the discussion.
+
+### U5 — A shim's stdin requirement is buried
+
+**Observed problem.** Migration-guide section 8 files its obligation under
+"code that runs commands with an open stdin pipe". A caller who closes stdin on
+the caller's behalf — as `CommandRunner` did with `stdin=""` — is not covered
+by that description, and discovers the requirement only when a shim hangs.
+
+**Affected surface.** `docs/v0-3-0-migration-guide.md`, section 8, and the
+`Invocation.stdin` field documentation.
+
+**Practical impact.** Low to moderate. It cost this upgrade one diagnostic
+cycle, and the symptom (a `pytest-timeout` failure) points nowhere near the
+cause.
+
+**Proposed direction.** Broaden section 8's "who is affected" to callers of any
+helper that launches a shim, and mention that the failure mode is a hang rather
+than an error.
+
+**Status.** Not raised. It is a note for the section-8 author; the behaviour
+itself is correct and documented in the `Invocation.stdin` field.
+
+### What worked well
+
+Recorded because a postmortem that lists only problems is not evidence about
+the library, it is a complaint.
+
+- The three double kinds and their verification semantics are stated in one
+  short list and behaved exactly as described across the upgrade.
+- The pytest fixture's worker scoping meant `pytest-xdist` needed no changes
+  and produced no flakes in the runs recorded here.
+- The journal survived the upgrade unchanged and is what the Makefile tests
+  read, so their evidence did not need rewriting.
+- The guide's `tested-example` markers gave confidence that the code shown is
+  executed upstream, which is not true of most library documentation.
+- The impact table at the top of the migration guide is the single most useful
+  page: it let 20 of 23 sections be ruled out in minutes.

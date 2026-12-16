@@ -384,30 +384,29 @@ passed would be reported as a failed verification, not a success.
   migration-guide section 8, which the survey classed "Review"; the review
   found a real obligation.
 - The same obligation was latent in `run_script` in
-  `tests/support/build_tools_harness.py`, which spawns `build_tools.py` with
-  no `stdin` argument. Under pytest's default capture the inherited descriptor
-  is `/dev/null`, so the nested shims see EOF and nothing hangs; run with
-  `-s`, the descriptor is the terminal and the shims block. A probe reproduced
-  the hang under `-s` and its absence under default capture on the 0.2.0 pin,
-  so this is not a 0.3.0 regression: it is a latent flake that section 8 asks
-  the suite to remove. `run_script` now passes `stdin=subprocess.DEVNULL`
+  `tests/support/build_tools_harness.py`, which spawns `build_tools.py` with no
+  `stdin` argument. Under pytest's default capture the inherited descriptor is
+  `/dev/null`, so the nested shims see EOF and nothing hangs; run with `-s`,
+  the descriptor is the terminal and the shims block. A probe reproduced the
+  hang under `-s` and its absence under default capture on the 0.2.0 pin, so
+  this is not a 0.3.0 regression: it is a latent flake that section 8 asks the
+  suite to remove. `run_script` now passes `stdin=subprocess.DEVNULL`
   explicitly, which makes the test independent of how the suite is invoked.
 
 - **The 0.3.0 shim imports `uuid` at module scope, and that exposes a
-  `cmd_mox/platform.py` collision.** A shim is `#!/usr/bin/env python3`, so
-  its interpreter is whatever `python3` the caller's `PATH` resolves. When the
-  shim is a symbolic link, at least CPython 3.12 puts the *resolved*
-  directory — the `cmd_mox` package directory — on `sys.path`, so the new
-  top-level `import uuid` reaches `platform` and finds `cmd_mox/platform.py`
-  instead of the standard library module. That module has no `system()`, and
-  the shim dies with `AttributeError: module 'platform' has no attribute
-  'system'` before it reports anything. The 0.2.0 shim imports no module that
-  reaches `platform`, so it ran under the same interpreter. Upstream tracks
-  the collision, and this consequence, as
-  <https://github.com/leynos/cmd-mox/issues/425>.
+  `cmd_mox/platform.py` collision.** A shim is `#!/usr/bin/env python3`, so its
+  interpreter is whatever `python3` the caller's `PATH` resolves. When the shim
+  is a symbolic link, at least CPython 3.12 puts the *resolved* directory — the
+  `cmd_mox` package directory — on `sys.path`, so the new top-level
+  `import uuid` reaches `platform` and finds `cmd_mox/platform.py` instead of
+  the standard library module. That module has no `system()`, and the shim dies
+  with `AttributeError: module 'platform' has no attribute 'system'` before it
+  reports anything. The 0.2.0 shim imports no module that reaches `platform`,
+  so it ran under the same interpreter. Upstream tracks the collision, and this
+  consequence, as <https://github.com/leynos/cmd-mox/issues/425>.
 - The Makefile test modules hit this and the build-tools modules did not,
-  which located the cause: `tests/support/build_tools_harness.py` already puts
-  a `python3` symlink to `sys.executable` on the child's `PATH`, because its
+  which located the cause: `tests/support/build_tools_harness.py` already puts a
+  `python3` symlink to `sys.executable` on the child's `PATH`, because its
   shims need one. The Makefile modules passed the inherited `PATH`, which on
   this host resolves `python3` to `/usr/bin/python3.12`. The fix is the same
   move in `tests/support/make_under_shims.py`, and it is worth having
@@ -432,15 +431,14 @@ passed would be reported as a failed verification, not a success.
 - Decision: keep `uv.lock`'s `revision = 3` rather than accepting the
   `revision = 5` this host's newer uv writes. Rationale: the revision bump is
   uv-version churn unrelated to the upgrade, and `uv lock --check` accepts
-  revision 3. Keeping it makes the lock diff the dependency change alone.
-  Date: 2026-12-16.
+  revision 3. Keeping it makes the lock diff the dependency change alone. Date:
+  2026-12-16.
 - Decision: pin the shim's interpreter in `make_under_shims.py` rather than
   work around the `platform` collision some other way. Rationale: it is the
   technique the build-tools harness already used, it removes the dependency on
   the host's `python3` for any reason, and it leaves the upstream defect to
   upstream. A local `sys.path` hack would have papered over a bug that is
-  upstream's to fix, which the issue's scope control forbids. Date:
-  2026-12-16.
+  upstream's to fix, which the issue's scope control forbids. Date: 2026-12-16.
 
 ## Outcomes & Retrospective
 
