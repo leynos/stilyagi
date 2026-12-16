@@ -95,6 +95,40 @@ def _parent_of(number: str) -> str:
     return number.rpartition(".")[0]
 
 
+def _belongs_to(task: RoadmapTask, width: int, parent: RoadmapTask | None) -> bool:
+    """Return whether a sub-task nests under the task it extends.
+
+    Both grammar rules live here: the sub-task sits one list level in from its
+    task, and its number's parent is that task's number.
+
+    Parameters
+    ----------
+    task : RoadmapTask
+        The sub-task to test.
+    width : int
+        The sub-task's indent width in spaces.
+    parent : RoadmapTask or None
+        The task most recently seen above it, if any.
+
+    Returns
+    -------
+    bool
+        Whether mapsplice would accept the sub-task's placement.
+
+    Examples
+    --------
+    >>> task = RoadmapTask(line=1, number="2.1.3.1", rest="Sub.")
+    >>> parent = RoadmapTask(line=2, number="2.1.3", rest="Task.")
+    >>> _belongs_to(task, 2, parent)
+    True
+    >>> _belongs_to(task, 0, parent)
+    False
+    """
+    if parent is None:
+        return False
+    return width == _SUBTASK_INDENT and parent.number == _parent_of(task.number)
+
+
 def orphaned_subtasks(text: str) -> tuple[RoadmapTask, ...]:
     """Return sub-tasks that mapsplice would reject for having no parent task.
 
@@ -134,12 +168,6 @@ def orphaned_subtasks(text: str) -> tuple[RoadmapTask, ...]:
         if not _is_subtask(task.number):
             # A task at task level; sub-tasks that follow it belong to it.
             parent = task
-        else:
-            belongs = (
-                width == _SUBTASK_INDENT
-                and parent is not None
-                and parent.number == _parent_of(task.number)
-            )
-            if not belongs:
-                offenders.append(task)
+        elif not _belongs_to(task, width, parent):
+            offenders.append(task)
     return tuple(offenders)
