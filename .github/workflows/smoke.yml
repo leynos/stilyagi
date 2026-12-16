@@ -124,7 +124,9 @@ jobs:
         run: |
           set -euxo pipefail
           bun install --no-progress --global @mermaid-js/mermaid-cli@11.9.0
-          bun x @puppeteer/browsers browsers install chrome-headless-shell
+          # Pin the browser installer: v3 dropped the `browsers` subcommand, so
+          # an unpinned `bun x` broke this step once v3 was published.
+          bun x @puppeteer/browsers@2.10.10 install chrome-headless-shell
           mmdc --version
 
       - name: Install Nixie
