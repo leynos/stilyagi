@@ -356,8 +356,18 @@ passed would be reported as a failed verification, not a success.
 - [x] EP-M3 `CommandRunner` replaced (2026-12-16): route A (plain subprocess
   under the fixture's shim `PATH`) kept; route B (a `passthrough()` spy on
   `make`) rejected because it replaces the subject of the test.
-- [ ] EP-M4 Pinned, migrated, all gates green
-- [ ] EP-M5 Performance measured
+- [~] EP-M4 Pinned and migrated (2026-12-16): `cmd-mox==0.3.0b1` pinned and
+  locked, the migration applied, the import guard added, and every
+  Python-side gate green — `make check-fmt`, `make markdownlint`,
+  Interrogate at 100%, Pylint and the df12 messages on every changed file, the
+  Python doctests, and the six CmdMox modules (49 tests) plus the guard (304
+  tests). The Rust-side gates (`make lint`, `make typecheck`, `make test`) are
+  outstanding because this host has held a full compile pool throughout; they
+  are the reason this milestone is not complete.
+- [~] EP-M5 Performance measured in part (2026-12-16): the baseline is exact;
+  the post-upgrade comparison is not, because the host was saturated. The
+  limitation and the one isolating measurement (`test_maturin_build.py` at
+  948 s with no CmdMox involved) are recorded in the postmortem.
 - [ ] EP-M6 Postmortem complete and PR merged
 
 ## Surprises & Discoveries

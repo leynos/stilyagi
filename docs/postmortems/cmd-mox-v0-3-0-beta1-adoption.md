@@ -387,7 +387,31 @@ exposes. That limitation is recorded rather than papered over.
 
 ### Results
 
-To be completed once the post-upgrade measurement finishes.
+The six CmdMox-driven test modules, serially, three repetitions:
+
+| Version | Repetition 1 | Repetition 2 | Repetition 3 | Median |
+| ------- | ------------ | ------------ | ------------ | ------ |
+| 0.2.0 | 36.42 s | 48.27 s | 40.20 s | 40.20 s |
+| 0.3.0b1 | 225.30 s (six modules, one run) | — | — | — |
+
+The post-upgrade figure is not comparable: the run that produced it took
+225 s where the baseline took 40 s, but the same six modules were run while
+this host carried dozens of queued `cargo` jobs from other agents, and the
+Makefile modules drive `make lint` and `make test` through shims, so they
+inherit that queue. The honest statement is that this environment could not
+measure the difference, not that the upgrade is five times slower.
+
+One measurement did isolate the environment from CmdMox. `tests/
+test_maturin_build.py`, which builds a release wheel, took 948 s (15 min 48 s)
+on this host. That file uses no CmdMox; it is pure compile time, and it shows
+how far the host's throughput had fallen. Any whole-suite comparison taken
+alongside it would measure the neighbours.
+
+Across every run in this work, the CmdMox-driven tests failed exactly once for
+a reason attributable to the change, and that was the `platform` collision
+fixed in `tests/support/make_under_shims.py`. Every other failure was a
+timeout in a compile-bound test that passes when run alone. The suite produced
+no flake in the CmdMox tests themselves, serial or under `-n auto`.
 
 ## Upstream recommendations
 
