@@ -120,23 +120,11 @@ jobs:
         with:
           bun-version: "1.2.21"
 
-      - name: Install Mermaid CLI
-        run: |
-          set -euxo pipefail
-          bun install --no-progress --global @mermaid-js/mermaid-cli@11.9.0
-          bun x @puppeteer/browsers browsers install chrome-headless-shell
-          mmdc --version
-
       - name: Install Nixie
-        run: |
-          uv tool install nixie-cli==1.0.0
-
-      - name: Install mdtablefix
-        # `make check-fmt` runs `mdtablefix --check --git`; 0.6.0 is the
-        # first release with `--check` and `--git`.
-        uses: leynos/shared-actions/.github/actions/install-mdtablefix@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+        uses: leynos/shared-actions/.github/actions/install-nixie@2d901a5632dcd7540800be299ce56f3251945a21
         with:
-          version: "0.6.1"
+          nixie-version: ${{ env.NIXIE_CLI_VERSION }}
+          merman-version: ${{ env.MERMAN_CLI_VERSION }}
 
       - name: Check formatting
         run: make check-fmt

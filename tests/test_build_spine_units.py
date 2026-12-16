@@ -356,7 +356,6 @@ def test_makefile_nixie_target_uses_shared_markdown_file_list(
     nixie_lines = [line for line in recipe if "$(NIXIE)" in line]
     assert len(nixie_lines) == 1, "nixie target no longer has one NIXIE command"
     check("$(MD_FILES_FIND)" in nixie_lines[0], "Markdown list missing")
-    assert "--no-sandbox" in nixie_lines[0], "nixie no longer runs without sandboxing"
 
 
 def test_makefile_tools_docs_target_checks_documentation_tools(
