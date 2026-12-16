@@ -23,6 +23,8 @@ from tests.support.concordat_manifest import (
     DECLARATION_NAME,
     declared_surfaces,
     read_declared_surfaces,
+)
+from tests.support.concordat_workspace import (
     workspace_member_manifests,
 )
 from tests.support.errors import ReadingError

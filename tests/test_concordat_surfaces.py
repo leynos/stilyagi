@@ -24,8 +24,10 @@ import pytest
 from tests.conftest import REPOSITORY_ROOT
 from tests.support.concordat_manifest import (
     DECLARATION_NAME,
-    declares,
     read_declared_surfaces,
+)
+from tests.support.concordat_workspace import (
+    declares,
     workspace_member_manifests,
 )
 
