@@ -211,7 +211,7 @@ fn ir_contract_violations(parsed: &serde_json::Value) -> Vec<&'static str> {
         .is_some_and(serde_json::Value::is_array);
 
     [
-        (has_schema_version, "schema_version must be 1.1.0"),
+        (has_schema_version, "schema_version must be 1.2.0"),
         (has_document_object, "document must be an object"),
         (line_index_starts_at_zero, "line_index must start at 0"),
         (has_regions_array, "regions must be an array"),
