@@ -20,7 +20,7 @@ if typ.TYPE_CHECKING:
 
 
 def header_value(headers: dict[str, list[str]], key: str) -> str | None:
-    """Return the first parsed metadata header value for key."""
+    """Return the first value for a metadata header key, or None if absent."""
     values = headers.get(key)
     return values[0] if values else None
 
@@ -51,7 +51,7 @@ def parse_headers(lines: cabc.Iterable[str]) -> dict[str, list[str]]:
 
 
 def parse_metadata(raw_metadata: str) -> dict[str, object]:
-    """Parse wheel METADATA into the reviewed snapshot shape."""
+    """Parse the reviewed wheel METADATA headers, folding continuation lines."""
     headers = parse_headers(raw_metadata.splitlines())
 
     return {

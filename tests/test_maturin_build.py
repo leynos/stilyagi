@@ -184,7 +184,7 @@ def _maturin_module_available() -> bool:
 
 
 def _normalize_wheel_entry(name: str) -> str:
-    """Normalize one wheel archive entry for stable snapshots."""
+    """Normalize a recognized wheel entry, leaving other names unchanged."""
     if _EXTENSION_MODULE_RE.match(name):
         return "stilyagi/_stilyagi_rs.cpython-<platform>.<ext>"
     if "/sboms/" in name:
@@ -202,7 +202,7 @@ def _normalize_wheel_tag(tag: str) -> str:
 
 
 def _locate_dist_info_wheel(entry_names: list[str]) -> str:
-    """Return the WHEEL metadata entry from a built wheel archive."""
+    """Return the first .dist-info/WHEEL entry name, refusing a list without one."""
     wheel_name = next(
         (name for name in entry_names if name.endswith(".dist-info/WHEEL")),
         None,
@@ -236,7 +236,7 @@ def _extract_wheel_line_fields(
 def _parse_wheel_header(
     wheel_payload: str, whl_path: pathlib.Path
 ) -> tuple[str, str, list[str]]:
-    """Extract generator version, Root-Is-Purelib, and tags from WHEEL metadata."""
+    """Extract the maturin version, Root-Is-Purelib, and sorted normalized tags."""
     generator_match = _GENERATOR_RE.search(wheel_payload)
     if generator_match is None:
         msg = f"Could not parse maturin generator from WHEEL metadata: {whl_path}"
