@@ -109,13 +109,13 @@ passes because its assertions no longer run is indistinguishable from one that
 passes because the code is right. Five seeded faults were applied to the
 upgraded tree, one at a time, each reverted immediately:
 
-| Fault | Test that must fail | Observed |
-| ----- | ------------------- | -------- |
-| Delete the doctest phase from the `test` recipe | `test_the_test_recipe_runs_both_pytest_phases` | `expected the doctest pytest phase to run` |
-| Drop `tests/support` from the doctest phase's paths | `test_the_test_recipe_runs_both_pytest_phases` | `expected the doctest phase to name both paths` |
-| Join the two pytest phases with `;` instead of `&&` | `test_a_failing_unit_phase_stops_the_recipe` | `expected make test to fail when the unit suite fails` |
-| Swap the df12 Pylint and ambrleaks recipe lines | `test_lint_recipe_executes_df12_tools_before_rust_checks` | `expected df12 Pylint and ambrleaks before every Rust lint stage` |
-| Re-import `cmd_mox.command_runner.CommandRunner` into a test module | `test_every_cmd_mox_import_uses_a_documented_module` | `imports undocumented CmdMox module(s) ['cmd_mox.command_runner']` |
+| Fault                                                               | Test that must fail                                       | Observed                                                           |
+| ------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------ |
+| Delete the doctest phase from the `test` recipe                     | `test_the_test_recipe_runs_both_pytest_phases`            | `expected the doctest pytest phase to run`                         |
+| Drop `tests/support` from the doctest phase's paths                 | `test_the_test_recipe_runs_both_pytest_phases`            | `expected the doctest phase to name both paths`                    |
+| Join the two pytest phases with `;` instead of `&&`                 | `test_a_failing_unit_phase_stops_the_recipe`              | `expected make test to fail when the unit suite fails`             |
+| Swap the df12 Pylint and ambrleaks recipe lines                     | `test_lint_recipe_executes_df12_tools_before_rust_checks` | `expected df12 Pylint and ambrleaks before every Rust lint stage`  |
+| Re-import `cmd_mox.command_runner.CommandRunner` into a test module | `test_every_cmd_mox_import_uses_a_documented_module`      | `imports undocumented CmdMox module(s) ['cmd_mox.command_runner']` |
 
 Each failure names the contract that was broken rather than a traceback, so
 each is evidence that the assertion ran and read the real journal. The first
@@ -125,10 +125,10 @@ strongest single statement that the migration preserved behaviour.
 
 A fifth fault was tried and *passed*, and the reason is worth recording: remove
 the shim directory from the `PATH` this repository's helper builds, and the
-Makefile tests still pass, because CmdMox's pytest fixture has already prepended
-its own directory. That is the documented mechanism working, not a gap, and it
-is why the helper restates the shim directory only as a guard rather than as the
-mechanism.
+Makefile tests still pass, because CmdMox's pytest fixture has already
+prepended its own directory. That is the documented mechanism working, not a
+gap, and it is why the helper restates the shim directory only as a guard
+rather than as the mechanism.
 
 ## Documentation
 
@@ -355,12 +355,12 @@ rather than growing it.
 
 ### Methodology
 
-The measured workload is the six test modules that drive CmdMox directly,
-run serially through `/tmp/issue339-bench.py` (three repetitions, median
-reported), with the Rust extension already installed so no compiler work falls
-inside the measured window. The same script, the same host and the same
-interpreter were used before and after; only the pinned CmdMox version and the
-test modules changed.
+The measured workload is the six test modules that drive CmdMox directly, run
+serially through `/tmp/issue339-bench.py` (three repetitions, median reported),
+with the Rust extension already installed so no compiler work falls inside the
+measured window. The same script, the same host and the same interpreter were
+used before and after; only the pinned CmdMox version and the test modules
+changed.
 
 The four Makefile modules were also run on their own, because they are the ones
 whose mechanism changed: before, `make` ran through `CommandRunner`; after,
@@ -389,29 +389,29 @@ exposes. That limitation is recorded rather than papered over.
 
 The six CmdMox-driven test modules, serially, three repetitions:
 
-| Version | Repetition 1 | Repetition 2 | Repetition 3 | Median |
-| ------- | ------------ | ------------ | ------------ | ------ |
-| 0.2.0 | 36.42 s | 48.27 s | 40.20 s | 40.20 s |
-| 0.3.0b1 | 225.30 s (six modules, one run) | — | — | — |
+| Version | Repetition 1                    | Repetition 2 | Repetition 3 | Median  |
+| ------- | ------------------------------- | ------------ | ------------ | ------- |
+| 0.2.0   | 36.42 s                         | 48.27 s      | 40.20 s      | 40.20 s |
+| 0.3.0b1 | 225.30 s (six modules, one run) | —            | —            | —       |
 
-The post-upgrade figure is not comparable: the run that produced it took
-225 s where the baseline took 40 s, but the same six modules were run while
-this host carried dozens of queued `cargo` jobs from other agents, and the
-Makefile modules drive `make lint` and `make test` through shims, so they
-inherit that queue. The honest statement is that this environment could not
-measure the difference, not that the upgrade is five times slower.
+The post-upgrade figure is not comparable: the run that produced it took 225 s
+where the baseline took 40 s, but the same six modules were run while this host
+carried dozens of queued `cargo` jobs from other agents, and the Makefile
+modules drive `make lint` and `make test` through shims, so they inherit that
+queue. The honest statement is that this environment could not measure the
+difference, not that the upgrade is five times slower.
 
-One measurement did isolate the environment from CmdMox. `tests/
-test_maturin_build.py`, which builds a release wheel, took 948 s (15 min 48 s)
-on this host. That file uses no CmdMox; it is pure compile time, and it shows
-how far the host's throughput had fallen. Any whole-suite comparison taken
-alongside it would measure the neighbours.
+One measurement did isolate the environment from CmdMox.
+`tests/ test_maturin_build.py`, which builds a release wheel, took 948 s (15
+min 48 s) on this host. That file uses no CmdMox; it is pure compile time, and
+it shows how far the host's throughput had fallen. Any whole-suite comparison
+taken alongside it would measure the neighbours.
 
 Across every run in this work, the CmdMox-driven tests failed exactly once for
 a reason attributable to the change, and that was the `platform` collision
-fixed in `tests/support/make_under_shims.py`. Every other failure was a
-timeout in a compile-bound test that passes when run alone. The suite produced
-no flake in the CmdMox tests themselves, serial or under `-n auto`.
+fixed in `tests/support/make_under_shims.py`. Every other failure was a timeout
+in a compile-bound test that passes when run alone. The suite produced no flake
+in the CmdMox tests themselves, serial or under `-n auto`.
 
 ## Upstream recommendations
 
