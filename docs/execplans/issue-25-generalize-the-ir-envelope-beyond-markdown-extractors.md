@@ -273,12 +273,17 @@ the ~700-line working estimate.
       `shadow_reuse` bindings in `region.rs` and one `option_if_let_else` in
       `reject_duplicate`. A matching shadow in the Markdown adapter's
       `OriginNodeInvalid` arm was fixed too.
-- [ ] (2026-12-16) Pending: Clippy on `stilyagi-markdown`,
-      `stilyagi-tree-sitter`, and `stilyagi-extract`; the Rust `cargo check`
-      in `make typecheck`; `make test`; and `make lint`'s Whitaker and
-      df12-Pylint stages. All queue behind a compile pool at capacity 4 with
-      roughly 300–500 waiting requests from other agents. The df12-Pylint
-      stage also needs the shared uv cache lock.
+- [x] (2026-12-16) Clippy on `stilyagi-markdown` clean after replacing a
+      `match origin` with `origin.map_or_else(...)`. `stilyagi-markdown` and
+      `stilyagi-extract` libraries compile.
+- [ ] (2026-12-16) The `stilyagi-extract` integration-test clippy first found
+      four findings in `tests/extract/hydration.rs` (non-const fn, two
+      `expect()` calls and one indexing assignment in the payload helper). All
+      fixed by making the helper fallible and `producer_source` const. The
+      confirming `cargo clippy -p stilyagi-extract --all-targets` is blocked on
+      `rust-analyzer`'s build-directory lock, which it held for 12+ minutes.
+- [ ] (2026-12-16) Still to run: `make typecheck`'s Rust `cargo check`,
+      `make test`, and `make lint`'s Whitaker and df12-Pylint stages.
 - [ ] `EP-M4` Remaining gate sequence, in this order, captured with `tee` under
       `/tmp/<action>-stilyagi-<branch>.out`: `make check-fmt`, `make
       typecheck`, `make lint`, `make test`, `make markdownlint`, `make nixie`.
