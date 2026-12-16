@@ -10,17 +10,6 @@ use rstest::rstest;
 use serde_json::Value;
 use stilyagi_extract::{ExtractSyntax, extract_document, hydrate_ir_json};
 
-/// Failure modes preparing a schema-version test payload.
-#[derive(Debug)]
-enum PayloadError {
-    /// The canonical IR was not valid JSON.
-    Parse(serde_json::Error),
-    /// The canonical IR was not an object, so it has no schema field.
-    NotAnObject,
-    /// The rewritten value failed to serialize.
-    Serialize(serde_json::Error),
-}
-
 /// Source text for each producer's smallest representative input.
 const fn producer_source(syntax: ExtractSyntax) -> &'static str {
     match syntax {
@@ -30,17 +19,15 @@ const fn producer_source(syntax: ExtractSyntax) -> &'static str {
     }
 }
 
-/// Rewrite the canonical document's schema version.
-fn with_schema_version(canonical_json: &str, version: &str) -> Result<String, PayloadError> {
-    let mut payload: Value = serde_json::from_str(canonical_json).map_err(PayloadError::Parse)?;
-    let Value::Object(fields) = &mut payload else {
-        return Err(PayloadError::NotAnObject);
-    };
+/// Rewrite the canonical document's schema version, or `None` on bad input.
+fn with_schema_version(canonical_json: &str, version: &str) -> Option<String> {
+    let mut payload: Value = serde_json::from_str(canonical_json).ok()?;
+    let fields = payload.as_object_mut()?;
     fields.insert(
         "schema_version".to_owned(),
         Value::String(version.to_owned()),
     );
-    serde_json::to_string(&payload).map_err(PayloadError::Serialize)
+    serde_json::to_string(&payload).ok()
 }
 
 #[rstest]
@@ -77,7 +64,7 @@ fn canonical_ir_from_every_producer_hydrates_back(#[case] syntax: ExtractSyntax)
 #[case::previous_minor("1.0.0")]
 #[case::current_minor("1.2.0")]
 #[case::next_minor("1.9.0")]
-fn same_major_schema_versions_hydrate(#[case] version: &str) -> Result<(), PayloadError> {
+fn same_major_schema_versions_hydrate(#[case] version: &str) {
     let extracted =
         extract_document("# Heading\n", ExtractSyntax::Markdown).expect("Markdown should extract");
     let canonical_json = with_schema_version(
@@ -87,20 +74,20 @@ fn same_major_schema_versions_hydrate(#[case] version: &str) -> Result<(), Paylo
             .to_canonical_json()
             .expect("canonical IR should serialize"),
         version,
-    )?;
+    )
+    .expect("canonical IR should rewrite");
 
     assert!(
         hydrate_ir_json(&canonical_json).is_ok(),
         "a same-major schema version ({version}) must hydrate per RFC 0001 §9"
     );
-    Ok(())
 }
 
 #[rstest]
 #[case::older_major("0.9.0")]
 #[case::newer_major("2.0.0")]
 #[case::unparsable_major("current")]
-fn other_major_schema_versions_are_rejected(#[case] version: &str) -> Result<(), PayloadError> {
+fn other_major_schema_versions_are_rejected(#[case] version: &str) {
     let extracted =
         extract_document("# Heading\n", ExtractSyntax::Markdown).expect("Markdown should extract");
     let canonical_json = with_schema_version(
@@ -110,11 +97,11 @@ fn other_major_schema_versions_are_rejected(#[case] version: &str) -> Result<(),
             .to_canonical_json()
             .expect("canonical IR should serialize"),
         version,
-    )?;
+    )
+    .expect("canonical IR should rewrite");
 
     assert!(
         hydrate_ir_json(&canonical_json).is_err(),
         "schema version {version:?} has an incompatible major and must be rejected"
     );
-    Ok(())
 }
