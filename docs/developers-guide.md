@@ -52,7 +52,9 @@ The minimum local setup is:
 - `whitaker`, installed with `whitaker-installer --cranelift` (see section
   6f-bis for why the flag is there)
 - `markdownlint-cli2`
-- `nixie`
+- `nixie` 1.1.0 and `merman-cli` 0.7.0 on `PATH`; `make nixie` uses the
+  Merman renderer, so no browser is needed and a missing `merman-cli` fails the
+  target (CI installs both through the shared `install-nixie` action)
 
 On a new machine run the build-tools installer once, before the first build:
 
@@ -2925,7 +2927,7 @@ Their responsibilities are:
     on `make spelling`, which runs the gate pinned by the Makefile
     `TYPOS_CONFIG_BUILDER_VERSION` variable through `uv tool run`
 - `make nixie`
-  - validate Mermaid diagrams in Markdown files
+  - validate Mermaid diagrams in Markdown files with `nixie --renderer merman`
 - `make lint`
   - run Ruff 0.16.4 checks through the pinned `RUFF` Makefile command
   - run Interrogate docstring-coverage checks requiring 100% coverage over
