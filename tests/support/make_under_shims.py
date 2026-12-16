@@ -35,6 +35,7 @@ import os
 import pathlib
 import shutil
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - runs the repository's own Makefile under a shim-only PATH.
+import sys
 import typing as typ
 
 from tests.support.assertions import assert_with_context
@@ -51,6 +52,41 @@ REPOSITORY_ROOT = pathlib.Path(__file__).resolve().parents[2]
 #: which takes a few seconds; sixty is a generous ceiling that still fails a
 #: deadlock rather than letting `pytest-timeout` end the test opaquely.
 MAKE_TIMEOUT = 60.0
+
+
+def shim_interpreter(home: pathlib.Path) -> pathlib.Path:
+    """Return a directory holding a `python3` that can run a shim.
+
+    A CmdMox shim is `#!/usr/bin/env python3`, so the interpreter it gets
+    depends on the `PATH` its caller passes. Under CmdMox 0.3.0 a shim also
+    imports `uuid` at module scope, and `uuid` imports the standard library's
+    `platform`. When the shim is a symbolic link, the interpreter puts the
+    link's resolved directory on `sys.path`, which is `cmd_mox/` itself, and
+    `cmd_mox/platform.py` then answers `import platform` with a module that
+    has no `system()`; the shim dies before it reports anything. Upstream
+    tracks the collision as
+    <https://github.com/leynos/cmd-mox/issues/425>.
+
+    The project interpreter does not exhibit the collision, and pinning the
+    shim to it is worth doing regardless: a `python3` from the host might be
+    any version, while the shims and the test share one.
+
+    Parameters
+    ----------
+    home
+        A per-test directory to create the link in.
+
+    Returns
+    -------
+    pathlib.Path
+        A directory holding `python3`, to place on `PATH` ahead of the host's.
+    """
+    support = home.parent / "shim-interpreter"
+    support.mkdir(parents=True, exist_ok=True)
+    link = support / "python3"
+    if not link.exists():
+        link.symlink_to(sys.executable)
+    return support
 
 
 def resolve_shim_dir(cmd_mox: CmdMox, *, reader: str) -> pathlib.Path:
@@ -121,9 +157,16 @@ def run_make(cmd_mox: CmdMox, run: MakeRun) -> subprocess.CompletedProcess[str]:
     # The fixture already prepends the shim directory, but restating it keeps
     # the helper honest if a future CmdMox release stops doing so: a target
     # that quietly fell through to real tools would pass for the wrong reason.
-    path_entries = environment.get("PATH", "").split(os.pathsep)
-    if str(shim_dir) not in path_entries:
-        environment["PATH"] = os.pathsep.join([str(shim_dir), *path_entries])
+    path_entries = [
+        entry
+        for entry in environment.get("PATH", "").split(os.pathsep)
+        if entry and entry != str(shim_dir)
+    ]
+    environment["PATH"] = os.pathsep.join([
+        str(shim_dir),
+        str(shim_interpreter(run.home)),
+        *path_entries,
+    ])
 
     assignments = [f"{name}={value}" for name, value in run.variables.items()]
     return subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - fixed argv: the real make and this repository's Makefile.

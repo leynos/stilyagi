@@ -393,6 +393,27 @@ passed would be reported as a failed verification, not a success.
   the suite to remove. `run_script` now passes `stdin=subprocess.DEVNULL`
   explicitly, which makes the test independent of how the suite is invoked.
 
+- **The 0.3.0 shim imports `uuid` at module scope, and that exposes a
+  `cmd_mox/platform.py` collision.** A shim is `#!/usr/bin/env python3`, so
+  its interpreter is whatever `python3` the caller's `PATH` resolves. When the
+  shim is a symbolic link, at least CPython 3.12 puts the *resolved*
+  directory — the `cmd_mox` package directory — on `sys.path`, so the new
+  top-level `import uuid` reaches `platform` and finds `cmd_mox/platform.py`
+  instead of the standard library module. That module has no `system()`, and
+  the shim dies with `AttributeError: module 'platform' has no attribute
+  'system'` before it reports anything. The 0.2.0 shim imports no module that
+  reaches `platform`, so it ran under the same interpreter. Upstream tracks
+  the collision, and this consequence, as
+  <https://github.com/leynos/cmd-mox/issues/425>.
+- The Makefile test modules hit this and the build-tools modules did not,
+  which located the cause: `tests/support/build_tools_harness.py` already puts
+  a `python3` symlink to `sys.executable` on the child's `PATH`, because its
+  shims need one. The Makefile modules passed the inherited `PATH`, which on
+  this host resolves `python3` to `/usr/bin/python3.12`. The fix is the same
+  move in `tests/support/make_under_shims.py`, and it is worth having
+  independently: the shims and the test then share one interpreter rather than
+  whatever the host offers.
+
 ## Decision Log
 
 - Decision: vendor both guides rather than linking to GitHub. Rationale: the
@@ -413,6 +434,13 @@ passed would be reported as a failed verification, not a success.
   uv-version churn unrelated to the upgrade, and `uv lock --check` accepts
   revision 3. Keeping it makes the lock diff the dependency change alone.
   Date: 2026-12-16.
+- Decision: pin the shim's interpreter in `make_under_shims.py` rather than
+  work around the `platform` collision some other way. Rationale: it is the
+  technique the build-tools harness already used, it removes the dependency on
+  the host's `python3` for any reason, and it leaves the upstream defect to
+  upstream. A local `sys.path` hack would have papered over a bug that is
+  upstream's to fix, which the issue's scope control forbids. Date:
+  2026-12-16.
 
 ## Outcomes & Retrospective
 
