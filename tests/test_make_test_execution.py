@@ -12,22 +12,20 @@ its position after `&&` in a recipe whose earlier half is a full test
 suite, and the only thing propagating a failure is that same `&&`.
 """
 
-import os
-import pathlib
-import shutil
 import typing as typ
 
-from cmd_mox import Invocation
-from cmd_mox.command_runner import CommandRunner
-
 from tests.support.assertions import assert_with_context
+from tests.support.make_under_shims import (
+    is_preflight,
+    run_make_test,
+)
 
 pytest_plugins = ("cmd_mox.pytest_plugin",)
 
 if typ.TYPE_CHECKING:
-    from cmd_mox import CmdMox
+    import pathlib
 
-REPOSITORY_ROOT = pathlib.Path(__file__).resolve().parents[1]
+    from cmd_mox import CmdMox, Invocation
 
 
 def _pytest_phase_indices(
@@ -42,35 +40,6 @@ def _pytest_phase_indices(
     unit = next((index for index, doctest in phases if not doctest), None)
     doctest = next((index for index, doctest in phases if doctest), None)
     return unit, doctest
-
-
-def _make_test_invocation(
-    cmd_mox: CmdMox, *, extra: tuple[str, ...] = (), target: str = "test"
-) -> Invocation:
-    """Return a `make` invocation of *target* with every tool pointed at a shim."""
-    shim_dir = cmd_mox.environment.shim_dir
-    assert isinstance(shim_dir, pathlib.Path), "expected cmd-mox command shims"
-    make = shutil.which("make")
-    assert_with_context(make is not None, "expected make executable")
-    return Invocation(
-        command=typ.cast("str", make),
-        args=[
-            "--directory",
-            str(REPOSITORY_ROOT),
-            "--no-print-directory",
-            f"UV={shim_dir / 'uv'}",
-            f"CARGO={shim_dir / 'cargo'}",
-            f"WHITAKER={shim_dir / 'whitaker'}",
-            # The recipe resolves its interpreter in shell rather than
-            # through a Make variable, so the resolution itself is what
-            # has to be overridden to reach a shim.
-            f"RESOLVE_VENV_PYTHON=VENV_PYTHON={shim_dir / 'python'}",
-            *extra,
-            target,
-        ],
-        stdin="",
-        env={},
-    )
 
 
 class TestMakeTestExecution:
@@ -104,11 +73,8 @@ class TestMakeTestExecution:
         for command in ("uv", "cargo", "rustfmt", "whitaker", "python"):
             cmd_mox.spy(command).returns()
 
-        response = CommandRunner(cmd_mox.environment).run(
-            _make_test_invocation(cmd_mox),
-            dict(os.environ, HOME=str(tmp_path / "home")),
-        )
-        assert_with_context(response.exit_code == 0, response.stderr)
+        response = run_make_test(cmd_mox, tmp_path / "home")
+        assert_with_context(response.returncode == 0, response.stderr)
 
         unit, doctest = _pytest_phase_indices(tuple(cmd_mox.journal))
         assert_with_context(unit is not None, "expected the unit pytest phase to run")
@@ -159,12 +125,9 @@ class TestMakeTestExecution:
             cmd_mox.spy(command).returns()
         cmd_mox.spy("python").runs(fails_the_unit_phase)
 
-        response = CommandRunner(cmd_mox.environment).run(
-            _make_test_invocation(cmd_mox),
-            dict(os.environ, HOME=str(tmp_path / "home")),
-        )
+        response = run_make_test(cmd_mox, tmp_path / "home")
         assert_with_context(
-            response.exit_code != 0,
+            response.returncode != 0,
             "expected `make test` to fail when the unit suite fails",
         )
 
@@ -175,16 +138,6 @@ class TestMakeTestExecution:
             "expected no doctest phase after a failing unit suite; the failure was "
             "run past rather than propagated",
         )
-
-
-def _is_preflight(invocation: Invocation) -> bool:
-    """Report whether a call is the build-tools preflight."""
-    return invocation.command == "uv" and invocation.args == [
-        "run",
-        "--script",
-        "scripts/build_tools.py",
-        "check",
-    ]
 
 
 def _is_compilation(invocation: Invocation) -> bool:
@@ -213,14 +166,11 @@ class TestMakeTestPreflight:
         for command in ("uv", "cargo", "rustfmt", "whitaker", "python"):
             cmd_mox.spy(command).returns()
 
-        response = CommandRunner(cmd_mox.environment).run(
-            _make_test_invocation(cmd_mox),
-            dict(os.environ, HOME=str(tmp_path / "home")),
-        )
-        assert_with_context(response.exit_code == 0, response.stderr)
+        response = run_make_test(cmd_mox, tmp_path / "home")
+        assert_with_context(response.returncode == 0, response.stderr)
 
         journal = tuple(cmd_mox.journal)
-        preflight = next((i for i, c in enumerate(journal) if _is_preflight(c)), None)
+        preflight = next((i for i, c in enumerate(journal) if is_preflight(c)), None)
         first_compile = next(
             (i for i, c in enumerate(journal) if _is_compilation(c)), None
         )
@@ -238,7 +188,7 @@ class TestMakeTestPreflight:
 
         def fails_the_preflight(invocation: Invocation) -> tuple[str, str, int]:
             """Fail only the preflight, leaving every other `uv` call alone."""
-            if _is_preflight(invocation):
+            if is_preflight(invocation):
                 return ("", "build-tools: mold is missing", 1)
             return ("", "", 0)
 
@@ -246,12 +196,9 @@ class TestMakeTestPreflight:
             cmd_mox.spy(command).returns()
         cmd_mox.spy("uv").runs(fails_the_preflight)
 
-        response = CommandRunner(cmd_mox.environment).run(
-            _make_test_invocation(cmd_mox),
-            dict(os.environ, HOME=str(tmp_path / "home")),
-        )
+        response = run_make_test(cmd_mox, tmp_path / "home")
 
-        assert_with_context(response.exit_code != 0, "expected `make test` to fail")
+        assert_with_context(response.returncode != 0, "expected `make test` to fail")
         compiled = [c for c in cmd_mox.journal if _is_compilation(c)]
         assert_with_context(
             not compiled, f"compiled after a failed preflight: {compiled}"

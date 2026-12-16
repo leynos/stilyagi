@@ -8,13 +8,10 @@ evidence: both doctest passes run, neither unit suite does, and a failing
 Rust doctest ends the target before the Python pass.
 """
 
-import os
 import typing as typ
 
-from cmd_mox.command_runner import CommandRunner
-
 from tests.support.assertions import assert_with_context
-from tests.test_make_test_execution import _is_preflight, _make_test_invocation
+from tests.support.make_under_shims import is_preflight, run_make_test
 
 pytest_plugins = ("cmd_mox.pytest_plugin",)
 
@@ -55,11 +52,7 @@ def _is_pytest(invocation: Invocation, *, doctest: bool) -> bool:
 
 def _run_test_doc(cmd_mox: CmdMox, tmp_path: pathlib.Path) -> int:
     """Run `make test-doc` against the shims and return its exit code."""
-    response = CommandRunner(cmd_mox.environment).run(
-        _make_test_invocation(cmd_mox, target="test-doc"),
-        dict(os.environ, HOME=str(tmp_path / "home")),
-    )
-    return response.exit_code
+    return run_make_test(cmd_mox, tmp_path / "home", target="test-doc").returncode
 
 
 class TestMakeTestDocExecution:
@@ -163,7 +156,7 @@ class TestMakeTestDocPreflight:
         assert_with_context(_run_test_doc(cmd_mox, tmp_path) == 0, "expected a pass")
 
         journal = tuple(cmd_mox.journal)
-        preflight = next((i for i, c in enumerate(journal) if _is_preflight(c)), None)
+        preflight = next((i for i, c in enumerate(journal) if is_preflight(c)), None)
         doctest = next((i for i, c in enumerate(journal) if _is_rust_doctest(c)), None)
         assert_with_context(preflight is not None, "expected the preflight to run")
         assert_with_context(doctest is not None, "expected the Rust doctest pass")

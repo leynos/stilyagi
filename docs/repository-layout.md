@@ -198,6 +198,14 @@ rule-engine-facing runtime.
   - Maintainer and reviewer documentation.
   - Holds the documentation index, style guide, developer guide, design
     document, and other long-lived reference material.
+  - Files named `cmd-mox-*.md`, `rstest-bdd-users-guide.md` and the Rust
+    testing guides are generated imports from another project. Their first
+    paragraph records the upstream tag they came from; a refresh re-runs the
+    generating tool rather than editing the file.
+- `docs/postmortems/`
+  - Evidence-led reviews of a completed change: what it cost, what it
+    revealed, and what should change next time. A postmortem describes the
+    tree at the time it was written and is not updated afterwards.
 - `docs/execplans/`
   - Living execution plans for scoped pieces of work that need explicit
     approval, milestones, and validation notes before implementation.

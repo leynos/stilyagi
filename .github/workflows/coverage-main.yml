@@ -16,7 +16,8 @@ name: Coverage (main)
 # saved on main are readable by every pull-request run, so the baseline
 # written here is the one every pull request's ratchet compares
 # against. smoke.yml's generate-coverage selection therefore has to
-# match the one below field for field.
+# match the one below field for field: the output path, the format, the
+# runner, the Python source scope and the feature set.
 #
 # workflow_dispatch lets the upload be re-run on demand: merges performed
 # by the automerge workflow's GITHUB_TOKEN do not fire push-event
@@ -124,7 +125,8 @@ jobs:
       - name: Generate coverage
         # The selection here is the baseline every pull request's ratchet
         # is measured against, so smoke.yml's must match it field for
-        # field.
+        # field: the output path, the format, the runner, the Python
+        # source scope and the feature set.
         # The coverage route, which excludes the development standard. An
         # assigned `RUSTFLAGS` displaces `.cargo/config.toml`'s `-Zthreads=8`
         # and mold, and instrumentation is added on top of it; the action
@@ -139,6 +141,13 @@ jobs:
           output-path: coverage.xml
           format: cobertura
           use-cargo-nextest: 'true'
+          # The Python scope, so SlipCover measures the package and not the
+          # test files. It has to match smoke.yml's value: the baseline this
+          # step writes and the pull-request lane's measurement must share a
+          # denominator. Changing it moves the baseline once, because the
+          # test lines it removes were the part of the total that moved with
+          # the tests rather than with the package.
+          python-source: python/stilyagi
           with-ratchet: 'true'
           # `coverage-baseline` saves the baseline on Ubicloud, where the
           # pull-request lane reads it: this hosted job cannot write that
