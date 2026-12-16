@@ -117,10 +117,20 @@ on `main` after merge writes the new baseline.
 - [x] `make markdownlint` passes: the spelling gate rewrote no `typos.toml`,
       and 87 Markdown files linted with no issues.
 - [x] `make nixie` passes; every Mermaid diagram validates.
+- [x] Clear the CodeScene advisory finding: the scope test was split into
+      `_assert_lane_scope`, `_assert_scope_entry_is_usable`, `_measured_inputs`
+      and `_measured_differences`, and CodeScene now passes (10.00).
 - [ ] `make test`: the Rust suites and the Python suite.
-- [ ] Push, open a draft pull request, and take it to equilibrium.
+- [x] Push, open a draft pull request, and take it to equilibrium.
 
 ## Surprises & discoveries
+
+- CodeScene's first verdict on the new test was an advisory "Complex Method"
+  finding, dropping `tests/test_suite_runs_once.py` from 10.00 to 9.69 and
+  failing the quality gate. The method held three separable rules, so it was
+  decomposed rather than suppressed, and the re-run passes at 10.00.
+  Suppression would have cleared the badge without removing the complexity,
+  which is the gaming the repository forbids.
 
 - The plan named `publish-artefact` as the sole input allowed to differ between
   the lanes. The tree has three: the publisher also sets
