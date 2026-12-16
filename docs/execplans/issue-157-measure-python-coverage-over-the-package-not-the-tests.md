@@ -1,0 +1,194 @@
+# Measure Python coverage over the package, not the tests
+
+This ExecPlan (execution plan) is a living document. The sections `Constraints`,
+`Tolerances`, `Risks`, `Progress`, `Surprises & discoveries`, `Decision log`,
+`Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
+be kept up to date as work proceeds.
+
+Status: IN PROGRESS
+
+Branch: `issue-157-measure-python-coverage-over-the-package-not-the-tests`
+
+Roadmap item: none. This closes issue 157.
+
+## Purpose / big picture
+
+The repository's Python coverage gate has two lanes.
+`.github/workflows/smoke.yml` measures a pull request and fails it when
+coverage falls below the stored baseline; `.github/workflows/coverage-main.yml`
+measures a push to `main` and writes that baseline. Both call the
+`generate-coverage` composite action in `leynos/shared-actions`.
+
+Until this change neither lane passed `python-source`, so SlipCover ran with no
+source filter and measured every file it imported — `tests/` included. The df12
+lint requires multi-line assertion messages, and a message line reads as
+uncovered until its assertion fails. A pull request that adds tests and touches
+no product code therefore lowered the measured total: pull request 136 measured
+91.72% against a 93.08% baseline for exactly that reason, and passed only once
+it added product-path tests as well.
+
+After this change both lanes pass `python-source: python/stilyagi`. SlipCover
+then measures the shipped package alone, so the figure moves with the package
+rather than with the test corpus, and a test-heavy pull request can no longer
+lower the ratchet. The cost is a one-off move of the baseline: test lines stop
+counting, so the first report measured under the new scope is not comparable
+with the baseline written under the old one.
+
+The observable outcome is that `make all` passes, that
+`tests/test_suite_runs_once.py` fails if either lane drops the scope or if the
+two lanes' measured inputs diverge, and that the first `coverage-main.yml` run
+on `main` after merge writes the new baseline.
+
+## Constraints
+
+- `python/stilyagi` is the only Python source tree. `tests/` and `scripts/` are
+  not part of the measured package.
+- Both lanes must carry the same `python-source`. A difference makes the
+  ratchet compare two measurements rather than two commits.
+- The coverage action stays pinned at
+  `6f53870bc36cfac0c0c9893daaee77a5eb4327f4`; that revision already declares the
+  `python-source` input and passes it unchanged as one `--source` argument.
+- The CodeScene upload, its token-plus-main-ref guard, the `codescene`
+  environment and the non-cancelling concurrency group in `coverage-main.yml`
+  are unchanged. CV-005 still holds: no CodeScene action or token reaches a
+  pull-request workflow.
+- `smoke.yml` keeps `if: github.event_name == 'pull_request'`,
+  `with-ratchet: 'true'` and `publish-artefact: 'false'`.
+- `tests/test_suite_runs_once.py` stays under 400 lines, which is the
+  repository's file-size limit in `AGENTS.md`.
+- No workflow input may be loosened to make the ratchet pass. If the ratchet
+  fails only because the scope moved, report the figures and leave the baseline
+  decision to the maintainer.
+- Documentation is en-GB-oxendict, wrapped at 80 columns.
+
+## Tolerances (exception triggers)
+
+- Files: escalate above 6 changed non-ExecPlan files. The change touches 4.
+- Code and configuration: escalate above 200 net lines across the workflow and
+  test changes. The change is 143 added and 10 removed, so 133 net.
+- Documentation: escalate above 120 net lines in `docs/`. The change is 48
+  added and 7 removed, so 41 net.
+- Gates: a gate that fails for a reason outside these files is escalated
+  rather than worked around. A gate that fails only because the ratchet now
+  measures a narrower scope is reported, not patched.
+- Verification: if the new contract test passes but does not fail when the
+  scope is removed, the test is wrong and the milestone is not complete.
+
+## Risks
+
+- **The baseline moves once.** The first pull request measured after the merge
+  may compare against the old, wider baseline until `coverage-main.yml` runs on
+  `main`. An automerged change fires no push event, so the publisher may need a
+  manual dispatch. The pull request states this.
+- **The action's validation rejects a bad scope.** `run_python.py` refuses an
+  empty entry, an entry with surrounding whitespace, and an entry that resolves
+  outside the repository. `python/stilyagi` satisfies all three, and the new
+  test checks the directory exists so a rename fails locally rather than in CI.
+- **A third coverage lane escapes the parity rule.** The reading is driven by a
+  file-name list, so a new workflow could invoke the action and be unexamined.
+  `test_every_coverage_lane_is_named` refuses that.
+
+## Progress
+
+- [x] Confirm the pinned action revision declares `python-source` and passes it
+      through unchanged.
+- [x] Add `python-source: python/stilyagi` to `smoke.yml` and
+      `coverage-main.yml`, with comments explaining the scope and the lane
+      parity.
+- [x] Extend the step comments and the `coverage-main.yml` header to name the
+      source scope among the inputs that must match.
+- [x] Extract `_coverage_inputs()` in `tests/test_suite_runs_once.py` and reuse
+      it in the existing nextest test.
+- [x] Add `test_coverage_lanes_measure_the_same_scope` and
+      `test_every_coverage_lane_is_named`.
+- [x] Verify each new assertion fails on the defect it claims to catch.
+- [x] Document the matching scope, the excluded test files and the one-off
+      baseline move in `docs/developers-guide.md` §6g.
+- [x] Document the contract test in "The workflow readers".
+- [ ] Run `make all` and clear every gate.
+- [ ] Push, open a draft pull request, and take it to equilibrium.
+
+## Surprises & discoveries
+
+- The plan named `publish-artefact` as the sole input allowed to differ between
+  the lanes. The tree has three: the publisher also sets
+  `publish-baseline: never` and `baseline-artefact-name`, because its cache
+  store is not the one the pull-request lanes read. The contract names all
+  three in `LANE_SPECIFIC_INPUTS` rather than asserting a set that would fail
+  on the publisher it describes.
+- `coverage-main.yml` carries a third coverage-invoking step, `coverage-warmup`,
+  which is `build-only: 'true'`. It measures nothing, so the reading skips it;
+  a parity comparison that counted it would compare a compile against a
+  measurement.
+- The repository had no `.venv` in this worktree, and a bare `uv venv` selects
+  Python 3.15, which fails the cp314 wheel snapshot. The venv was recreated with
+  `UV_PYTHON=3.14` and dev dependencies synced with `--inexact`.
+
+## Decision log
+
+- **Scope value `python/stilyagi` rather than a list.** The package is one
+  directory. A list would invite drift between the lanes, which is the defect
+  the contract test exists to catch.
+- **Allow `publish-baseline` and `baseline-artefact-name` to differ.** Both
+  decide where the baseline goes, not what is measured. Excluding them keeps
+  the parity assertion about the measurement, and keeping them out of
+  `LANE_SPECIFIC_INPUTS` would force a contract that fails on the correct tree.
+- **Add a lane-enumeration test.** A parity rule that reads two named files
+  proves nothing about a third, and the failure would be silent.
+- **Do not touch `.github/cv005.toml`.** No CodeScene action or token reaches a
+  pull-request workflow, so the repository's only CV-005 parameter is unchanged.
+
+## Outcomes & retrospective
+
+Pending the gate run and the pull request.
+
+## Conformance basis
+
+- Issue 157, "Measure Python coverage over the package, not the tests".
+- `leynos/shared-actions` at `6f53870b`, `.github/actions/generate-coverage`
+  inputs `python-source`, `publish-baseline` and `baseline-artefact-name`, and
+  `scripts/run_python.py`'s `_resolve_python_source` validation.
+- `docs/developers-guide.md` §6g, "CodeScene coverage belongs to main", which
+  states the lane-parity rule this change extends.
+- Estate rule `main-owned-codescene-coverage`, held by
+  `make test-workflow-contracts`.
+- Trace: issue 157 → `python-source` input → both lanes → `_coverage_inputs()`
+  → `test_coverage_lanes_measure_the_same_scope` → §6g prose.
+
+## Verification plan
+
+The change introduces one invariant with two halves, and one axiom.
+
+Invariant: the two coverage lanes present an identical measurement selection.
+The half that this change adds is that both name `python/stilyagi` as the
+Python scope; the other half is that every other input deciding what is
+measured agrees.
+
+Axiom: SlipCover's `--source` restricts the measured file set, and the pinned
+action passes the input value to it unchanged. That is a third-party interface,
+verified by reading the pinned revision rather than by a test here. The
+repository-owned logic built on it — the value both lanes carry, and its
+existence on disk — is verified by the contract test.
+
+- `test_coverage_lanes_measure_the_same_scope` asserts a non-empty scope on
+  each lane, that both equal `python/stilyagi`, that each comma-separated entry
+  names a directory under the repository root, and that every input outside
+  `LANE_SPECIFIC_INPUTS` agrees.
+- Non-vacuity: the test was run against three seeded faults and failed each
+  time for the intended reason. Widening one lane's scope to
+  `python/stilyagi,tests` failed the equality assertion; deleting the scope from
+  `smoke.yml` failed the non-empty assertion; changing `use-cargo-nextest` on
+  one lane failed the measured-input comparison.
+- `test_every_coverage_lane_is_named` asserts the set of workflows invoking the
+  coverage action equals `COVERAGE_LANES`.
+- `make all` runs the format check, typecheck, lint, the Rust and Python suites,
+  Markdown lint and Mermaid validation. `make test-workflow-contracts` holds
+  CV-005 and is expected to pass unchanged.
+- The runtime half — that the publisher writes a narrower baseline — is
+  observable only in the first `coverage-main.yml` run on `main` after merge.
+  No pre-merge test establishes it.
+
+## Revision note
+
+Initial version, written after the workflow, test and documentation changes
+were in place and their gates had not yet run.

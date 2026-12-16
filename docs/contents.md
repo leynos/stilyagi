@@ -97,6 +97,10 @@
     execplans/2-3-2-stilyagi-rule-code-and-stilyagi-rules.md)
     plans the approval-gated rule catalogue, command output, typed options,
     and discovery verification.
+  - [Issue 157 Python coverage scope](
+    execplans/issue-157-measure-python-coverage-over-the-package-not-the-tests.md)
+    confines the coverage ratchet to the shipped package so test-only pull
+    requests cannot lower it.
 - [Repository layout](repository-layout.md) maps the major repository paths,
   their responsibilities, and the generated or constrained directories that
   contributors should treat carefully.

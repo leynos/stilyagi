@@ -202,10 +202,10 @@ jobs:
         # The ratchet is the whole of the coverage gate on this lane.
         # It compares against the baseline coverage-main.yml writes, so
         # the selection here has to match that publisher's exactly:
-        # a different format, runner or feature set produces a report
-        # that is not comparable with the baseline, and the comparison
-        # then measures the difference between the two runs rather than
-        # the difference between the two commits.
+        # a different format, runner, source scope or feature set produces
+        # a report that is not comparable with the baseline, and the
+        # comparison then measures the difference between the two runs
+        # rather than the difference between the two commits.
         #
         # No CodeScene step follows. This workflow serves pull requests,
         # and CV-005 puts the upload and the changed-line check on the
@@ -228,6 +228,14 @@ jobs:
           output-path: coverage.xml
           format: cobertura
           use-cargo-nextest: 'true'
+          # The Python scope, so SlipCover measures the package and not the
+          # test files. `tests/` used to count towards the total, and a
+          # multi-line assertion message the df12 lint requires reads as
+          # uncovered until its assertion fails, so a test-heavy pull request
+          # lowered the ratchet with no change to product code. The value has
+          # to match coverage-main.yml's, or the two lanes measure different
+          # denominators.
+          python-source: python/stilyagi
           with-ratchet: 'true'
           # This job publishes nothing. coverage-main.yml owns the
           # artefact, and two uploads of the same name from two lanes is
