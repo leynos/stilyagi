@@ -1909,7 +1909,7 @@ not to traversal.
 
 Every read of a cache-owned file is bounded, because a timeout or a per-read
 size does not bound the bytes accumulated. `cache/model.py` owns the two bounds:
-`MAX_CACHE_ENTRY_BYTES` (4 MiB) for an entry envelope and
+`MAX_CACHE_ENTRY_BYTES` (64 MiB) for an entry envelope and
 `MAX_OWNER_MARKER_BYTES` (4 KiB) for an ownership marker. `_read_all` checks
 the accumulated total and `_read_regular_file` checks `fstat` before the first
 read, so an oversized file is refused without allocating a buffer sized by its

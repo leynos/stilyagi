@@ -6,7 +6,7 @@ import typing as typ
 
 import pytest
 from stilyagi.cache.extraction import CacheExtractionService, CacheServiceConfig
-from stilyagi.cache.model import CACHE_NAMESPACE_NAME
+from stilyagi.cache.model import CACHE_NAMESPACE_NAME, MAX_CACHE_ENTRY_BYTES
 from stilyagi.config import StilyagiConfig
 
 from tests.support.cache_extraction import (
@@ -20,9 +20,10 @@ if typ.TYPE_CHECKING:
     import pathlib
 
 #: Padding that takes any stored entry past the cache-entry read bound. It is
-#: deliberately a whole number of megabytes larger than the bound itself, so
-#: the case does not depend on how large the fixture's own IR happens to be.
-_OVERSIZED_ENTRY_BYTES = 8 * 1024 * 1024
+#: written from the bound itself rather than a remembered figure, so the case
+#: keeps meaning what it says if the bound is ever retuned. It is a zero-filled
+#: write, so the file is cheap to create and the test does not measure I/O.
+_OVERSIZED_ENTRY_BYTES = MAX_CACHE_ENTRY_BYTES + 1024 * 1024
 
 
 def test_cold_and_warm_extraction_have_equal_ir_and_only_cold_parses(
@@ -203,6 +204,40 @@ def test_corrupt_entry_is_an_invalid_miss_then_replaced(
     assert service.counters.hits == 1, (
         "the repaired entry must serve the following request"
     )
+    service.close()
+
+
+def test_the_entry_bound_admits_a_large_document(
+    cache_invocation: tuple[CacheExtractionService, list[str]],
+    tmp_path: pathlib.Path,
+) -> None:
+    """Prove the bound does not refuse the entries a real run produces.
+
+    The bound exists to refuse a planted file, and an over-tight one would do
+    that by refusing genuine entries instead — turning every warm run into a
+    fresh extraction and never failing a test that only measured the refusal.
+    The source here is far larger than any document in this repository, so a
+    bound that admits it has room for the canonical IR's own expansion.
+    """
+    service, calls = cache_invocation
+    config = StilyagiConfig(cache_dir=tmp_path / "cache")
+    request = CacheTestRequest(source="# Heading\n\n" + "Prose. " * 60_000)
+
+    extract_cached_document(service, config, request)
+    entry = next((config.cache_dir / CACHE_NAMESPACE_NAME).glob("[0-9a-f]*.json"))
+
+    assert entry.stat().st_size < MAX_CACHE_ENTRY_BYTES, (
+        "the fixture's own IR must sit inside the bound for this case to mean "
+        f"anything: {entry.stat().st_size} bytes"
+    )
+    warm = extract_cached_document(service, config, request)
+
+    assert warm.canonical_json is not None, "a large document must still hydrate"
+    assert calls == [request.source], (
+        "a document inside the bound must be served from cache on the second run, "
+        f"got {len(calls)} extraction(s)"
+    )
+    assert service.counters.hits == 1, "the large entry must count as a hit"
     service.close()
 
 

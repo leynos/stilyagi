@@ -31,11 +31,16 @@ OWNER_MARKER_BYTES = b'{"owner":"stilyagi","format":1}\n'
 
 #: The largest envelope a cache entry may occupy.
 #:
-#: A canonical IR is a few times the size of the Markdown it describes, so this
-#: bound leaves generous room for a large document's IR while keeping one
-#: entry's read bounded. An entry above it is treated as a spoiled entry: the
-#: request misses and extracts afresh, which is a cost, never a wrong answer.
-MAX_CACHE_ENTRY_BYTES = 4 * 1024 * 1024
+#: Measured against this repository's own documentation, a canonical IR is
+#: around twenty times the size of the Markdown it describes: a 288 KiB
+#: document here produces a 6.4 MiB IR. The bound therefore has to leave room
+#: for that expansion or it would refuse the entries a healthy run produces,
+#: so it is set at 64 MiB — roughly ten times the largest IR measured here,
+#: and still small enough that a planted file cannot exhaust the process.
+#:
+#: An entry above it is treated as a spoiled entry: the request misses and
+#: extracts afresh, which is a cost, never a wrong answer.
+MAX_CACHE_ENTRY_BYTES = 64 * 1024 * 1024
 
 #: The largest ownership marker that may be read.
 #:

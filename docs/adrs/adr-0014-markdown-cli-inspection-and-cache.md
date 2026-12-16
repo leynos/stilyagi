@@ -155,7 +155,16 @@ duplicated by the join, on the deletion path as well as the read path. Reads of
 cache-owned files are now bounded by a total, checked against `fstat` before
 the first read and enforced again on the accumulated total, because the
 metadata is a snapshot of a file other processes may write. The bounds live in
-`cache/model.py` as `MAX_CACHE_ENTRY_BYTES` and `MAX_OWNER_MARKER_BYTES`.
+`cache/model.py` as `MAX_CACHE_ENTRY_BYTES` (64 MiB) and
+`MAX_OWNER_MARKER_BYTES` (4 KiB).
+
+The entry bound is not a round number chosen for comfort. A canonical IR is
+around twenty times the size of the Markdown it describes: this repository's own
+288 KiB developer's guide produces a 6.4 MiB IR. A bound set from the source
+size rather than the IR size would have refused the entries a healthy run of
+this very repository produces, and turned every cache write into a silent miss.
+64 MiB leaves room for that expansion — about ten times the largest measured IR
+— while still refusing a planted file before it can exhaust the process.
 
 The failure class stays the caller's. An oversized entry is `ENTRY_INVALID`,
 which the extraction service already handles as a miss; an oversized marker is

@@ -71,9 +71,11 @@ ExecPlan files are excluded from all size counts.
 ## Risks
 
 - Risk: the entry bound refuses a legitimately large IR.
-  Severity: medium. Likelihood: low. Mitigation: 4 MiB is several times a large
-  document's canonical IR; an over-limit entry costs one extraction, never a
-  wrong answer, and the chosen bound is recorded in ADR 0014.
+  Severity: high. Likelihood: medium — realised in the first draft, which set
+  4 MiB from source size while the IR is about twenty times larger.
+  Mitigation: the bound is 64 MiB, derived from the measured 6.4 MiB IR of this
+  repository's own largest document, and `test_the_entry_bound_admits_a_large_document`
+  fails if a retune stops admitting a large real document.
 - Risk: `fstat` is a snapshot and a racing writer defeats it.
   Severity: medium. Likelihood: low. Mitigation: the bound is also enforced on
   the accumulated total, so a file that grows after the check is still bounded.
@@ -108,6 +110,16 @@ refuses an oversized file before any buffer exists. `_read_all` keeps the
 accumulating check for a file that grows after that snapshot. Splitting the
 tests to match made the two obligations separately observable.
 
+The first entry bound was wrong, and measurement caught it. It was set to
+4 MiB by reasoning from *source* size; a canonical IR is around twenty times
+the Markdown it describes. This repository's own 288 KiB `developers-guide.md`
+produces a 6.4 MiB IR, so a 4 MiB bound would have refused the entries a
+healthy run of this repository produces and turned every one of them into a
+silent miss — exactly the wrong-answer-that-looks-like-a-cache-miss this work
+exists to prevent. The bound is now 64 MiB (about ten times the largest
+measured IR), and `test_the_entry_bound_admits_a_large_document` pins the
+admission side so a future retune cannot repeat the mistake silently.
+
 `clean` reports a storage fault by stringifying the error, so the failure
 category reaches the user only if the message carries it. The size fault now
 names `storage_outcome("read", category)`, which is the same bounded, path-free
@@ -128,6 +140,11 @@ form the extraction service already logs.
   Rationale: this corrects a limitation of an accepted decision (recoverable
   misses; bounded storage) and does not reverse it. The style guide's amendment
   process is the intended route.
+- Decision: set the entry bound to 64 MiB, from the measured IR, not from a
+  round source-size figure. Rationale: the first draft's 4 MiB would have
+  refused this repository's own developer's guide. A bound is a refusal
+  threshold, and a refusal threshold below the sizes real inputs reach is a
+  correctness defect wearing a safety label.
 
 ## Verification plan
 
