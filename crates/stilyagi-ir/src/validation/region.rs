@@ -7,7 +7,11 @@
 
 use std::{collections::BTreeSet, fmt};
 
-use crate::{IrDocument, IrRegion, validation::EnvelopeFinding};
+use crate::{
+    IrDocument,
+    IrRegion,
+    validation::{EnvelopeFinding, reject_duplicate},
+};
 
 /// Render a region, segment, tree-syntax, or suppression finding.
 pub(super) fn render(finding: &EnvelopeFinding, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -127,10 +131,10 @@ struct RegionRefs<'document> {
 
 /// Check every region and suppression in `document`.
 pub(super) fn validate_regions(document: &IrDocument, source: &str) -> Result<(), EnvelopeFinding> {
-    first_duplicate_id(document.regions.iter().map(|region| region.id.as_str()))
-        .map_or(Ok(()), |id| {
-            Err(EnvelopeFinding::DuplicateRegionId { id: id.to_owned() })
-        })?;
+    reject_duplicate(
+        document.regions.iter().map(|region| region.id.as_str()),
+        |id| EnvelopeFinding::DuplicateRegionId { id },
+    )?;
 
     let refs = RegionRefs {
         region_ids: document
@@ -145,12 +149,6 @@ pub(super) fn validate_regions(document: &IrDocument, source: &str) -> Result<()
         validate_region(region, document, &refs, source)?;
     }
     validate_suppression_refs(document, source, &refs)
-}
-
-/// Returns the first id that appears more than once, if any.
-fn first_duplicate_id<'id>(ids: impl IntoIterator<Item = &'id str>) -> Option<&'id str> {
-    let mut seen = BTreeSet::new();
-    ids.into_iter().find(|id| !seen.insert(*id))
 }
 
 /// Check one region's syntax, text, segments, origins, and parent link.

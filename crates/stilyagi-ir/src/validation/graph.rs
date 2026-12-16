@@ -6,12 +6,13 @@
 //! every reference resolves, roots have no parent, and parent/child links are
 //! reciprocal.
 
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fmt,
-};
+use std::{collections::BTreeMap, fmt};
 
-use crate::{IrDocument, IrNode, validation::EnvelopeFinding};
+use crate::{
+    IrDocument,
+    IrNode,
+    validation::{EnvelopeFinding, reject_duplicate},
+};
 
 /// Render a tree/node graph finding for [`EnvelopeFinding`]'s `Display`.
 pub(super) fn render(finding: &EnvelopeFinding, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -62,14 +63,12 @@ struct GraphIndex<'document> {
 
 /// Check the tree and node graph of `document` for self-consistency.
 pub(super) fn validate_graph(document: &IrDocument) -> Result<(), EnvelopeFinding> {
-    first_duplicate_id(document.trees.iter().map(|tree| tree.id.as_str()))
-        .map_or(Ok(()), |id| {
-            Err(EnvelopeFinding::DuplicateTreeId { id: id.to_owned() })
-        })?;
-    first_duplicate_id(document.nodes.iter().map(|node| node.id.as_str()))
-        .map_or(Ok(()), |id| {
-            Err(EnvelopeFinding::DuplicateNodeId { id: id.to_owned() })
-        })?;
+    reject_duplicate(document.trees.iter().map(|tree| tree.id.as_str()), |id| {
+        EnvelopeFinding::DuplicateTreeId { id }
+    })?;
+    reject_duplicate(document.nodes.iter().map(|node| node.id.as_str()), |id| {
+        EnvelopeFinding::DuplicateNodeId { id }
+    })?;
 
     let index = GraphIndex {
         trees: document
@@ -89,12 +88,6 @@ pub(super) fn validate_graph(document: &IrDocument) -> Result<(), EnvelopeFindin
     validate_node_trees(&index)?;
     validate_node_links(&index)?;
     Ok(())
-}
-
-/// Returns the first id that appears more than once, if any.
-fn first_duplicate_id<'id>(ids: impl IntoIterator<Item = &'id str>) -> Option<&'id str> {
-    let mut seen = BTreeSet::new();
-    ids.into_iter().find(|id| !seen.insert(*id))
 }
 
 /// Check that every tree records the document's own syntax.
