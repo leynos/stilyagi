@@ -3718,12 +3718,12 @@ group defined and scheduled, the narrow groups ahead of the catch-all, and a
 pattern reading that treats `*` and `?` as globs and every other character as
 literal.
 
-`make concordat-audit` runs the real rule when the `concordat` command is
-installed. It is not part of `make lint`: Concordat is not a repository
-dependency, and a gate that silently skipped when it was absent would report
-compliance it had not established. The target fails when the command is missing
-rather than passing, and reports the estate's verdict on every package it can
-run. To run one package directly:
+`make concordat-audit` runs the dependency-family rule when the `concordat`
+command is installed. It is not part of `make lint`: Concordat is not a
+repository dependency, and a gate that silently skipped when it was absent
+would report compliance it had not established. The target fails with
+`concordat-not-installed` rather than passing when the command is missing. To
+run one package directly:
 
 ```shell
 concordat artefact rule run dependency-family-contracts --repo . --format json
