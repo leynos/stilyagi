@@ -33,7 +33,6 @@ from tests.support.dependabot_config import (
     entry_takes_member,
     glob_match,
     group_names,
-    group_patterns,
     ignored_names,
     joined_multi_group,
     multi_group_names,
@@ -59,6 +58,21 @@ def _entries() -> list[dict[str, object]]:
     return read_update_entries(REPOSITORY_ROOT / DEPENDABOT_NAME)
 
 
+def _declared_directories(entry: dict[str, object]) -> list[str]:
+    """Return an entry's directory values under either accepted key.
+
+    Returns
+    -------
+    list[str]
+        The directory strings; empty when the entry declares none.
+    """
+    plural = entry.get("directories")
+    if isinstance(plural, list):
+        return [value for value in plural if isinstance(value, str)]
+    single = entry.get("directory")
+    return [single] if isinstance(single, str) else []
+
+
 def _covered_directories(entry: dict[str, object]) -> frozenset[str]:
     """Return the directories an entry covers, normalized to one spelling.
 
@@ -66,16 +80,13 @@ def _covered_directories(entry: dict[str, object]) -> frozenset[str]:
     written with or without leading and trailing slashes. Comparing the raw
     values would call `/` and `` different, or miss a `directories` entry
     altogether, so both forms are folded to a leading-slash spelling here.
+
+    Returns
+    -------
+    frozenset[str]
+        The covered directories in one spelling.
     """
-    raw = entry.get("directories")
-    if raw is None:
-        single = entry.get("directory")
-        raw = [single] if isinstance(single, str) else []
-    normalized = set()
-    for value in raw if isinstance(raw, list) else []:
-        if isinstance(value, str):
-            normalized.add("/" + value.strip("/"))
-    return frozenset(normalized)
+    return frozenset("/" + value.strip("/") for value in _declared_directories(entry))
 
 
 def _defined_groups() -> frozenset[str]:
@@ -119,6 +130,29 @@ def test_each_pair_member_has_exactly_one_group_entry(member: str) -> None:
 
 
 @pytest.mark.parametrize("member", PAIR)
+def _group_entry_for(member: str) -> dict[str, object]:
+    """Return the entry that takes *member* into the multi-ecosystem group."""
+    return next(
+        entry
+        for entry in _entries()
+        if entry_takes_member(entry, member) and joined_multi_group(entry) is not None
+    )
+
+
+def _plain_entries_covering(
+    holder: dict[str, object], member: str
+) -> list[dict[str, object]]:
+    """Return the same-ecosystem entries covering the group entry's directory."""
+    return [
+        entry
+        for entry in ecosystem_entries(_entries(), str(holder.get("package-ecosystem")))
+        if joined_multi_group(entry) is None
+        and _covered_directories(entry) == _covered_directories(holder)
+        and not entry_takes_member(entry, member)
+    ]
+
+
+@pytest.mark.parametrize("member", PAIR)
 def test_the_plain_entry_ignores_the_group_member(member: str) -> None:
     """The member must not also reach the catch-all in a pull request of its own.
 
@@ -128,39 +162,40 @@ def test_the_plain_entry_ignores_the_group_member(member: str) -> None:
     `cargo` `ignore` of `maturin` does nothing, because Dependabot resolves an
     ignored name within the ecosystem whose entry declares it.
     """
-    holder = next(
+    holder = _group_entry_for(member)
+    ignoring = [
         entry
-        for entry in _entries()
-        if entry_takes_member(entry, member) and joined_multi_group(entry) is not None
-    )
-    ecosystem = holder.get("package-ecosystem")
-    directory = _covered_directories(holder)
-    plain = [
-        entry
-        for entry in ecosystem_entries(_entries(), str(ecosystem))
-        if joined_multi_group(entry) is None
-        and _covered_directories(entry) == directory
-        and not entry_takes_member(entry, member)
+        for entry in _plain_entries_covering(holder, member)
+        if member in ignored_names(entry)
     ]
-    ignoring = [entry for entry in plain if member in ignored_names(entry)]
     assert ignoring, (
-        f"no {ecosystem} entry covering {directory!r} ignores {member!r}; the "
-        f"group entry updates it, so the catch-all must not raise a second pull "
-        f"request for it"
+        f"no {holder.get('package-ecosystem')} entry covering "
+        f"{_covered_directories(holder)!r} ignores {member!r}; the group entry "
+        f"updates it, so the catch-all must not raise a second pull request for "
+        f"it"
     )
-    # An `ignore` that names update-types covers only those, so the member
-    # would still reach the catch-all for the rest. The rule must cover every
-    # update to keep the pair handled once.
+
+
+@pytest.mark.parametrize("member", PAIR)
+def test_the_ignore_covers_every_update(member: str) -> None:
+    """An `ignore` limited to `update-types` leaves the rest reaching the catch-all.
+
+    The rule must be unqualified so no update type slips past it and raises a
+    second pull request for a member the group already handles.
+    """
+    holder = _group_entry_for(member)
     limited = [
         rule
-        for entry in ignoring
+        for entry in _plain_entries_covering(holder, member)
+        if member in ignored_names(entry)
         for rule in entry.get("ignore") or []
         if isinstance(rule, dict) and "update-types" in rule
     ]
     assert not limited, (
-        f"the {ecosystem} entry's ignore rule for {member!r} is limited to "
-        f"update-types {[r['update-types'] for r in limited]}; an unqualified "
-        f"ignore is needed so the catch-all never takes the member again"
+        f"the {holder.get('package-ecosystem')} entry's ignore rule for "
+        f"{member!r} is limited to update-types "
+        f"{[rule['update-types'] for rule in limited]}; an unqualified ignore is "
+        f"needed so the catch-all never takes the member again"
     )
 
 

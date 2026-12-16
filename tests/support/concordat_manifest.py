@@ -39,6 +39,13 @@ from tests.support.errors import ReadingError
 #: declaration contract fails on the difference rather than hiding it.
 DECLARATION_NAME: typ.Final[str] = ".concordat"
 
+#: The tables a Cargo manifest may declare a dependency in.
+DEPENDENCY_SECTIONS: typ.Final[tuple[str, ...]] = (
+    "dependencies",
+    "dev-dependencies",
+    "build-dependencies",
+)
+
 #: The roles the estate schema accepts for a Rust surface.
 SURFACE_ROLES: typ.Final[frozenset[str]] = frozenset({"workspace", "crate"})
 
@@ -325,16 +332,23 @@ def _path_members(root: Path, manifests: cabc.Iterable[str]) -> set[str]:
     repository = root.resolve()
     found: set[str] = set()
     for manifest in manifests:
-        try:
-            parsed = tomllib.loads((root / manifest).read_text(encoding="utf-8"))
-        except OSError, tomllib.TOMLDecodeError, UnicodeDecodeError:
-            continue
-        for section in ("dependencies", "dev-dependencies", "build-dependencies"):
-            for value in (parsed.get(section) or {}).values():
-                target = _path_dependency_manifest(repository, manifest, value)
-                if target is not None:
-                    found.add(target)
+        found.update(_manifest_path_members(repository, root, manifest))
     return found
+
+
+def _manifest_path_members(repository: Path, root: Path, manifest: str) -> set[str]:
+    """Return the in-workspace manifests one member's path dependencies name."""
+    try:
+        parsed = tomllib.loads((root / manifest).read_text(encoding="utf-8"))
+    except OSError, tomllib.TOMLDecodeError, UnicodeDecodeError:
+        return set()
+    return {
+        target
+        for section in DEPENDENCY_SECTIONS
+        for value in (parsed.get(section) or {}).values()
+        if (target := _path_dependency_manifest(repository, manifest, value))
+        is not None
+    }
 
 
 def _path_dependency_manifest(
@@ -386,8 +400,7 @@ def declares(root: Path, manifest: str, package: str) -> bool:
         message = f"{path} could not be read as TOML: {error}"
         raise ReadingError(message, reader="declares", path=str(path)) from error
     return any(
-        package in (parsed.get(section) or {})
-        for section in ("dependencies", "dev-dependencies", "build-dependencies")
+        package in (parsed.get(section) or {}) for section in DEPENDENCY_SECTIONS
     )
 
 
