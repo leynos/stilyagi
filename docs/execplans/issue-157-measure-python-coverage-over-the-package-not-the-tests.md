@@ -113,8 +113,10 @@ on `main` after merge writes the new baseline.
 - [x] `make lint` cleared its Python stages: ruff, Interrogate at 100%,
       Pylint 10.00/10 and the df12 plugin 10.00/10, Skylos, and the duplication
       gate. `cargo doc` completed clean and `cargo clippy` began.
-- [ ] Finish `make lint`'s Whitaker stage, then `make test`, `make markdownlint`
-      and `make nixie`.
+- [x] `make markdownlint` passes: the spelling gate rewrote no `typos.toml`,
+      and 87 Markdown files linted with no issues.
+- [x] `make nixie` passes; every Mermaid diagram validates.
+- [ ] Finish `make lint`'s Whitaker stage, then `make test`.
 - [ ] Push, open a draft pull request, and take it to equilibrium.
 
 ## Surprises & discoveries
