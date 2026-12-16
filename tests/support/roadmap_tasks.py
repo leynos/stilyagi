@@ -3,9 +3,12 @@
 `mapsplice` parses and rewrites `docs/roadmap.md`, so tools that read the
 structured roadmap depend on it accepting the file. Its grammar is stricter
 than Markdown's: a four-level number is an addendum sub-task, and a sub-task
-belongs beneath the task it extends. Written flat at task level, the sub-task
-reads as an orphan and `mapsplice export` rejects the whole document, which
-leaves every reader of the structured roadmap on a plain outline fallback.
+belongs beneath the task it extends, one list level in, within the same list
+scope. A heading ends that scope, and a task indented to the sub-task's own
+level is a sibling rather than a parent. Written flat at task level, or outside
+its parent's list, the sub-task reads as an orphan and `mapsplice export`
+rejects the whole document, which leaves every reader of the structured
+roadmap on a plain outline fallback.
 
 The document's own Markdown is well formed in that case, so no Markdown gate
 notices. The rules below are the ones the parser enforces, expressed over the
@@ -20,6 +23,9 @@ _CHECKLIST: typ.Final = re.compile(
     r"^(?P<indent>[ \t]*)- \[(?P<state>[ xX])\] (?P<number>\d+(?:\.\d+)*)\.[ \t]"
     r"(?P<rest>.*)$"
 )
+
+#: A Markdown ATX heading, which ends the list scope above it.
+_HEADING: typ.Final = re.compile(r"^#{1,6}[ \t]")
 
 #: The indent in spaces a sub-task sits at, one list level in from its task.
 _SUBTASK_INDENT: typ.Final[int] = 2
@@ -95,11 +101,15 @@ def _parent_of(number: str) -> str:
     return number.rpartition(".")[0]
 
 
-def _belongs_to(task: RoadmapTask, width: int, parent: RoadmapTask | None) -> bool:
+def _belongs_to(
+    task: RoadmapTask, width: int, parent: RoadmapTask | None, parent_width: int
+) -> bool:
     """Return whether a sub-task nests under the task it extends.
 
-    Both grammar rules live here: the sub-task sits one list level in from its
-    task, and its number's parent is that task's number.
+    The rules live here: the sub-task sits one list level in from its task,
+    that task is itself a root checklist item, and the sub-task's number
+    extends the task's number. A task and a sub-task at the same indent are
+    siblings, not a parent and child.
 
     Parameters
     ----------
@@ -109,6 +119,8 @@ def _belongs_to(task: RoadmapTask, width: int, parent: RoadmapTask | None) -> bo
         The sub-task's indent width in spaces.
     parent : RoadmapTask or None
         The task most recently seen above it, if any.
+    parent_width : int
+        The parent task's own indent width in spaces.
 
     Returns
     -------
@@ -119,12 +131,14 @@ def _belongs_to(task: RoadmapTask, width: int, parent: RoadmapTask | None) -> bo
     --------
     >>> task = RoadmapTask(line=1, number="2.1.3.1", rest="Sub.")
     >>> parent = RoadmapTask(line=2, number="2.1.3", rest="Task.")
-    >>> _belongs_to(task, 2, parent)
+    >>> _belongs_to(task, 2, parent, 0)
     True
-    >>> _belongs_to(task, 0, parent)
+    >>> _belongs_to(task, 2, parent, 2)
+    False
+    >>> _belongs_to(task, 0, parent, 0)
     False
     """
-    if parent is None:
+    if parent is None or parent_width != 0:
         return False
     return width == _SUBTASK_INDENT and parent.number == _parent_of(task.number)
 
@@ -164,10 +178,21 @@ def orphaned_subtasks(text: str) -> tuple[RoadmapTask, ...]:
     """
     offenders: list[RoadmapTask] = []
     parent: RoadmapTask | None = None
-    for width, task in numbered_tasks(text):
+    parent_width = 0
+    for index, line in enumerate(text.splitlines(), start=1):
+        if _HEADING.match(line):
+            # A heading ends the list scope, so the task above no longer owns
+            # any sub-task that follows it.
+            parent = None
+            continue
+        match = _CHECKLIST.match(line)
+        if match is None:
+            continue
+        task = RoadmapTask(line=index, number=match["number"], rest=match["rest"])
+        width = _indent_width(match["indent"])
         if not _is_subtask(task.number):
-            # A task at task level; sub-tasks that follow it belong to it.
-            parent = task
-        elif not _belongs_to(task, width, parent):
+            # A root checklist item owns the sub-tasks that follow it.
+            parent, parent_width = task, width
+        elif not _belongs_to(task, width, parent, parent_width):
             offenders.append(task)
     return tuple(offenders)

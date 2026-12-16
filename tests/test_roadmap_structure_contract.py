@@ -67,6 +67,19 @@ ROADMAP: typ.Final = REPOSITORY_ROOT / "docs" / "roadmap.md"
             (),
             id="a-done-sub-task-still-belongs",
         ),
+        pytest.param(
+            "## 1. P\n\n### 1.1. S\n\n- [ ] 1.1.1. Task.\n"
+            "  - [ ] 1.1.1.1. Sub-task.\n\n### 1.2. Next\n\n"
+            "  - [ ] 1.1.1.2. Sub-task after a heading.\n",
+            ("1.1.1.2",),
+            id="a-heading-ends-the-parents-list-scope",
+        ),
+        pytest.param(
+            "## 1. P\n\n### 1.1. S\n\n  - [ ] 1.1.1. Task at sub-task indent.\n"
+            "  - [ ] 1.1.1.1. Same-indent sub-task.\n",
+            ("1.1.1.1",),
+            id="a-parent-at-sub-task-indent-is-not-a-parent",
+        ),
     ],
 )
 def test_sub_task_placement(document: str, expected: tuple[str, ...]) -> None:
