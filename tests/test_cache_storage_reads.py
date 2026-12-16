@@ -136,21 +136,8 @@ def test_read_regular_file_accepts_a_file_at_the_limit(
     assert content == b"x" * SMALL_LIMIT, "a file at the bound is still within it"
 
 
-def test_read_all_refuses_a_file_that_grows_past_the_limit(
-    tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Enforce the bound while accumulating when the metadata understates it.
-
-    ``fstat`` is a snapshot; a file can grow between it and the reads. The
-    accumulated total is therefore checked as well, or a file-sized bound
-    would be advisory.
-
-    The file really holds more than the bound; only its reported size lies,
-    which is what isolates the accumulating check from the metadata one.
-    """
-    regular = tmp_path / "file"
-    regular.write_bytes(b"x" * (2 * SMALL_LIMIT))
+def _understate_reported_size(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make every `fstat` report one byte, whatever the file really holds."""
     original_fstat = storage_reads.os.fstat
 
     def understate_size(descriptor: int) -> os.stat_result:
@@ -171,8 +158,50 @@ def test_read_all_refuses_a_file_that_grows_past_the_limit(
 
     monkeypatch.setattr(storage_reads.os, "fstat", understate_size)
 
+
+def test_read_all_refuses_a_file_that_grows_past_the_limit(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Enforce the bound while accumulating when the metadata understates it.
+
+    ``fstat`` is a snapshot; a file can grow between it and the reads. The
+    accumulated total is therefore checked as well, or a file-sized bound
+    would be advisory.
+
+    The file really holds more than the bound; only its reported size lies,
+    which is what isolates the accumulating check from the metadata one.
+    """
+    regular = tmp_path / "file"
+    regular.write_bytes(b"x" * (2 * SMALL_LIMIT))
+    _understate_reported_size(monkeypatch)
+
     with pytest.raises(CacheStorageError, match="exceeds the"):
         _with_descriptor(regular, os.O_RDONLY, _read_bounded)
+
+
+def test_read_regular_file_refuses_a_file_that_grows_past_the_limit(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Keep the accumulating bound on the path a cache read actually takes.
+
+    The direct `_read_all` case above cannot show that `_read_regular_file`
+    still enforces the accumulated total after accepting a small reported
+    size. A regression that kept the metadata rejection but dropped the
+    accumulation check would leave that case green, so the production entry
+    point is exercised here with the same understated size.
+    """
+    regular = tmp_path / "file"
+    regular.write_bytes(b"x" * (2 * SMALL_LIMIT))
+    _understate_reported_size(monkeypatch)
+
+    with pytest.raises(CacheStorageError, match="exceeds the") as failure:
+        _with_descriptor(regular, os.O_RDONLY, _read_regular_bounded)
+
+    assert failure.value.category is StorageFailureCategory.ENTRY_INVALID, (
+        "a grown entry is a spoiled entry on the regular-file path too"
+    )
 
 
 def test_read_regular_file_returns_none_for_a_fifo(tmp_path: pathlib.Path) -> None:
