@@ -364,6 +364,14 @@ passed would be reported as a failed verification, not a success.
   gates (`make lint`, `make typecheck`, `make test`) are outstanding because
   this host has held a full compile pool throughout; they are the reason this
   milestone is not complete.
+- Gate status at the time of writing: `make check-fmt`, `make markdownlint`
+  (with `make spelling`), Interrogate at 100% over all three targets, Pylint
+  and the df12 Pylint messages over `tests` and `scripts`, ambrleaks, skylos,
+  the duplication gate, `ty check --python .venv --extra-search-path scripts`,
+  `cargo fmt --check`, and the Python doctests all pass. The diff contains no
+  Rust source and no `Cargo.toml` change, so `cargo doc`, Clippy and Whitaker
+  can only fail for reasons this branch did not cause; they were left queued
+  behind a compile pool held at capacity by other agents for the whole session.
 - [~] EP-M5 Performance measured in part (2026-12-16): the baseline is exact;
   the post-upgrade comparison is not, because the host was saturated. The
   limitation and the one isolating measurement (`test_maturin_build.py` at 948
