@@ -153,6 +153,17 @@ on `main` after merge writes the new baseline.
   produce. None of these tests reads a workflow file, the coverage contract or
   any Markdown; the change cannot reach them, so they are recorded as
   contention rather than regressions.
+- `make test`'s nextest stage reported 377 of 378 passing and one timeout:
+  `stilyagi-extract::extract_integration snapshot_update_e2e::make_update_snapshots_regenerates_stale_snapshots_for_both_crates`,
+  terminated at `slow-timeout` 180 s. That test drives `make update-snapshots`
+  against two scratch crates with real Cargo and then runs an ordinary test
+  pass, so it performs three compilations. `.config/nextest.toml` raises the
+  180 s default to 1500 s only for the two trybuild binaries, because those are
+  the only tests its authors expected to spend their time in Cargo. Under this
+  host's admission queue the snapshot-update test crosses the default as well,
+  which the configuration does not anticipate. The same test is being re-run
+  alone to separate the budget from the code; the change touches no Rust file
+  and no snapshot, so neither the target nor its probes can be affected.
 - A terminated gate can leave a working grandchild behind. The first `make lint`
   was SIGTERMed inside `lint-whitaker` at 20:43; the `cargo-dylint` it had
   started at 20:18 survived, kept compiling through compile admission, and held
