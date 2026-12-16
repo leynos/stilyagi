@@ -72,6 +72,17 @@ path — but `engine.hydrate_ir_json` is a documented public entry point
 and roadmap 3.3.1 will extend caching to the other syntaxes, at which point a
 Python or Rust cache hit fails outright.
 
+Defect C — the cache identity check compares a format with an extractor id:
+
+`python/stilyagi/cache/ir.py` `_validate_ir_identity` rejects a cached entry
+whose `document.syntax` differs from `request.syntax`. The envelope carries
+the *format* (`python`), while `ExtractionRequest.syntax` is built from
+`extraction_input.syntax.value`, the *extractor* id (`python_docstring`). Once
+the Markdown-only cache guard at `python/stilyagi/cache/extraction.py:198` is
+lifted for roadmap 3.3.1, every non-Markdown cache hit is discarded as
+"canonical IR syntax differs from its cache key". This plan makes the check
+compare like with like, though the guard itself stays in place (D6).
+
 Defect B — a same-major canonical document is rejected:
 
 ```python
@@ -227,14 +238,26 @@ the ~700-line working estimate.
       hydration path, RFC 0001, the design document, and the gate Makefile.
 - [x] (2026-12-16) Confirmed Defects A and B and located their exact lines.
 - [x] (2026-12-16) Drafted this ExecPlan.
-- [ ] Plan approved by the user.
-- [ ] `EP-M1` Red: failing tests pin every generalization gap.
-- [ ] `EP-M2` Shared envelope validator in `stilyagi-ir`, with the Markdown
-      adapter mapping it back onto the frozen rule ids.
-- [ ] `EP-M3` Format/extractor separation and RFC-conformant version policy,
-      with all producers wired and round-tripping.
-- [ ] `EP-M4` Python projection fallback, documentation, ADR, RFC amendment,
-      roadmap note, and final gates.
+- [x] (2026-12-16) ExecPlan committed (`234b563e`).
+- [x] (2026-12-16) `EP-M1` Red tests written: Rust hydration cases
+      (`crates/stilyagi-extract/tests/extract/hydration.rs`) and Python
+      hydration cases (`tests/test_ir_hydration_adapter.py`).
+- [x] (2026-12-16) `EP-M2`/`EP-M3`/`EP-M4` implementation written in one pass
+      across the crates and Python; every file is in place and awaiting the
+      first compile.
+- [ ] `EP-M3` First non-Markdown hydration round-trip passes.
+- [ ] `EP-M4` All gates green, CodeRabbit clean, PR opened.
+- [ ] (2026-12-16) Compile admission: the host is running many other agents'
+      builds, so `cargo test -p stilyagi-ir` keeps waiting for a slot. A first
+      run compiled stale sources and was stopped; a clean rebuild is in
+      flight. This is normal queue operation, not a failure.
+- [x] (2026-12-16) Schema-version literals and all committed snapshots
+      (`crates/**/snapshots`, `tests/__snapshots__`) updated from `1.1.0` to
+      `1.2.0`; the user-guide tested example and the Python version assertions
+      moved with them.
+- [x] (2026-12-16) Documentation written: ADR 0017, `docs/contents.md` index,
+      design §7.1, developers' guide, users' guide, RFC 0001 §12 amendment,
+      and the roadmap 6.1.2 prerequisite note.
 
 ## Surprises & discoveries
 
@@ -315,11 +338,23 @@ the ~700-line working estimate.
   appears in golden IR snapshots; a rename is pure churn. Date/Author:
   2026-12-16, planning agent.
 
+- D6. Decision: the cache key keeps hashing the extractor identity
+  (`ExtractionRequest.syntax`, spelled `python_docstring`), and
+  `cache/ir.py`'s identity check compares the IR's *format* against a
+  format projection of that same request rather than against the raw request
+  string.
+  Rationale: the key must stay distinct per extractor so a future
+  non-docstring Python extractor cannot collide with the docstring one, while
+  the identity check must compare like with like. Rejected: changing the
+  request field to the format, which would weaken invalidation and change
+  every existing cache filename.
+  Date/Author: 2026-12-16, planning agent.
+
 ## Outcomes & retrospective
 
 To be completed at `EP-M4`. A `COMPLETE` status requires that every `Surprises`
-entry is reconciled against `Conformance basis` and that Defects A and B have
-named regression tests that fail on `7aeb6106` and pass at the final tip.
+entry is reconciled against `Conformance basis` and that Defects A, B, and C
+have named regression tests that fail on `7aeb6106` and pass at the final tip.
 
 ## Context and orientation
 
@@ -711,7 +746,7 @@ Work:
 1. Change `region_view` to take the document's format as its fallback and
    `project` to pass `document.syntax.value`; add a test that a region omitting
    `syntax` in a Python document projects as `python`, not `markdown`.
-2. Write `docs/adrs/adr-0016-generalize-the-ir-envelope.md` recording D1–D5.
+2. Write `docs/adrs/adr-0017-generalize-the-ir-envelope.md` recording D1–D5.
 3. Update `docs/stilyagi-design.md` §7.1, `docs/developers-guide.md` (the IR
    section and the hydration paragraph), and `docs/users-guide.md` (the
    hydration promise) to describe the shared validator, the format/extractor

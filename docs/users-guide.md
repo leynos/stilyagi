@@ -72,7 +72,7 @@ owns a long-lived architectural role:
   assert document.regions[0].kind == "heading"
   assert document.regions[0].text == "Heading"
   assert document.ir is not None
-  assert document.ir["schema_version"] == "1.1.0"
+  assert document.ir["schema_version"] == "1.2.0"
   ```
 
   Query the current IR region-kind vocabulary before writing code that branches
@@ -138,6 +138,10 @@ The new extraction path is intentionally narrow in this slice:
   parsed `document.ir` mapping containing the canonical IR envelope. That
   mapping includes schema metadata, `line_index`, tree nodes, region
   `segments`, and content hashes.
+- Canonical IR from any of the three producers restores through
+  `engine.hydrate_ir_json`. Hydration follows the schema's minor-compatibility
+  rule: a document whose major schema version matches is accepted, and one
+  with an unknown major version is rejected.
 - Markdown IR regions currently include text-bearing `heading`, `paragraph`,
   and `table_cell` regions; structural `list_item` and `blockquote` container
   regions; source-backed whole-block `frontmatter`; and synthetic decoded

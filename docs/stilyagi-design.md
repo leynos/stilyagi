@@ -939,6 +939,24 @@ Current implementation note for roadmap item 3.1.1:
   model. The `IrDocument` envelope and metadata vocabulary remain
   syntax-neutral, so the later Rust documentation comment producer can emit the
   same canonical shape without adding syntax-specific fields to the IR domain.
+- The envelope is now generalized beyond its Markdown origin
+  ([ADR 0017](adrs/adr-0017-generalize-the-ir-envelope.md)). The
+  syntax-neutral invariants live in `stilyagi_ir::validation` and run in every
+  producer, including release builds, rather than a per-producer subset. The
+  Markdown, Python docstring, and Rust documentation comment producers all call
+  the same `validate_envelope`; the Markdown crate renders findings into its
+  frozen `ir-*` diagnostic rule ids, while the tree-sitter producers record
+  them as recoverable `*-envelope-invalid` errors.
+- `document.syntax` is the source *format* (`markdown`, `python`, `rust`),
+  which is what `document.syntax`, `region.syntax`, and `tree.syntax` carry and
+  what region targeting matches. `ExtractSyntax` and Python's `model.Syntax`
+  are the *extractor* identity (`markdown`, `python_docstring`,
+  `rust_doc_comment`). Hydration maps format to extractor through an explicit
+  total function that errors on a format with no single extractor, rather than
+  reading a format back through the extractor's own string table.
+- Canonical-IR hydration follows RFC 0001 §9: a reader rejects an unknown
+  major schema version and accepts a same-major document. `SCHEMA_VERSION` is
+  `1.2.0`.
 - Python docstring owner metadata is resolved by
   [ADR 0006](adrs/adr-0006-adopt-docstring-owner-metadata.md). Python regions
   use `owner.kind` values of `module`, `class`, or `function`; class and

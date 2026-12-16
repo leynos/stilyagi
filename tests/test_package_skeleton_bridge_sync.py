@@ -242,7 +242,7 @@ def test_extract_document_preserves_unknown_ir_region_kind(
             "syntax": syntax,
             "regions": [],
             "ir_json": json.dumps({
-                "schema_version": "1.1.0",
+                "schema_version": "1.2.0",
                 "regions": [{"kind": "future_kind", "text": "Example"}],
             }),
         }

@@ -129,7 +129,7 @@ expression: "super::tests::document_payload_with_ir(&extracted_document_dict)"
         "text": "Heading"
       }
     ],
-    "schema_version": "1.1.0",
+    "schema_version": "1.2.0",
     "suppressions": [],
     "trees": [
       {

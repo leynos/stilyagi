@@ -1,0 +1,202 @@
+//! Tree and node graph checks for the IR envelope.
+//!
+//! RFC 0001 §5 allows several structural trees in one document and requires
+//! nodes to reference the tree that owns them. These checks make the graph
+//! self-consistent regardless of which producer built it: ids are unique,
+//! every reference resolves, roots have no parent, and parent/child links are
+//! reciprocal.
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
+
+use crate::{IrDocument, IrNode, validation::EnvelopeFinding};
+
+/// Render a tree/node graph finding for [`EnvelopeFinding`]'s `Display`.
+pub(super) fn render(finding: &EnvelopeFinding, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match finding {
+        EnvelopeFinding::DuplicateNodeId { id } => write!(formatter, "duplicate node id {id}"),
+        EnvelopeFinding::DuplicateRegionId { id } => write!(formatter, "duplicate region id {id}"),
+        EnvelopeFinding::DuplicateTreeId { id } => write!(formatter, "duplicate tree id {id}"),
+        EnvelopeFinding::NodeTreeUnresolved { node, tree } => {
+            write!(formatter, "node id={node} tree={tree} does not resolve")
+        }
+        EnvelopeFinding::TreeRootUnresolved { tree, root } => {
+            write!(formatter, "tree id={tree} root={root} does not resolve")
+        }
+        EnvelopeFinding::RootNodeHasParent { node, parent } => {
+            write!(formatter, "root node id={node} has parent {parent}")
+        }
+        EnvelopeFinding::ParentChildAsymmetry { node, parent } => {
+            write!(
+                formatter,
+                "node id={node} parent={parent} does not list it as a child"
+            )
+        }
+        EnvelopeFinding::ChildParentAsymmetry { parent, child } => {
+            write!(
+                formatter,
+                "node id={parent} child={child} does not name it as a parent"
+            )
+        }
+        EnvelopeFinding::NodeTreeMismatch {
+            node,
+            expected,
+            actual,
+        } => write!(
+            formatter,
+            "node id={node} tree mismatch expected={expected} actual={actual}"
+        ),
+        _ => super::envelope::render_unexpected(finding, formatter),
+    }
+}
+
+/// Identifier index over the declared trees and nodes.
+struct GraphIndex<'document> {
+    /// Declared tree identifiers, mapped to their declared syntax.
+    trees: BTreeMap<&'document str, &'document str>,
+    /// Declared nodes by identifier.
+    nodes: BTreeMap<&'document str, &'document IrNode>,
+}
+
+/// Check the tree and node graph of `document` for self-consistency.
+pub(super) fn validate_graph(document: &IrDocument) -> Result<(), EnvelopeFinding> {
+    first_duplicate_id(document.trees.iter().map(|tree| tree.id.as_str()))
+        .map_or(Ok(()), |id| {
+            Err(EnvelopeFinding::DuplicateTreeId { id: id.to_owned() })
+        })?;
+    first_duplicate_id(document.nodes.iter().map(|node| node.id.as_str()))
+        .map_or(Ok(()), |id| {
+            Err(EnvelopeFinding::DuplicateNodeId { id: id.to_owned() })
+        })?;
+
+    let index = GraphIndex {
+        trees: document
+            .trees
+            .iter()
+            .map(|tree| (tree.id.as_str(), tree.syntax.as_str()))
+            .collect(),
+        nodes: document
+            .nodes
+            .iter()
+            .map(|node| (node.id.as_str(), node))
+            .collect(),
+    };
+
+    validate_tree_syntax(document, &index)?;
+    validate_tree_roots(document, &index)?;
+    validate_node_trees(&index)?;
+    validate_node_links(&index)?;
+    Ok(())
+}
+
+/// Returns the first id that appears more than once, if any.
+fn first_duplicate_id<'id>(ids: impl IntoIterator<Item = &'id str>) -> Option<&'id str> {
+    let mut seen = BTreeSet::new();
+    ids.into_iter().find(|id| !seen.insert(*id))
+}
+
+/// Check that every tree records the document's own syntax.
+fn validate_tree_syntax(
+    document: &IrDocument,
+    index: &GraphIndex<'_>,
+) -> Result<(), EnvelopeFinding> {
+    for (tree_id, syntax) in &index.trees {
+        if *syntax != document.document.syntax {
+            return Err(EnvelopeFinding::TreeSyntaxMismatch {
+                tree: (*tree_id).to_owned(),
+                expected: document.document.syntax.clone(),
+                actual: (*syntax).to_owned(),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Check that every tree root resolves, belongs to its tree, and has no
+/// parent.
+fn validate_tree_roots(
+    document: &IrDocument,
+    index: &GraphIndex<'_>,
+) -> Result<(), EnvelopeFinding> {
+    for tree in &document.trees {
+        let Some(root) = index.nodes.get(tree.root.as_str()) else {
+            return Err(EnvelopeFinding::TreeRootUnresolved {
+                tree: tree.id.clone(),
+                root: tree.root.clone(),
+            });
+        };
+        if root.tree != tree.id {
+            return Err(EnvelopeFinding::NodeTreeMismatch {
+                node: root.id.clone(),
+                expected: tree.id.clone(),
+                actual: root.tree.clone(),
+            });
+        }
+        if let Some(parent) = &root.parent {
+            return Err(EnvelopeFinding::RootNodeHasParent {
+                node: root.id.clone(),
+                parent: parent.clone(),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Check that every node names a declared tree.
+fn validate_node_trees(index: &GraphIndex<'_>) -> Result<(), EnvelopeFinding> {
+    for node in index.nodes.values() {
+        if !index.trees.contains_key(node.tree.as_str()) {
+            return Err(EnvelopeFinding::NodeTreeUnresolved {
+                node: node.id.clone(),
+                tree: node.tree.clone(),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Check that every parent/child pair agrees in both directions.
+fn validate_node_links(index: &GraphIndex<'_>) -> Result<(), EnvelopeFinding> {
+    for node in index.nodes.values() {
+        validate_parent_links(index, node)?;
+        validate_child_links(index, node)?;
+    }
+    Ok(())
+}
+
+/// Check that a node's declared parent exists and lists it as a child.
+fn validate_parent_links(index: &GraphIndex<'_>, node: &IrNode) -> Result<(), EnvelopeFinding> {
+    let Some(parent_id) = &node.parent else {
+        return Ok(());
+    };
+    let listed = index
+        .nodes
+        .get(parent_id.as_str())
+        .is_some_and(|parent| parent.children.iter().any(|child| child == &node.id));
+    if listed {
+        return Ok(());
+    }
+    Err(EnvelopeFinding::ParentChildAsymmetry {
+        node: node.id.clone(),
+        parent: parent_id.clone(),
+    })
+}
+
+/// Check that a node's declared children exist and name it as their parent.
+fn validate_child_links(index: &GraphIndex<'_>, node: &IrNode) -> Result<(), EnvelopeFinding> {
+    for child_id in &node.children {
+        let recorded = index
+            .nodes
+            .get(child_id.as_str())
+            .and_then(|child| child.parent.as_deref());
+        if recorded != Some(node.id.as_str()) {
+            return Err(EnvelopeFinding::ChildParentAsymmetry {
+                parent: node.id.clone(),
+                child: child_id.clone(),
+            });
+        }
+    }
+    Ok(())
+}

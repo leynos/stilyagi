@@ -197,7 +197,7 @@ fn invalid_syntax_error(case: InvalidSyntaxCase) -> PyErr {
 
 /// Name every violated clause of the canonical IR JSON envelope contract.
 fn ir_contract_violations(parsed: &serde_json::Value) -> Vec<&'static str> {
-    let has_schema_version = parsed.get("schema_version") == Some(&serde_json::json!("1.1.0"));
+    let has_schema_version = parsed.get("schema_version") == Some(&serde_json::json!("1.2.0"));
     let has_document_object = parsed
         .get("document")
         .is_some_and(serde_json::Value::is_object);

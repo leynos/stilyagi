@@ -1,0 +1,119 @@
+# Architectural decision record (ADR) 0017: Generalize the IR envelope
+
+## Status
+
+Accepted. The IR envelope's invariants live in `stilyagi-ir` and are enforced
+by every producer; the source format and the extractor identity are separate
+vocabularies; and canonical-JSON hydration follows RFC 0001 §9's major-only
+compatibility rule.
+
+## Date
+
+2026-12-16.
+
+## Context and problem statement
+
+PR [#15](https://github.com/leynos/stilyagi/pull/15) shipped a Markdown-first
+IR slice: the envelope, its canonical JSON, and its region/segment invariants
+were all exercised by exactly one producer. Three producers now attach IR
+payloads — Markdown, Python docstrings, and Rust documentation comments — but
+the envelope's guarantees are still unevenly enforced and two of them are
+wrong.
+
+Three defects were reachable through the public Python API before this
+decision:
+
+- `stilyagi-extract`'s `hydrate_ir_json` read `document.syntax` (the source
+  *format*, such as `python`) back as an *extractor identity* (`ExtractSyntax`,
+  spelled `python_docstring`). Canonical IR from the Python and Rust producers
+  could not be hydrated. The extraction cache's Markdown-only guard made the
+  fault latent there, but `engine.hydrate_ir_json` is a documented public
+  entry point, and roadmap 3.3.1 extends the cache to every syntax.
+- The schema-version check demanded exact equality with `SCHEMA_VERSION`, so a
+  same-major document was rejected. RFC 0001 §9 requires rejecting an unknown
+  *major* and accepting same-major differences.
+- `cache/ir.py`'s identity check compared the envelope's format against the
+  request's extractor identity and would discard every non-Markdown cache hit.
+
+Separately, only `stilyagi-markdown` performed thorough envelope validation.
+The Python and Rust producers each carried a `debug_assert!` subset that
+release builds drop, so a corrupt envelope from those producers passed
+silently.
+
+The question is where the envelope's invariants belong, and how to separate the
+two vocabularies the codebase conflates without breaking the public values that
+already depend on both.
+
+## Decision drivers
+
+- The envelope is `stilyagi-ir`'s contract, so its invariants belong with its
+  types; adapters own only producer-specific checks.
+- `stilyagi-ir` sits below the producers and cannot depend on them, so a
+  validator there cannot create a cycle.
+- The nine existing Markdown diagnostic rule ids and their message fragments
+  are user-visible and snapshot-pinned; they must not move.
+- Two public spellings already coexist for one Python document
+  (`Document.syntax == "python_docstring"`, IR `document.syntax == "python"`),
+  and `RegionTarget(syntaxes=("python",))` matches on the format.
+- The IR crate's dependency set is deliberately small: `serde`, `serde_json`,
+  and `sha2`.
+
+## Options considered
+
+- Keep validation in each adapter and duplicate the checks.
+- Move validation into `stilyagi-extract`, above the producers.
+- Move validation into `stilyagi-ir` as a syntax-neutral module with a
+  structured finding type that each adapter renders.
+- Unify the format and extractor vocabularies into one.
+- Add a `document.extractor` field alongside `document.syntax`.
+- Require exact schema-version equality, or compare only the major component.
+
+## Decision outcome
+
+Envelope validation lives in `crates/stilyagi-ir/src/validation/` and returns
+a structured `EnvelopeFinding` rather than a rendered string. Each adapter
+renders its own message: the Markdown adapter maps findings onto its nine
+frozen `ir-*` rule ids and reason fragments, and the tree-sitter producers
+record findings as recoverable `IrError`s. This keeps the domain free of any
+one adapter's vocabulary while removing the asymmetry that let release builds
+skip validation.
+
+`document.syntax` remains the source *format* (`markdown`, `python`, `rust`),
+as RFC 0001 §4 defines it. Extractor identity stays in `ExtractSyntax` and
+Python's `model.Syntax`. Hydration maps format to extractor with an explicit
+total function that returns a documented error for a format with no single
+extractor, instead of overloading the extractor's own string table. A separate
+`SourceFormat` value object names the format set and its spellings.
+
+The schema-version check compares the major component only, and
+`SCHEMA_VERSION` advances to `1.2.0` in the same change, so the new
+producer-visible guarantee is signalled and no reader exists that would accept
+`1.2.0` data while rejecting `1.2.0` documents.
+
+The extraction cache key keeps hashing the extractor identity, so a future
+non-docstring Python extractor cannot collide with the docstring one, while the
+cache's identity check compares the envelope's format against the format
+projection of that same request.
+
+`SyntheticReason::SoftbreakSpace` keeps its spelling even though the Rust
+producer also uses it for line joining. The spelling is persisted contract,
+compared literally in `python/stilyagi/rules/builtin/line_split.py`, and
+appears in committed golden snapshots; the reason denotes "a synthetic
+separator standing in for a line break" across every syntax, and that meaning
+is documented rather than renamed.
+
+## Known risks and limitations
+
+- A format with more than one extractor (for example, Python non-doc comments)
+  would make the format-to-extractor mapping ambiguous. The mapping returns an
+  explicit error for that case, and such a producer must extend the mapping
+  deliberately rather than inherit a guess.
+- The Markdown adapter's rendering layer is now the only place the frozen rule
+  ids exist; a future change must keep its contract test green.
+- Validation strengthens for the Python and Rust producers, so a producer that
+  was emitting a subtly malformed envelope will now report it. That is the
+  intended effect and must be fixed in the producer, never by weakening the
+  shared check.
+- `SyntheticReason` remains a closed vocabulary with a Markdown-flavoured
+  spelling for a cross-syntax concept; a future reader should follow the
+  documented meaning rather than the name.

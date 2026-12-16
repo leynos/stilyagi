@@ -8,7 +8,7 @@ mod region;
 pub use error::{ExtractError, IrHydrationError, MarkdownIrFailure};
 pub use region::{ExtractRegion, RegionKind};
 pub use stilyagi_ir::SourceIdentity;
-use stilyagi_ir::{IrBoundary, IrDocument, SCHEMA_VERSION};
+use stilyagi_ir::{IrBoundary, IrDocument, is_compatible_schema_version, validation::SourceFormat};
 use stilyagi_markdown::{MarkdownBoundary, markdown_ir_document};
 pub use stilyagi_tree_sitter::{PythonExtractError, RustExtractError};
 use stilyagi_tree_sitter::{
@@ -40,6 +40,69 @@ impl ExtractSyntax {
             Self::PythonDocstring => "python_docstring",
             Self::RustDocComment => "rust_doc_comment",
         }
+    }
+
+    /// Return the source format this extractor consumes.
+    ///
+    /// The source format is what the IR envelope records in
+    /// `document.syntax`; the extractor identity is this type. A format that
+    /// more than one extractor could consume has no single answer here, so a
+    /// future second Python or Rust extractor must extend this mapping
+    /// deliberately rather than inherit a guess.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use stilyagi_extract::ExtractSyntax;
+    /// use stilyagi_ir::validation::SourceFormat;
+    ///
+    /// assert_eq!(
+    ///     ExtractSyntax::PythonDocstring.source_format(),
+    ///     SourceFormat::Python
+    /// );
+    /// ```
+    #[must_use]
+    pub const fn source_format(self) -> SourceFormat {
+        match self {
+            Self::Markdown => SourceFormat::Markdown,
+            Self::PythonDocstring => SourceFormat::Python,
+            Self::RustDocComment => SourceFormat::Rust,
+        }
+    }
+
+    /// Return the extractor that consumes `format`, when there is exactly one.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`IrHydrationError::AmbiguousFormat`] when several extractors
+    /// could consume the same source format, because choosing one silently
+    /// would misattribute the hydrated document.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use stilyagi_extract::ExtractSyntax;
+    /// use stilyagi_ir::validation::SourceFormat;
+    ///
+    /// assert_eq!(
+    ///     ExtractSyntax::for_format(SourceFormat::Rust),
+    ///     Ok(ExtractSyntax::RustDocComment),
+    /// );
+    /// ```
+    pub fn for_format(format: SourceFormat) -> Result<Self, IrHydrationError> {
+        let mut matched: Option<Self> = None;
+        for syntax in Self::ALL {
+            if syntax.source_format() != format {
+                continue;
+            }
+            if matched.is_some() {
+                return Err(IrHydrationError::AmbiguousFormat(
+                    format.as_str().to_owned(),
+                ));
+            }
+            matched = Some(syntax);
+        }
+        matched.ok_or_else(|| IrHydrationError::UnknownSyntax(format.as_str().to_owned()))
     }
 }
 
@@ -284,13 +347,20 @@ pub fn extract_document_with_source_identity(
 pub fn hydrate_ir_json(json: &str) -> Result<ExtractDocument, IrHydrationError> {
     let ir = IrDocument::from_json(json)
         .map_err(|error| IrHydrationError::InvalidJson(error.to_string()))?;
-    if ir.schema_version != SCHEMA_VERSION {
+    // RFC 0001 §9: reject an unknown major, accept a same-major document.
+    if !is_compatible_schema_version(&ir.schema_version) {
         return Err(IrHydrationError::UnsupportedSchemaVersion(
             ir.schema_version,
         ));
     }
-    let syntax = ExtractSyntax::try_from(ir.document.syntax.as_str())
-        .map_err(|_| IrHydrationError::UnknownSyntax(ir.document.syntax.clone()))?;
+    // The envelope records the source *format* (`python`), not the extractor
+    // identity (`python_docstring`); map between them explicitly rather than
+    // reading a format back through the extractor's own string table.
+    let syntax = ExtractSyntax::for_format(
+        ir.document
+            .source_format()
+            .ok_or_else(|| IrHydrationError::UnknownSyntax(ir.document.syntax.clone()))?,
+    )?;
     let regions = ir
         .regions
         .iter()

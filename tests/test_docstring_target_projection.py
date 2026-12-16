@@ -259,3 +259,61 @@ def target_filter(
 ) -> tuple[RegionView, ...]:
     """Return the regions ``target`` claims from ``regions``."""
     return rule_projection.select_regions(regions, target)
+
+
+class TestSourceFormatProjection:
+    """The source format a region is attributed to is the document's, not a default."""
+
+    def test_document_syntax_source_format_maps_to_the_envelope_spelling(self) -> None:
+        """Each extractor names the source format the IR envelope records."""
+        assert_with_context(
+            {
+                model.Syntax.MARKDOWN: model.Syntax.MARKDOWN.source_format,
+                model.Syntax.PYTHON_DOCSTRING: model.Syntax.PYTHON_DOCSTRING.source_format,
+                model.Syntax.RUST_DOC_COMMENT: model.Syntax.RUST_DOC_COMMENT.source_format,
+            }
+            == {
+                model.Syntax.MARKDOWN: "markdown",
+                model.Syntax.PYTHON_DOCSTRING: "python",
+                model.Syntax.RUST_DOC_COMMENT: "rust",
+            },
+            "each extractor must name the source format the envelope records",
+        )
+
+    @pytest.mark.parametrize(
+        ("syntax", "expected"),
+        [
+            (model.Syntax.MARKDOWN, "markdown"),
+            (model.Syntax.PYTHON_DOCSTRING, "python"),
+            (model.Syntax.RUST_DOC_COMMENT, "rust"),
+        ],
+    )
+    def test_region_without_syntax_inherits_the_document_source_format(
+        self,
+        syntax: model.Syntax,
+        expected: str,
+    ) -> None:
+        """An omitted region syntax falls back to the document, never Markdown.
+
+        A hardcoded ``markdown`` fallback would relabel a Python docstring
+        region and make a Markdown-only rule claim it. The document's own
+        source format is the only honest default.
+        """
+        document = model.Document(
+            syntax=syntax,
+            ir={
+                "regions": [
+                    {
+                        "id": "r1",
+                        "kind": "paragraph",
+                        "segments": [{"text": "Body."}],
+                    }
+                ]
+            },
+        )
+
+        view = rule_projection.project(document)
+
+        assert [region.syntax for region in view.regions] == [expected], (
+            f"a {syntax.value} region without syntax must project as {expected!r}"
+        )

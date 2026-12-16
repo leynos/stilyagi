@@ -31,8 +31,11 @@ pub enum IrHydrationError {
     InvalidJson(String),
     /// The document uses an IR schema version this extractor does not support.
     UnsupportedSchemaVersion(String),
-    /// The document names a syntax outside the extractor's supported vocabulary.
+    /// The document names a source format outside the supported vocabulary.
     UnknownSyntax(String),
+    /// The document's source format is consumed by more than one extractor,
+    /// so hydration cannot choose one without guessing.
+    AmbiguousFormat(String),
 }
 
 /// Upper bound on the size of [`ExtractError`], in bytes.
@@ -141,6 +144,10 @@ impl fmt::Display for IrHydrationError {
             Self::UnknownSyntax(syntax) => {
                 write!(formatter, "unknown IR syntax '{syntax}'")
             }
+            Self::AmbiguousFormat(format) => write!(
+                formatter,
+                "ambiguous IR source format '{format}': several extractors consume it"
+            ),
         }
     }
 }

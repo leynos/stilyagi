@@ -3,7 +3,8 @@
 ## Preamble
 
 - RFC: 0001
-- Status: Proposed
+- Status: Proposed. Amended by ADR 0017 (2026-12-16); see
+  [§12 Amendments](#12-amendments).
 - Created: 2026-04-14
 - Target: Stilyagi 0.1
 - Depends on: None
@@ -375,6 +376,9 @@ Compatibility rules:
 - Optional fields MAY be added in minor versions.
 - `range_role` is an additive optional field introduced with schema version
   `1.1.0`; non-range suppressions remain serialized without the field.
+- This section was amended by ADR 0017, which made the major-only rule
+  executable and advanced `SCHEMA_VERSION` to `1.2.0`. See
+  [§12 Amendments](#12-amendments).
 
 ## 10. Example
 
@@ -474,6 +478,31 @@ Persisting spaCy documents in the IR would also age badly. spaCy’s capabilitie
 depend on which components ran, components can be enabled or disabled, and
 custom metadata or hooks belong to runtime processing rather than to a stable
 interchange contract.[^4]
+
+## 12. Amendments
+
+### Amended by ADR 0017 (2026-12-16)
+
+[ADR 0017](../adrs/adr-0017-generalize-the-ir-envelope.md) generalized the
+envelope beyond its Markdown origin. It did not change any field in §4, §5,
+§6, §7, or §8; it made their invariants executable for every producer and
+resolved three ambiguities.
+
+- §4 and §6 define `syntax` as the source format. ADR 0017 records the
+  distinction explicitly: `document.syntax`, `region.syntax`, and
+  `tree.syntax` carry the source *format* (`markdown`, `python`, `rust`), and
+  the *extractor* identity (`markdown`, `python_docstring`, `rust_doc_comment`)
+  is a separate vocabulary. Hydration maps one onto the other and errors on a
+  format that more than one extractor consumes, rather than reading a format
+  back as an extractor identity.
+- §7's region invariants and §5's multi-tree structure are enforced by a single
+  shared validator in `stilyagi_ir::validation` for every producer, in release
+  builds as well as debug builds. The invariants are unchanged; only their
+  enforcement was unified.
+- §9's major-only compatibility rule is now what the implementation enforces:
+  a reader rejects an unknown major version and accepts a same-major document.
+  `SCHEMA_VERSION` advances to `1.2.0` to signal the new producer-visible
+  guarantee. The compatibility rules themselves are unchanged.
 
 [^1]: <https://docs.rs/markdown/>
 [^2]: <https://github.com/syntax-tree/mdast>

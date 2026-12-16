@@ -37,6 +37,7 @@ def region_view(
     nodes: cabc.Mapping[str, SourceSpan],
     source_bytes: bytes | None,
     anomalies: AnomalyTally,
+    document_syntax: str,
 ) -> RegionView | None:
     """Convert one raw region mapping into a safe typed view.
 
@@ -50,6 +51,11 @@ def region_view(
         Original file bytes, or ``None`` when the caller has none.
     anomalies:
         The projection's tally, incremented once per recovered entry.
+    document_syntax:
+        The document's own syntax, used only when a region omits its
+        ``syntax`` field. A missing field is attributed to the document rather
+        than to a hardcoded default, so a non-Markdown region is never
+        relabelled as Markdown.
 
     Returns
     -------
@@ -70,7 +76,7 @@ def region_view(
     return RegionView(
         region_id=region_id,
         kind=kind,
-        syntax=_string(region.get("syntax"), "markdown"),
+        syntax=_string(region.get("syntax"), document_syntax),
         scope=string_tuple(region.get("scope")),
         attrs=_attribute_mapping(region.get("attrs")),
         segments=segments,

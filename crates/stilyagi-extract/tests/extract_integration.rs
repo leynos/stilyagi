@@ -4,6 +4,8 @@
 mod extraction_behaviour;
 #[path = "extract/fixture_path_validation.rs"]
 mod fixture_path_validation;
+#[path = "extract/hydration.rs"]
+mod hydration;
 #[path = "extract/ir_identity.rs"]
 mod ir_identity;
 #[path = "extract/ir_snapshots.rs"]

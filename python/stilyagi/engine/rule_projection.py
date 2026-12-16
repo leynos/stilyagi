@@ -148,7 +148,15 @@ def project(
     regions = tuple(
         region
         for raw_region in ir_sequence(document, "regions")
-        if (region := region_view(raw_region, nodes, source_bytes, anomalies))
+        if (
+            region := region_view(
+                raw_region,
+                nodes,
+                source_bytes,
+                anomalies,
+                document.syntax.source_format,
+            )
+        )
         is not None
     )
     return DocumentRegionView(

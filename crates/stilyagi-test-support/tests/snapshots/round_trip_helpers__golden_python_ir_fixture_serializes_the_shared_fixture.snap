@@ -4,7 +4,7 @@ assertion_line: 31
 expression: "document.to_canonical_json().expect(\"expected canonical Python IR JSON\")"
 ---
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "document": {
     "uri": null,
     "path": "tests/fixtures/corpus/python/valid/module-class-function-docstrings.py",

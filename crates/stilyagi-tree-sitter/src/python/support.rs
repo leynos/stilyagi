@@ -1,8 +1,8 @@
 //! Parser and IR envelope support for Python extraction.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-use stilyagi_ir::{IrDocument, IrRegion, ProducerMetadata, suppression::validate_suppressions};
+use stilyagi_ir::{IrDocument, IrError, ProducerMetadata, validation::validate_envelope};
 use tree_sitter::Parser;
 
 use super::PythonExtractError;
@@ -49,37 +49,21 @@ pub(super) fn python_producer() -> ProducerMetadata {
     }
 }
 
-/// Validate Python IR consistency in debug builds.
+/// Validate Python IR consistency using the shared envelope validator.
 ///
-/// Checks that the document content hash and line index match the source text
-/// and that every region's segments reconstruct the extracted text.
-pub(super) fn validate_ir_consistency(document: &IrDocument, source: &str) {
-    debug_assert_eq!(
-        document.document.content_hash,
-        stilyagi_ir::content_hash_for(source),
-        "document content hash must match the source"
-    );
-    debug_assert_eq!(
-        document.line_index,
-        stilyagi_ir::line_index_for(source),
-        "document line index must match the source"
-    );
-    debug_assert!(
-        document
-            .regions
-            .iter()
-            .all(IrRegion::segments_reconstruct_text),
-        "region segments must reconstruct the extracted text"
-    );
-    let node_ids = document
-        .nodes
-        .iter()
-        .map(|node| node.id.as_str())
-        .collect::<BTreeSet<_>>();
-    debug_assert!(
-        validate_suppressions(&document.suppressions, source, &node_ids).is_ok(),
-        "Python suppressions must remain source-backed and origin-resolved"
-    );
+/// The check runs in release builds too, unlike the previous `debug_assert!`
+/// subset, so a malformed envelope is reported rather than silently accepted.
+/// A finding is recorded as a recoverable `python-envelope-invalid` error on
+/// the document, keeping the partial-extraction contract used for other
+/// anomalies.
+pub(super) fn validate_ir_consistency(document: &mut IrDocument, source: &str) {
+    if let Err(finding) = validate_envelope(document, source) {
+        document.errors.push(IrError {
+            code: "python-envelope-invalid".to_owned(),
+            message: finding.to_string(),
+            span: None,
+        });
+    }
 }
 
 #[cfg(test)]
