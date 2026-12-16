@@ -263,14 +263,17 @@ the ~700-line working estimate.
       duplication gate (13 reasoned exceptions), and the Skylos gate.
 - [x] (2026-12-16) `ty check --python .venv --extra-search-path scripts`
       passes ("All checks passed!").
-- [ ] (2026-12-16) Pending: Clippy on the four changed crates (running;
-      dependency crates cleared, changed crates next), the Rust `cargo check`
-      in `make typecheck`, `make test`, and `make lint`'s Whitaker and
+- [x] (2026-12-16) Clippy on `stilyagi-ir` is clean (`EXIT=0` with
+      `-D warnings`). It first found three real issues, all fixed: two
+      `shadow_reuse` bindings in `region.rs` and one `option_if_let_else` in
+      `reject_duplicate`. A matching shadow in the Markdown adapter's
+      `OriginNodeInvalid` arm was fixed too.
+- [ ] (2026-12-16) Pending: Clippy on `stilyagi-markdown`,
+      `stilyagi-tree-sitter`, and `stilyagi-extract`; the Rust `cargo check`
+      in `make typecheck`; `make test`; and `make lint`'s Whitaker and
       df12-Pylint stages. All queue behind a compile pool at capacity 4 with
-      roughly 300–500 waiting requests from other agents, and the df12-Pylint
-      stage additionally needs the shared uv cache lock, which another agent's
-      run held for over 14 minutes untended. Neither is a defect in this
-      change.
+      roughly 300–500 waiting requests from other agents. The df12-Pylint
+      stage also needs the shared uv cache lock.
 - [ ] `EP-M4` Remaining gate sequence, in this order, captured with `tee` under
       `/tmp/<action>-stilyagi-<branch>.out`: `make check-fmt`, `make
       typecheck`, `make lint`, `make test`, `make markdownlint`, `make nixie`.
