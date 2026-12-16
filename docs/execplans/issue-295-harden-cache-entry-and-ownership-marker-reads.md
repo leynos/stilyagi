@@ -117,6 +117,9 @@ ExecPlan files are excluded from all size counts.
 - [x] `cargo doc` gate (`--cfg docsrs -D warnings --no-deps --all-features`):
       PASSED with no warnings. This branch changes no Rust or configuration
       file, so the Rust lint surface is byte-identical to `main`.
+- [x] Whitaker Dylint gate (`whitaker --all`): PASSED, exit 0. The single
+      warning in its log is the pre-existing `unstable.embed-metadata` cargo
+      config note, which is present on `main`.
 - [x] Full Python suite: 2501 passed. The 10 failures and 2 errors are all
       timeouts or Hypothesis deadlines under host load, in modules this change
       does not touch; the two Hypothesis ones were re-run in isolation and
