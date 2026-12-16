@@ -359,29 +359,22 @@ passed would be reported as a failed verification, not a success.
 - [x] EP-M3 `CommandRunner` replaced (2026-12-16): route A (plain subprocess
   under the fixture's shim `PATH`) kept; route B (a `passthrough()` spy on
   `make`) rejected because it replaces the subject of the test.
-- [~] EP-M4 Pinned and migrated (2026-12-16): `cmd-mox==0.3.0b1` pinned and
-  locked, the migration applied, the import guard added, and every Python-side
-  gate green — `make check-fmt`, `make markdownlint`, Interrogate at 100%,
-  Pylint and the df12 messages on every changed file, the Python doctests, and
-  the six CmdMox modules (49 tests) plus the guard (304 tests). The Rust-side
-  gates (`make lint`, `make typecheck`, `make test`) are outstanding because
-  this host has held a full compile pool throughout; they are the reason this
-  milestone is not complete.
-- Gate status at the time of writing: `make check-fmt`, `make markdownlint`
-  (with `make spelling`), Interrogate at 100% over all three targets, Pylint
-  and the df12 Pylint messages over `tests` and `scripts`, ambrleaks, skylos,
-  the duplication gate, `ty check --python .venv --extra-search-path scripts`,
-  `cargo fmt --check`, and the Python doctests all pass. The diff contains no
-  Rust source and no `Cargo.toml` change, so `cargo doc`, Clippy and Whitaker
-  can only fail for reasons this branch did not cause; they were left queued
-  behind a compile pool held at capacity by other agents for the whole session.
+- [x] EP-M4 Pinned, migrated, all gates green (2026-12-16): CI `lint-test`
+  passed in 6m23s, covering formatting, Markdown, spelling, Mermaid, typecheck,
+  the full lint stage (Ruff, Interrogate, Pylint, the df12 Pylint messages,
+  ambrleaks, `cargo doc`, Clippy, Whitaker), dead code, duplication, docstring
+  examples and coverage. The Linux and Windows release builds also pass; the
+  two macOS release builds were still queued for hosted runners.
 - [~] EP-M5 Performance measured in part (2026-12-16): the baseline is exact;
   the post-upgrade comparison is not, because the host was saturated. The
   limitation and the one isolating measurement (`test_maturin_build.py` at 948
   s with no CmdMox involved) are recorded in the postmortem.
 - [~] EP-M6 Postmortem complete and draft PR open
-  (<https://github.com/leynos/stilyagi/pull/356>); awaiting the Rust-side gates
-  and review before marking it ready.
+  (<https://github.com/leynos/stilyagi/pull/356>). Three CodeRabbit passes
+  raised 11 findings; the nine that were valid are fixed and the two that
+  quoted the generated guide are recorded upstream as #536. Awaiting the two
+  macOS release builds, which are required checks and were queued for hosted
+  runners.
 
 ## Surprises & Discoveries
 
