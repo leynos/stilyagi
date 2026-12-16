@@ -214,7 +214,7 @@ def test_a_chained_path_dependency_is_included(tmp_path: Path) -> None:
         directory = tmp_path / name
         directory.mkdir(parents=True)
         (directory / "Cargo.toml").write_text(
-            f'[package]\nname = "{name.split("/")[-1]}"\nversion = "0.0.0"\n\n{body}',
+            f'[package]\nname = "{name.rsplit("/", maxsplit=1)[-1]}"\nversion = "0.0.0"\n\n{body}',
             encoding="utf-8",
         )
     (tmp_path / "Cargo.toml").write_text(
