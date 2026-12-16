@@ -659,5 +659,11 @@ Additional docs:
 - [Scripting standards](docs/scripting-standards.md) - Guidance for writing
   robust scripts, including secure command execution via `cuprum`, catalogue
   allowlisting, and command mocking patterns with `cmd-mox`.
+- [CmdMox user's guide](docs/cmd-mox-users-guide.md) - The command-mocking
+  library's own documentation, vendored at the pinned release. Read it rather
+  than inferring CmdMox behaviour from a test that happens to pass.
 - Before adding or updating helper scripts, read the scripting standards guide
   and follow its `Cyclopts`, `cuprum`, `pathlib`, and `cmd-mox` conventions.
+  When a test needs to mock an external command, use CmdMox's documented public
+  API only; `docs/cmd-mox-v0-3-0-migration-guide.md` lists the internal names
+  that stopped being importable.

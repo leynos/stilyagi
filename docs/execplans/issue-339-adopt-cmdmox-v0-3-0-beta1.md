@@ -267,10 +267,14 @@ Work:
 1. Pin `cmd-mox==0.3.0b1` in `pyproject.toml` and regenerate `uv.lock`.
 2. Apply every "Review" finding from the survey table that turns out to
    require a change, and record the "No" findings with their evidence.
-3. Run the full gate: `make fmt`, `make check-fmt`, `make typecheck`,
+3. Close standard input in `run_script`, the one other place the suite spawns
+   a process that reaches a shim, so section 8's obligation holds irrespective
+   of `-s`.
+4. Run the full gate: `make fmt`, `make check-fmt`, `make typecheck`,
    `make lint`, `make test`, `make markdownlint`, `make nixie`.
-4. Show the suite still detects failures: break the code under test for a
+5. Show the suite still detects failures: break the code under test for a
    representative sample and confirm the expected verification failure.
+6. Confirm the wheel carries no `cmd-mox` requirement (INV-4).
 
 Acceptance evidence: every gate green; the mutation evidence table appended to
 the postmortem.
@@ -343,9 +347,15 @@ passed would be reported as a failed verification, not a success.
 
 ## Progress
 
-- [ ] EP-M1 Baseline recorded
-- [ ] EP-M2 Guides vendored and gates green
-- [ ] EP-M3 `CommandRunner` replaced
+- [x] EP-M1 Baseline recorded (2026-12-16): pin 0.2.0, 157 `cmd_mox`
+  references, 29 stubs, 14 spies, 17 handlers, 1,542 lines, median 40.20s for
+  the six test modules.
+- [x] EP-M2 Guides vendored and gates green (2026-12-16): both files
+  reproducible byte-for-byte, `make check-fmt`, `make markdownlint` and
+  `make spelling` pass.
+- [x] EP-M3 `CommandRunner` replaced (2026-12-16): route A (plain subprocess
+  under the fixture's shim `PATH`) kept; route B (a `passthrough()` spy on
+  `make`) rejected because it replaces the subject of the test.
 - [ ] EP-M4 Pinned, migrated, all gates green
 - [ ] EP-M5 Performance measured
 - [ ] EP-M6 Postmortem complete and PR merged
@@ -356,10 +366,32 @@ passed would be reported as a failed verification, not a success.
   upstream added `cuprum==0.2.0b3` after the tag. This repository pins
   `cuprum==0.1.0`, so the two do not collide. Recording the tag-time fact
   prevents a later reader from "fixing" a conflict that does not exist.
-- The vendoring tool removes the MD024 exemption comment's companion: the
-  tag's guide carries `<!-- markdownlint-disable MD024 -->`, and the vendored
-  copy keeps it verbatim, which is why two "Before"/"After" heading pairs can
-  coexist in this repository's Markdown gate.
+- The tag's migration guide carries `<!-- markdownlint-disable MD024 -->`, and
+  the vendored copy keeps it verbatim, which is why two "Before"/"After"
+  heading pairs coexist under this repository's Markdown gate without a local
+  exemption.
+- Ruff 0.16 formats Python fenced blocks inside Markdown, so a guide formatted
+  only by `mdtablefix` fails `make check-fmt`. The vendoring tool accepts one
+  formatter command, so the composition lives in
+  `scripts/vendor-guide-formatter.sh`. This is the one place the issue's
+  documented invocation had to be extended, and the extension is a repository
+  script rather than a hand edit of the generated file.
+- CmdMox 0.3.0's shims read standard input through to EOF before reporting a
+  call, so a child process whose input pipe stays open hangs until
+  `CMOX_IPC_TIMEOUT`. The old `CommandRunner` passed `stdin=""`, which closed
+  the pipe. The replacement helper must pass `stdin=subprocess.DEVNULL`, and a
+  test that omits it fails by timeout rather than by assertion. This is
+  migration-guide section 8, which the survey classed "Review"; the review
+  found a real obligation.
+- The same obligation was latent in `run_script` in
+  `tests/support/build_tools_harness.py`, which spawns `build_tools.py` with
+  no `stdin` argument. Under pytest's default capture the inherited descriptor
+  is `/dev/null`, so the nested shims see EOF and nothing hangs; run with
+  `-s`, the descriptor is the terminal and the shims block. A probe reproduced
+  the hang under `-s` and its absence under default capture on the 0.2.0 pin,
+  so this is not a 0.3.0 regression: it is a latent flake that section 8 asks
+  the suite to remove. `run_script` now passes `stdin=subprocess.DEVNULL`
+  explicitly, which makes the test independent of how the suite is invoked.
 
 ## Decision Log
 
@@ -367,6 +399,20 @@ passed would be reported as a failed verification, not a success.
   repository's own documentation is the reference contributors read, and a
   pinned copy keeps working offline and after upstream edits its `main`. Date:
   2026-12-16.
+- Decision: replace `CommandRunner` with a plain `subprocess.run` helper
+  (`tests/support/make_under_shims.py`) rather than a `passthrough()` spy on
+  `make`. Rationale: the subject of these tests is the real `make` process and
+  its recipe graph. A passthrough spy still runs real `make`, but it would also
+  journal `make` into the CmdMox journal that the ordering assertions index
+  into, and it routes the call through the shim's own `PATH` rewriting rather
+  than leaving the fixture's `PATH` alone. The plain-subprocess route keeps
+  every existing assertion's meaning and uses only the documented
+  `cmd_mox.environment.shim_dir` and `cmd_mox.journal`. Date: 2026-12-16.
+- Decision: keep `uv.lock`'s `revision = 3` rather than accepting the
+  `revision = 5` this host's newer uv writes. Rationale: the revision bump is
+  uv-version churn unrelated to the upgrade, and `uv lock --check` accepts
+  revision 3. Keeping it makes the lock diff the dependency change alone.
+  Date: 2026-12-16.
 
 ## Outcomes & Retrospective
 

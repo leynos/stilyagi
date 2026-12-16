@@ -1,17 +1,14 @@
 """Direct unit tests for Makefile recipe contracts."""
 
-import os
 import pathlib
 import re
-import shutil
 import tomllib
 import typing as typ
 
 import pytest
-from cmd_mox import Invocation
-from cmd_mox.command_runner import CommandRunner
 
 from tests.support.assertions import assert_with_context
+from tests.support.make_under_shims import MakeRun, resolve_shim_dir, run_make
 from tests.support.makefile_target_cases import (
     MAKEFILE_TARGET_CASES,
     MakefileTargetCase,
@@ -20,7 +17,7 @@ from tests.support.makefile_target_cases import (
 pytest_plugins = ("cmd_mox.pytest_plugin",)
 
 if typ.TYPE_CHECKING:
-    from cmd_mox import CmdMox
+    from cmd_mox import CmdMox, Invocation
 
 REPOSITORY_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -190,31 +187,21 @@ def test_lint_recipe_executes_df12_tools_before_rust_checks(
     for command in ("uv", "cargo", "rustfmt", "whitaker", "cargo-binstall"):
         cmd_mox.spy(command).returns()
 
-    shim_dir = cmd_mox.environment.shim_dir
-    assert shim_dir is not None, "expected cmd-mox command shims"
-    make = shutil.which("make")
-    assert make is not None, "expected make executable"
-
-    response = CommandRunner(cmd_mox.environment).run(
-        Invocation(
-            command=make,
-            args=[
-                "--directory",
-                str(REPOSITORY_ROOT),
-                "--no-print-directory",
-                f"UV={shim_dir / 'uv'}",
-                f"CARGO={shim_dir / 'cargo'}",
-                f"WHITAKER={shim_dir / 'whitaker'}",
-                "--old-file=yamllint",
-                "--old-file=actionlint",
-                "lint",
-            ],
-            stdin="",
-            env={},
+    shim_dir = resolve_shim_dir(cmd_mox, reader="lint stage order")
+    response = run_make(
+        cmd_mox,
+        MakeRun(
+            "lint",
+            tmp_path / "home",
+            variables={
+                "UV": shim_dir / "uv",
+                "CARGO": shim_dir / "cargo",
+                "WHITAKER": shim_dir / "whitaker",
+            },
+            make_flags=("--old-file=yamllint", "--old-file=actionlint"),
         ),
-        dict(os.environ, HOME=str(tmp_path / "home")),
     )
-    assert response.exit_code == 0, response.stderr
+    assert response.returncode == 0, response.stderr
 
     invocations = tuple(cmd_mox.journal)
     df12_pylint = _df12_pylint_invocation_index(invocations)

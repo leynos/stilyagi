@@ -489,8 +489,10 @@ def test_spy_and_record(cmd_mox, monkeypatch, tmp_path):
     # Inspect what happened
     spy.assert_called()
     assert spy.call_count == 1
-    args = spy.invocations[0].argv[1:]
-    assert args == ["hello world"]
+    # `Invocation.args` holds the arguments after the program name, so the
+    # program itself is `invocation.command`, not `args[0]`.
+    invocation = spy.invocations[0]
+    assert (invocation.command, invocation.args) == ("echo", ["hello world"])
 ```
 
 ## Operational guidelines
