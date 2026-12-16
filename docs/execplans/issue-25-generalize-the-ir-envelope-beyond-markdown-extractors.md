@@ -75,8 +75,8 @@ Python or Rust cache hit fails outright.
 Defect C — the cache identity check compares a format with an extractor id:
 
 `python/stilyagi/cache/ir.py` `_validate_ir_identity` rejects a cached entry
-whose `document.syntax` differs from `request.syntax`. The envelope carries
-the *format* (`python`), while `ExtractionRequest.syntax` is built from
+whose `document.syntax` differs from `request.syntax`. The envelope carries the
+*format* (`python`), while `ExtractionRequest.syntax` is built from
 `extraction_input.syntax.value`, the *extractor* id (`python_docstring`). Once
 the Markdown-only cache guard at `python/stilyagi/cache/extraction.py:198` is
 lifted for roadmap 3.3.1, every non-Markdown cache hit is discarded as
@@ -132,8 +132,8 @@ escalation, not a workaround.
   in the committed golden IR snapshots under
   `crates/stilyagi-extract/tests/extract/snapshots/`.
 - **The eleven Markdown validation rule ids and their message fragments are
-  frozen** (eleven ids; `crates/stilyagi-markdown/src/validation.rs`, asserted by
-  `crates/stilyagi-markdown/src/tests/ir_consistency.rs` and
+  frozen** (eleven ids; `crates/stilyagi-markdown/src/validation.rs`, asserted
+  by `crates/stilyagi-markdown/src/tests/ir_consistency.rs` and
   `crates/stilyagi-markdown/src/tests/segment_validation.rs`). Moving the
   checks into `stilyagi-ir` means mapping shared findings back onto these ids.
 - **No new crate dependencies.** `stilyagi-ir` depends only on `serde`,
@@ -335,8 +335,8 @@ the ~700-line working estimate.
 - D2. Decision: the shared validator returns a structured
   `EnvelopeFinding`/`EnvelopeError` enum with a stable kind, not a rendered
   string, and each adapter renders its own message. Rationale: the Markdown
-  adapter must reproduce eleven frozen rule ids and message fragments verbatim; a
-  shared string renderer would force those strings into `stilyagi-ir` and
+  adapter must reproduce eleven frozen rule ids and message fragments verbatim;
+  a shared string renderer would force those strings into `stilyagi-ir` and
   couple the domain to one adapter's vocabulary. A structured finding lets
   Markdown map to `ir-*` ids and a future adapter choose its own. Date/Author:
   2026-12-16, planning agent.
@@ -368,29 +368,27 @@ the ~700-line working estimate.
   2026-12-16, planning agent.
 
 - D6. Decision: the cache key keeps hashing the extractor identity
-  (`ExtractionRequest.syntax`, spelled `python_docstring`), and
-  `cache/ir.py`'s identity check compares the IR's *format* against a
-  format projection of that same request rather than against the raw request
-  string.
-  Rationale: the key must stay distinct per extractor so a future
-  non-docstring Python extractor cannot collide with the docstring one, while
-  the identity check must compare like with like. Rejected: changing the
-  request field to the format, which would weaken invalidation and change
-  every existing cache filename.
+  (`ExtractionRequest.syntax`, spelled `python_docstring`), and `cache/ir.py`'s
+  identity check compares the IR's *format* against a format projection of that
+  same request rather than against the raw request string. Rationale: the key
+  must stay distinct per extractor so a future non-docstring Python extractor
+  cannot collide with the docstring one, while the identity check must compare
+  like with like. Rejected: changing the request field to the format, which
+  would weaken invalidation and change every existing cache filename.
   Date/Author: 2026-12-16, planning agent.
 
 - D7. Decision: raise the non-ExecPlan, non-snapshot file tolerance from 28 to
   40, and count the 19 committed snapshot files as a separate mechanical set.
-  Rationale: the initial 28-file estimate assumed the shared validator would
-  be one file. In fact it is a `validation/` directory (four files) because the
+  Rationale: the initial 28-file estimate assumed the shared validator would be
+  one file. In fact it is a `validation/` directory (four files) because the
   400-line limit and the `too-many-lines-threshold = 70` rule split it, and the
   change legitimately touches the contract crate, three producers, the bridge,
   and four Python modules plus their tests. The snapshot files are single-line
   `schema_version` bumps, not design surface. Net code is 882 lines, inside the
   900-line budget. This is a scope-estimation correction, not scope growth:
   every file serves a requirement in `Conformance basis`. Approved by the
-  standing delivery instruction for issue #25.
-  Date/Author: 2026-12-16, implementation agent.
+  standing delivery instruction for issue #25. Date/Author: 2026-12-16,
+  implementation agent.
 
 ## Outcomes & retrospective
 

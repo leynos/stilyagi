@@ -373,9 +373,7 @@ def test_decode_cache_entry_accepts_a_non_markdown_identity(
         ir.engine, "hydrate_ir_json", lambda _canonical: typ.cast("object", hydrated)
     )
 
-    entry = ir.decode_cache_entry(
-        _envelope().encode(), key="0" * 64, request=request
-    )
+    entry = ir.decode_cache_entry(_envelope().encode(), key="0" * 64, request=request)
 
     assert entry is hydrated, (
         f"a {syntax} request must accept an envelope whose format is {envelope_format!r}"

@@ -17,18 +17,16 @@ PR [#15](https://github.com/leynos/stilyagi/pull/15) shipped a Markdown-first
 IR slice: the envelope, its canonical JSON, and its region/segment invariants
 were all exercised by exactly one producer. Three producers now attach IR
 payloads — Markdown, Python docstrings, and Rust documentation comments — but
-the envelope's guarantees are still unevenly enforced and two of them are
-wrong.
+the envelope's guarantees are still unevenly enforced and two of them are wrong.
 
-Three defects were reachable through the public Python API before this
-decision:
+Three defects were reachable through the public Python API before this decision:
 
 - `stilyagi-extract`'s `hydrate_ir_json` read `document.syntax` (the source
   *format*, such as `python`) back as an *extractor identity* (`ExtractSyntax`,
   spelled `python_docstring`). Canonical IR from the Python and Rust producers
   could not be hydrated. The extraction cache's Markdown-only guard made the
-  fault latent there, but `engine.hydrate_ir_json` is a documented public
-  entry point, and roadmap 3.3.1 extends the cache to every syntax.
+  fault latent there, but `engine.hydrate_ir_json` is a documented public entry
+  point, and roadmap 3.3.1 extends the cache to every syntax.
 - The schema-version check demanded exact equality with `SCHEMA_VERSION`, so a
   same-major document was rejected. RFC 0001 §9 requires rejecting an unknown
   *major* and accepting same-major differences.
@@ -37,8 +35,7 @@ decision:
 
 Separately, only `stilyagi-markdown` performed thorough envelope validation.
 The Python and Rust producers each carried a `debug_assert!` subset that
-release builds drop, so a corrupt envelope from those producers passed
-silently.
+release builds drop, so a corrupt envelope from those producers passed silently.
 
 The question is where the envelope's invariants belong, and how to separate the
 two vocabularies the codebase conflates without breaking the public values that
@@ -70,13 +67,13 @@ already depend on both.
 
 ## Decision outcome
 
-Envelope validation lives in `crates/stilyagi-ir/src/validation/` and returns
-a structured `EnvelopeFinding` rather than a rendered string. Each adapter
-renders its own message: the Markdown adapter maps findings onto its nine
-frozen `ir-*` rule ids and reason fragments, and the tree-sitter producers
-record findings as recoverable `IrError`s. This keeps the domain free of any
-one adapter's vocabulary while removing the asymmetry that let release builds
-skip validation.
+Envelope validation lives in `crates/stilyagi-ir/src/validation/` and returns a
+structured `EnvelopeFinding` rather than a rendered string. Each adapter
+renders its own message: the Markdown adapter maps findings onto its nine frozen
+`ir-*` rule ids and reason fragments, and the tree-sitter producers record
+findings as recoverable `IrError`s. This keeps the domain free of any one
+adapter's vocabulary while removing the asymmetry that let release builds skip
+validation.
 
 `document.syntax` remains the source *format* (`markdown`, `python`, `rust`),
 as RFC 0001 §4 defines it. Extractor identity stays in `ExtractSyntax` and

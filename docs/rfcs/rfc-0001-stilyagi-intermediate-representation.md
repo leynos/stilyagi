@@ -484,17 +484,17 @@ interchange contract.[^4]
 ### Amended by ADR 0017 (2026-12-16)
 
 [ADR 0017](../adrs/adr-0017-generalize-the-ir-envelope.md) generalized the
-envelope beyond its Markdown origin. It did not change any field in §4, §5,
-§6, §7, or §8; it made their invariants executable for every producer and
-resolved three ambiguities.
+envelope beyond its Markdown origin. It did not change any field in §4, §5, §6,
+§7, or §8; it made their invariants executable for every producer and resolved
+three ambiguities.
 
 - §4 and §6 define `syntax` as the source format. ADR 0017 records the
-  distinction explicitly: `document.syntax`, `region.syntax`, and
-  `tree.syntax` carry the source *format* (`markdown`, `python`, `rust`), and
-  the *extractor* identity (`markdown`, `python_docstring`, `rust_doc_comment`)
-  is a separate vocabulary. Hydration maps one onto the other and errors on a
-  format that more than one extractor consumes, rather than reading a format
-  back as an extractor identity.
+  distinction explicitly: `document.syntax`, `region.syntax`, and `tree.syntax`
+  carry the source *format* (`markdown`, `python`, `rust`), and the *extractor*
+  identity (`markdown`, `python_docstring`, `rust_doc_comment`) is a separate
+  vocabulary. Hydration maps one onto the other and errors on a format that
+  more than one extractor consumes, rather than reading a format back as an
+  extractor identity.
 - §7's region invariants and §5's multi-tree structure are enforced by a single
   shared validator in `stilyagi_ir::validation` for every producer, in release
   builds as well as debug builds. The invariants are unchanged; only their

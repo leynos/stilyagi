@@ -140,8 +140,8 @@ The new extraction path is intentionally narrow in this slice:
   `segments`, and content hashes.
 - Canonical IR from any of the three producers restores through
   `engine.hydrate_ir_json`. Hydration follows the schema's minor-compatibility
-  rule: a document whose major schema version matches is accepted, and one
-  with an unknown major version is rejected.
+  rule: a document whose major schema version matches is accepted, and one with
+  an unknown major version is rejected.
 - Markdown IR regions currently include text-bearing `heading`, `paragraph`,
   and `table_cell` regions; structural `list_item` and `blockquote` container
   regions; source-backed whole-block `frontmatter`; and synthetic decoded
