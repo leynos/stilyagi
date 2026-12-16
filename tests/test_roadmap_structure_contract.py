@@ -82,6 +82,20 @@ ROADMAP: typ.Final = REPOSITORY_ROOT / "docs" / "roadmap.md"
             ("1.1.1.1",),
             id="a-parent-at-sub-task-indent-is-not-a-parent",
         ),
+        pytest.param(
+            "## 1. P\n\n### 1.1. S\n\n- [ ] 1.1.1. Task.\n\n"
+            "Unindented prose leaves the list.\n\n"
+            "  - [ ] 1.1.1.1. Sub-task after prose.\n",
+            ("1.1.1.1",),
+            id="unindented-prose-ends-the-parents-list-scope",
+        ),
+        pytest.param(
+            "## 1. P\n\n### 1.1. S\n\n- [ ] 1.1.1. Task.\n"
+            "  An indented continuation stays in the list.\n"
+            "  - [ ] 1.1.1.1. Sub-task after a continuation.\n",
+            (),
+            id="indented-continuation-keeps-the-parents-list-scope",
+        ),
     ],
 )
 def test_sub_task_placement(document: str, expected: tuple[str, ...]) -> None:
@@ -175,20 +189,41 @@ def _reference_offenders(text: str) -> list[str]:
     offenders: list[str] = []
     parent: tuple[str, int] | None = None
     for line in text.splitlines():
-        if line.startswith("#"):
-            parent = None
-            continue
-        item = _reference_item(line)
-        if item is None:
-            continue
-        indent, number = item
-        if number.count(".") != 3:
-            parent = (number, indent)
-            continue
-        wanted = (number.rsplit(".", 1)[0], 0)
-        if indent != 2 or parent != wanted:
-            offenders.append(number)
+        parent, offender = _reference_step(line, parent)
+        if offender is not None:
+            offenders.append(offender)
     return offenders
+
+
+def _reference_step(
+    line: str, parent: tuple[str, int] | None
+) -> tuple[tuple[str, int] | None, str | None]:
+    """Apply one line to the reference state, returning the new state.
+
+    Parameters
+    ----------
+    line : str
+        One line of the document.
+    parent : tuple[str, int] or None
+        The current root task's number and indent, if a list is open.
+
+    Returns
+    -------
+    tuple[tuple[str, int] or None, str or None]
+        The updated parent, and the offending sub-task number when this line
+        is an orphan, otherwise None.
+    """
+    item = _reference_item(line)
+    if item is None:
+        # A heading or unindented prose ends the list; indented prose and
+        # blank lines do not.
+        ends_scope = line.startswith("#") or (line.strip() and not line[:1].isspace())
+        return (None if ends_scope else parent), None
+    indent, number = item
+    if number.count(".") != 3:
+        return (number, indent), None
+    belongs = indent == 2 and parent == (number.rsplit(".", 1)[0], 0)
+    return parent, (None if belongs else number)
 
 
 #: A numbered task number: one to four dotted levels.
@@ -206,6 +241,8 @@ _LINE = st.one_of(
         lambda pair: " " * pair[0] + f"  - [ ] {pair[1]}. Sub."
     ),
     st.just("  - a detail bullet"),
+    st.just("A prose paragraph at column zero."),
+    st.just("  An indented continuation paragraph."),
     st.just(""),
 )
 

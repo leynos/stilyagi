@@ -101,6 +101,29 @@ def _parent_of(number: str) -> str:
     return number.rpartition(".")[0]
 
 
+def _ends_list_scope(line: str) -> bool:
+    """Return whether a line closes the list scope opened above it.
+
+    A heading ends the list. So does unindented prose, which in CommonMark
+    leaves the list; an indented continuation paragraph stays in it.
+
+    Parameters
+    ----------
+    line : str
+        One line of the document.
+
+    Returns
+    -------
+    bool
+        Whether the line ends the current list scope.
+    """
+    if _HEADING.match(line):
+        return True
+    if _CHECKLIST.match(line):
+        return False
+    return bool(line.strip()) and not line[:1].isspace()
+
+
 def _belongs_to(
     task: RoadmapTask, width: int, parent: RoadmapTask | None, parent_width: int
 ) -> bool:
@@ -180,9 +203,9 @@ def orphaned_subtasks(text: str) -> tuple[RoadmapTask, ...]:
     parent: RoadmapTask | None = None
     parent_width = 0
     for index, line in enumerate(text.splitlines(), start=1):
-        if _HEADING.match(line):
-            # A heading ends the list scope, so the task above no longer owns
-            # any sub-task that follows it.
+        if _ends_list_scope(line):
+            # A heading or unindented prose ends the list, so the task above
+            # no longer owns any sub-task that follows it.
             parent = None
             continue
         match = _CHECKLIST.match(line)
