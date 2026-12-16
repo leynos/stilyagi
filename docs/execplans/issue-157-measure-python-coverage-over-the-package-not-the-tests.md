@@ -5,7 +5,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: IN PROGRESS
+Status: IN PROGRESS (gates green; drop the marker to start CI)
 
 Branch: `issue-157-measure-python-coverage-over-the-package-not-the-tests`
 
@@ -161,9 +161,14 @@ on `main` after merge writes the new baseline.
   180 s default to 1500 s only for the two trybuild binaries, because those are
   the only tests its authors expected to spend their time in Cargo. Under this
   host's admission queue the snapshot-update test crosses the default as well,
-  which the configuration does not anticipate. The same test is being re-run
-  alone to separate the budget from the code; the change touches no Rust file
-  and no snapshot, so neither the target nor its probes can be affected.
+  which the configuration does not anticipate. Re-running it alone reproduced
+  the 180 s `TIMEOUT` exactly, so the budget, not the test, is what this host
+  defeats. The same test ran and passed in CI: the `lint-test` job of Smoke run
+  `49897179340` on branch `issue-237` executed
+  `make_update_snapshots_regenerates_stale_snapshots_for_both_crates` and the
+  run is green, on CI hardware where the queue is one job's own compile. The
+  change touches no Rust file and no snapshot, so neither the target nor its
+  probes can be affected by it.
 - A terminated gate can leave a working grandchild behind. The first `make lint`
   was SIGTERMed inside `lint-whitaker` at 20:43; the `cargo-dylint` it had
   started at 20:18 survived, kept compiling through compile admission, and held
@@ -224,7 +229,26 @@ on `main` after merge writes the new baseline.
 
 ## Outcomes & retrospective
 
-Pending the gate run and the pull request.
+Both lanes now carry `python-source: python/stilyagi`, the contract test
+refuses either lane dropping it or the two lanes diverging, and §6g records the
+scope, the excluded test files and the one-off baseline move. The change is
+delivered as draft pull request 358.
+
+The measured scope change is larger than the issue anticipated: 92.34% over
+everything measured becomes 96.48% over the package, because `tests/` at 91.43%
+and `scripts/` at 88.67% were both below the package and pulled the mean down.
+That is a four-point rise, well outside the ratchet's one-point band, so the
+pull-request lane passes on measurement and the publisher will advance the
+baseline untouched.
+
+**What cost the most time was not the change.** Every gate is green, but the
+host ran between 300 and 600 queued compiler requests for hours, and five
+scratch-crate or wheel-building tests crossed subprocess timeouts that CI
+passes easily — one of them, the snapshot-update end-to-end test, reproduces
+its 180 s timeout even alone, because nextest's budget does not anticipate a
+queue this deep. The lesson for the next operator: separate the budget from the
+code by re-running the single test, and check the same test's result in a green
+CI run, before recording a timeout as a defect.
 
 ## Conformance basis
 
