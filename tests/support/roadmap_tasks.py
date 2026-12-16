@@ -1,0 +1,147 @@
+"""Reading the roadmap's numbered checklist and the structure mapsplice expects.
+
+`mapsplice` parses and rewrites `docs/roadmap.md`, so tools that read the
+structured roadmap depend on it accepting the file. Its grammar is stricter
+than Markdown's: a four-level number is an addendum sub-task, and a sub-task
+belongs beneath the task it extends. Written flat at task level, the sub-task
+reads as an orphan and `mapsplice export` rejects the whole document, which
+leaves every reader of the structured roadmap on a plain outline fallback.
+
+The document's own Markdown is well formed in that case, so no Markdown gate
+notices. The rules below are the ones the parser enforces, expressed over the
+text so a roadmap edit can be checked without invoking the tool.
+"""
+
+import re
+import typing as typ
+
+#: A numbered checklist item: its indent, state, number, and remaining text.
+_CHECKLIST: typ.Final = re.compile(
+    r"^(?P<indent>[ \t]*)- \[(?P<state>[ xX])\] (?P<number>\d+(?:\.\d+)*)\.[ \t]"
+    r"(?P<rest>.*)$"
+)
+
+#: The indent in spaces a sub-task sits at, one list level in from its task.
+_SUBTASK_INDENT: typ.Final[int] = 2
+
+#: The dots a four-level sub-task's number carries: `2.1.3.1` has three.
+_SUBTASK_DOTS: typ.Final[int] = 3
+
+
+class RoadmapTask(typ.NamedTuple):
+    """One numbered checklist item, with the line it was read from.
+
+    Attributes
+    ----------
+    line : int
+        The 1-based line the item starts on, for the failure message.
+    number : str
+        The dotted number the item claims, such as `2.1.3` or `2.1.3.1`.
+    rest : str
+        The first line of the item's text, after its number.
+    """
+
+    line: int
+    number: str
+    rest: str
+
+
+def _indent_width(whitespace: str) -> int:
+    """Return an indent's width in spaces, counting a tab as four."""
+    return sum(4 if character == "\t" else 1 for character in whitespace)
+
+
+def numbered_tasks(text: str) -> tuple[tuple[int, RoadmapTask], ...]:
+    """Return every numbered checklist item, paired with its indent width.
+
+    Only lines that start a checklist item are read. A continuation line is
+    indented prose belonging to the item above it, and a nested bullet that
+    carries no number is a detail line, which the grammar allows anywhere.
+
+    Parameters
+    ----------
+    text : str
+        The roadmap document.
+
+    Returns
+    -------
+    tuple[tuple[int, RoadmapTask], ...]
+        Each item with its indent width, in document order.
+
+    Examples
+    --------
+    >>> document = '''- [ ] 1.1.1. Task.
+    ...   - [x] 1.1.1.1. Sub.
+    ...   - detail'''
+    >>> [(width, task.number) for width, task in numbered_tasks(document)]
+    [(0, '1.1.1'), (2, '1.1.1.1')]
+    """
+    found: list[tuple[int, RoadmapTask]] = []
+    for index, line in enumerate(text.splitlines(), start=1):
+        match = _CHECKLIST.match(line)
+        if match is not None:
+            task = RoadmapTask(
+                line=index, number=match["number"], rest=match["rest"]
+            )
+            found.append((_indent_width(match["indent"]), task))
+    return tuple(found)
+
+
+def _is_subtask(number: str) -> bool:
+    """Return whether a dotted number names a four-level addendum sub-task."""
+    return number.count(".") == _SUBTASK_DOTS
+
+
+def _parent_of(number: str) -> str:
+    """Return the task number a sub-task extends, dropping its last part."""
+    return number.rpartition(".")[0]
+
+
+def orphaned_subtasks(text: str) -> tuple[RoadmapTask, ...]:
+    """Return sub-tasks that mapsplice would reject for having no parent task.
+
+    A sub-task must sit one list level in from a task, and extend that task's
+    number. Either rule broken leaves mapsplice reporting an orphan, or a
+    sub-task that "does not belong to" the task above it, and refusing the
+    document.
+
+    Parameters
+    ----------
+    text : str
+        The roadmap document.
+
+    Returns
+    -------
+    tuple[RoadmapTask, ...]
+        The offending sub-tasks in document order; empty when the grammar
+        holds.
+
+    Examples
+    --------
+    A sub-task written flat at task level has no parent task above it:
+
+    >>> [task.number for task in orphaned_subtasks("- [ ] 2.1.3.1. Sub.")]
+    ['2.1.3.1']
+
+    Indented beneath the task it extends, it belongs:
+
+    >>> nested = '''- [ ] 2.1.3. Task.
+    ...   - [ ] 2.1.3.1. Sub.'''
+    >>> orphaned_subtasks(nested)
+    ()
+    """
+    offenders: list[RoadmapTask] = []
+    parent: RoadmapTask | None = None
+    for width, task in numbered_tasks(text):
+        if not _is_subtask(task.number):
+            # A task at task level; sub-tasks that follow it belong to it.
+            parent = task
+        else:
+            belongs = (
+                width == _SUBTASK_INDENT
+                and parent is not None
+                and parent.number == _parent_of(task.number)
+            )
+            if not belongs:
+                offenders.append(task)
+    return tuple(offenders)
