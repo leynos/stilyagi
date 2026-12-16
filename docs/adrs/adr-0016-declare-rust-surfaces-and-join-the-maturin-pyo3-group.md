@@ -14,9 +14,9 @@ The estate's `dependency-family-contracts` rule (DF-001 to DF-003 and DF-006)
 checks that a repository's recorded dependency relationships are protected by
 its Dependabot configuration. It can only judge a manifest it has been told
 about: a repository that has not declared `language.rust.surfaces` in
-`.concordat` is read at its root only, and a nested `Cargo.toml` that declares a
-package some relationship names is reported as DF-006 indeterminate — a failure,
-because the rule fails closed rather than reading missing evidence as
+`.concordat` is read at its root only, and a nested `Cargo.toml` that declares
+a package some relationship names is reported as DF-006 indeterminate — a
+failure, because the rule fails closed rather than reading missing evidence as
 compliance.
 
 A Rust refresh audit against Concordat
@@ -41,8 +41,8 @@ neither is answered by copying another repository's file:
   declaration the audit ignores is worse than none.
 - Declaring surfaces must not silently widen other rules.
   `rust-makefile-baseline`, `rust-build-defaults` and
-  `rust-dev-build-footprint` judge a surface as a build root, and a member crate
-  is not one.
+  `rust-dev-build-footprint` judge a surface as a build root, and a member
+  crate is not one.
 - A dependency relationship that applies and is unprotected is a real finding.
   Suppressing it with an exception, or writing a speculative ceiling, would
   record a decision the evidence does not support.
@@ -79,10 +79,10 @@ tei-rapporteur already do.
 
 ## Decision outcome
 
-Declare `language.rust.surfaces` with the workspace root and every member crate,
-and protect the `maturin-pyo3` tuple with a multi-ecosystem group. The estate's
-rule then reports the repository compliant, and the declaration is held to the
-workspace by a contract test rather than by review.
+Declare `language.rust.surfaces` with the workspace root and every member
+crate, and protect the `maturin-pyo3` tuple with a multi-ecosystem group. The
+estate's rule then reports the repository compliant, and the declaration is
+held to the workspace by a contract test rather than by review.
 
 The measurement that made this safe is that declaring the member crates changes
 no other rule's verdict. Resolving every one of the 30 rule packages Concordat
@@ -90,11 +90,12 @@ then carried against this checkout with no declaration, with the root surface
 alone, and with all nine surfaces produced identical findings in all three
 cases. At that commit the root-surface fallback already reaches workspace
 members, so the declaration is not what makes the facts readable today; it is
-what makes them readable without depending on a fallback, and what a crate added
-outside the `members` globs cannot slip past. The finding the group removes is a
-separate one — DF-002 — and reproducing the historical DF-006 needed the older
-Concordat the audit actually ran: at `2a10f37` this checkout reports DF-006 for
-`sha2` and for `pyo3`, and declaring the root surface alone clears both.
+what makes them readable without depending on a fallback, and what a crate
+added outside the `members` globs cannot slip past. The finding the group
+removes is a separate one — DF-002 — and reproducing the historical DF-006
+needed the older Concordat the audit actually ran: at `2a10f37` this checkout
+reports DF-006 for `sha2` and for `pyo3`, and declaring the root surface alone
+clears both.
 
 The tuple is repaired by joining both members to one `maturin-pyo3` group, with
 the plain entry for each ecosystem ignoring its group member so the pair is
@@ -125,8 +126,8 @@ selecting versions for it.
   reports the packages it cannot run when it is not, so the estate's verdict is
   available locally without becoming a gate that depends on an optional tool.
 - The Dependabot arrangement is asserted by
-  `tests/test_dependency_family_contracts.py` in the rule's own terms: one group
-  entry per member, the plain entry ignoring the group member, the group
+  `tests/test_dependency_family_contracts.py` in the rule's own terms: one
+  group entry per member, the plain entry ignoring the group member, the group
   defined and scheduled, and the pattern reading treating `*` and `?` as globs
   rather than regular-expression syntax. A regression that would split the pair
   fails there rather than waiting for the next estate audit.
@@ -146,7 +147,8 @@ selecting versions for it.
   [`dependency-family-contracts`](https://github.com/leynos/concordat/tree/main/platform-standards/canon/lint-rules/dependency-family-contracts)
   rule package records the checks, the exception schema, and the relationship
   data.
-- The [Concordat design](https://github.com/leynos/concordat/blob/main/docs/concordat-design.md)
+- The
+  [Concordat design](https://github.com/leynos/concordat/blob/main/docs/concordat-design.md)
   document gives the `.concordat` schema and the `build_root` distinction.
 - [ADR 0011](adr-0011-pinned-nightly-and-build-standard.md) records the build
   standard that a declared nested surface does not acquire.

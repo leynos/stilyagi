@@ -22,10 +22,10 @@ Run via `make test`.
 from __future__ import annotations
 
 import pathlib
+import tomllib
 import typing as typ
 
 import pytest
-import tomllib
 import yaml
 
 from tests.conftest import REPOSITORY_ROOT
@@ -265,6 +265,5 @@ def test_the_configuration_parses_and_declares_updates() -> None:
     entries = _entries()
     assert entries, f"{DEPENDABOT_NAME} declares no updates entries"
     assert any(entry_patterns(entry) for entry in entries), (
-        f"no entry in {DEPENDABOT_NAME} declares patterns, so no group entry "
-        f"was read"
+        f"no entry in {DEPENDABOT_NAME} declares patterns, so no group entry was read"
     )

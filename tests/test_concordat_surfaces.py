@@ -80,8 +80,8 @@ def test_the_declaration_covers_every_workspace_member() -> None:
 
     A member crate that is built but not declared is a manifest the audit may
     report DF-006 against, or never read at all. Comparing against the resolved
-    globs rather than against a second hand-written list is what makes adding a
-    crate a one-place change.
+    globs rather than against a second hand-maintained list is what makes adding
+    a crate a one-place change.
     """
     members = set(workspace_member_manifests(REPOSITORY_ROOT))
     declared = _declared_paths()

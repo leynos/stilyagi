@@ -3669,13 +3669,13 @@ as a test assertion on the SHA string.
 ### 6f-ter. The Concordat declaration and Dependabot dependency families
 
 `.concordat` at the repository root declares `language.rust.surfaces`, the
-Cargo manifests the estate's Rust rules may govern. The list holds the workspace
-root and every member crate. It is what the
+Cargo manifests the estate's Rust rules may govern. The list holds the
+workspace root and every member crate. It is what the
 `dependency-family-contracts` rule needs before it can read a nested manifest:
 without it, the rule reads the root `Cargo.toml` only and reports DF-006
 indeterminate for a nested manifest that declares a package some recorded
-relationship names. That was the finding a Rust refresh audit raised, on
-`sha2` in `crates/stilyagi-ir` and `pyo3` in `crates/stilyagi-pyext`.
+relationship names. That was the finding a Rust refresh audit raised, on `sha2`
+in `crates/stilyagi-ir` and `pyo3` in `crates/stilyagi-pyext`.
 
 The schema is Concordat's, and it accepts `path` plus an optional `role` of
 `workspace` or `crate`. There is no `language.python.surfaces`: the rule reads
@@ -3684,10 +3684,10 @@ Python project needs no declaration. Do not invent a key an audit ignores.
 
 Declaring a member crate that has no `[profile]` table does not subject it to
 the development-build, footprint, or Makefile rules. Concordat stamps every
-resolved surface with `build_root` — true for the root manifest, and for another
-only when it declares a profile — and those rules judge build roots alone.
-Every surface stays in the resolution, so the dependency-family collector still
-reads them all.
+resolved surface with `build_root` — true for the root manifest, and for
+another only when it declares a profile — and those rules judge build roots
+alone. Every surface stays in the resolution, so the dependency-family
+collector still reads them all.
 
 `tests/test_concordat_surfaces.py` holds the declaration to the workspace's
 `members` globs less `exclude`. Adding a crate under `crates/` therefore means

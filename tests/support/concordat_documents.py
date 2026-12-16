@@ -98,9 +98,7 @@ def parse_yaml(text: str, *, reader: str, path: str) -> object:
         raise refuse(message, reader=reader, path=path) from error
 
 
-def mapping(
-    value: object, *, label: str, reader: str, path: str
-) -> dict[str, object]:
+def mapping(value: object, *, label: str, reader: str, path: str) -> dict[str, object]:
     """Return one mapping, refusing anything else with the file named.
 
     Parameters
@@ -160,9 +158,7 @@ def sequence(value: object, *, label: str, reader: str, path: str) -> list[objec
     return typ.cast("list[object]", value)
 
 
-def strings(
-    value: object, *, label: str, reader: str, path: str
-) -> tuple[str, ...]:
+def strings(value: object, *, label: str, reader: str, path: str) -> tuple[str, ...]:
     """Return one list of strings, defaulting an absent key to empty.
 
     Parameters
