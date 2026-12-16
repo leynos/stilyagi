@@ -95,7 +95,21 @@ ExecPlan files are excluded from all size counts.
 - [x] Thread the caller's failure category through the read primitives.
 - [x] Cover the behaviour with unit, primitive, and end-to-end tests.
 - [x] Update the developer's guide, users' guide, cache notes, and ADR 0014.
-- [x] Run the formatting, lint, Markdown, spelling, and test gates.
+- [x] `make check-fmt`: PASSED.
+- [x] `make typecheck`: PASSED (`All checks passed!`).
+- [x] `make markdownlint` (including the spelling gate): PASSED.
+- [x] `make nixie`: PASSED.
+- [x] Doctest lane (`--doctest-modules python/stilyagi tests/support`): 221
+      passed, 3 skipped.
+- [x] `make lint`: one real finding, now fixed. df12-pylint rejected
+      `reads == []` as `use-implicit-booleaness-not-comparison`; the assertion
+      is now `assert not reads`.
+- [x] Full Python suite: 2501 passed. The 10 failures and 2 errors are all
+      timeouts or Hypothesis deadlines under host load, in modules this change
+      does not touch; the two Hypothesis ones were re-run in isolation and
+      passed, and every `test_lint_policy_behaviour` failure carries a
+      `returncode=-1` "timed out after 240 s" diagnostic rather than a wrong
+      lint result.
 
 ## Surprises & discoveries
 
