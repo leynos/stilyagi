@@ -288,15 +288,28 @@ def workspace_member_manifests(root: Path) -> tuple[str, ...]:
     )
     included = {path for pattern in members for path in _expand_glob(root, pattern)}
     excluded = {path for pattern in exclude for path in _expand_glob(root, pattern)}
-    governed = included - excluded
-    # A path dependency may itself pull in another, so close the set rather
-    # than reading one hop.
-    while True:
-        reached = _path_members(root, governed) - governed
-        if not reached:
-            break
-        governed |= reached
-    return tuple(sorted(governed))
+    return tuple(sorted(_close_over_path_dependencies(root, included - excluded)))
+
+
+def _close_over_path_dependencies(root: Path, governed: set[str]) -> set[str]:
+    """Add every crate reached by a chain of in-workspace path dependencies.
+
+    Parameters
+    ----------
+    root:
+        The checkout the workspace lives in.
+    governed:
+        The members the globs resolved to.
+
+    Returns
+    -------
+    set[str]
+        The members plus everything they reach by path.
+    """
+    reached = _path_members(root, governed)
+    if reached <= governed:
+        return governed
+    return _close_over_path_dependencies(root, governed | reached)
 
 
 def _parse_manifest(manifest_path: Path, *, reader: str) -> dict[str, object]:
