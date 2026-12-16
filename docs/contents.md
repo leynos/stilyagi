@@ -104,6 +104,11 @@
   repository-wide writing and Markdown conventions.
 - [`rstest-bdd` user's guide](rstest-bdd-users-guide.md) documents the
   repository's Rust BDD test framework conventions.
+- [CmdMox user's guide](cmd-mox-users-guide.md) is the imported upstream guide
+  for the command-mocking library this repository's Python tests use.
+- [CmdMox v0.3.0 migration guide](cmd-mox-v0-3-0-migration-guide.md) records
+  the upgrade from CmdMox 0.2.0 to 0.3.0. Both CmdMox documents are vendored
+  from the `v0.3.0-beta1` tag and must not be edited by hand.
 - [Reliable testing in Rust via dependency injection](
   reliable-testing-in-rust-via-dependency-injection.md) records deterministic
   Rust testing patterns for IO and process-boundary code.
