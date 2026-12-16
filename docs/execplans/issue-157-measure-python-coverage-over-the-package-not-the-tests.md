@@ -217,20 +217,28 @@ on `main` after merge writes the new baseline.
   summing `//class/lines/line` the way the action's
   `get_line_coverage_percent_from_cobertura` does gives 41104/44516 =
   **92.34%** over every measured file. Restricting the same report to
-  `python/stilyagi/` gives **96.48%** (7322/7589), which is what
-  `--source python/stilyagi` measures. The difference is the point of the issue:
-  `tests/` alone contributes 28621/31303 = 91.43% and `scripts/` 689/777 =
-  88.67% of the old denominator, both below the package, so both pulled the
-  total down, and a test-heavy pull request moved the figure because its test
-  lines entered that denominator.
-- The 96.48% figure is the report's `python/stilyagi/` subset rather than a
-  fresh slipcover run under `--source`. The two agree here because every class
-  under `python/stilyagi/` is already in the report: `--source` narrows which
-  files are pinned, and the tests import the whole package, so those files'
-  covered and total counts are unchanged. A package module no test imported
-  would be absent from the unfiltered report and show as 0% under `--source`,
-  so the scoped runtime figure could in principle be lower. The first
-  `coverage-main.yml` run on `main` reports the authoritative value.
+  `python/stilyagi/` gives **96.48%** (7322/7589) — an over-estimate, for the
+  reason recorded below it. The difference is the point of the issue: `tests/`
+  alone contributes 28621/31303 = 91.43% and `scripts/` 689/777 = 88.67% of the
+  old denominator, both below the package, so both pulled the total down, and a
+  test-heavy pull request moved the figure because its test lines entered that
+  denominator.
+- The 96.48% estimate was wrong, and the hosted run shows why. It was the
+  report's `python/stilyagi/` subset rather than a fresh slipcover run under
+  `--source`, and I assumed the two agreed because the tests import the whole
+  package. They do not: slipcover with `--source` also pins package modules the
+  tests never import, which the unfiltered report omits entirely, so the scoped
+  denominator is larger and the percentage lower.
+- The authoritative figure comes from the pull-request lane, whose coverage
+  step logged `python-source: python/stilyagi` and
+  `Coverage command: format=cobertura, source scope=configured`. Its ratchet
+  compared **93.94%** for Python against a **92.88%** baseline, and separately
+  92.28% for Rust against 91.48%. So the scope change measures the package at
+  93.94%, about one point above the old wide baseline rather than the four the
+  subset suggested, and the ratchet passes and advances it by one run. The
+  narrower scope is a smaller numerical move than the estimate, but it is the
+  move the issue asked for: the figure now moves with the package, and `tests/`
+  lines no longer enter it.
 - The narrower scope cannot fail the ratchet. `ratchet_coverage.py` compares
   within a symmetric ±1.0 percentage-point dead-band: it fails only when the
   current figure is more than one point *below* the baseline, and advances the
@@ -262,12 +270,17 @@ refuses either lane dropping it or the two lanes diverging, and §6g records the
 scope, the excluded test files and the one-off baseline move. The change is
 delivered as draft pull request 358.
 
-The measured scope change is larger than the issue anticipated: 92.34% over
-everything measured becomes 96.48% over the package, because `tests/` at 91.43%
-and `scripts/` at 88.67% were both below the package and pulled the mean down.
-That is a four-point rise, well outside the ratchet's one-point band, so the
-pull-request lane passes on measurement and the publisher will advance the
-baseline untouched.
+The scope change measures the package at 93.94%, against a Python baseline of
+92.88% recorded under the old, wider scope. That is a rise of about one point —
+the ratchet's own dead-band — so the pull-request lane passed on measurement
+and the first push-triggered publisher run advances the baseline. An earlier
+estimate in this plan said 96.48%; that was the report's package subset, which
+omits package modules no test imports, and the hosted run corrected it.
+
+The tree was merged as pull request 358, landing on `main` as `fbe26957`. The
+post-merge `coverage-main.yml` run on that commit is the one that writes the
+new baseline; a later reader can confirm it from that run's
+`publish-coverage-baseline` job.
 
 **What cost the most time was not the change.** Every gate but `make test`
 passed locally, and hosted CI supplies the test verdict; but the host ran
