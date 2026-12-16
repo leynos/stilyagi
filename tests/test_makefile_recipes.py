@@ -2,6 +2,7 @@
 
 import pathlib
 import re
+import shlex
 import tomllib
 import typing as typ
 
@@ -194,9 +195,9 @@ def test_lint_recipe_executes_df12_tools_before_rust_checks(
             "lint",
             tmp_path / "home",
             variables={
-                "UV": shim_dir / "uv",
-                "CARGO": shim_dir / "cargo",
-                "WHITAKER": shim_dir / "whitaker",
+                "UV": shlex.quote(str(shim_dir / "uv")),
+                "CARGO": shlex.quote(str(shim_dir / "cargo")),
+                "WHITAKER": shlex.quote(str(shim_dir / "whitaker")),
             },
             make_flags=("--old-file=yamllint", "--old-file=actionlint"),
         ),

@@ -12,6 +12,7 @@ its position after `&&` in a recipe whose earlier half is a full test
 suite, and the only thing propagating a failure is that same `&&`.
 """
 
+import shlex
 import typing as typ
 
 from tests.support.assertions import assert_with_context
@@ -67,19 +68,25 @@ def run_make_test(
         The completed `make` run.
     """
     shim_dir = resolve_shim_dir(cmd_mox, reader="run_make_test")
+    # The Makefile expands each of these into a shell command line, so the
+    # value must be quoted rather than the outer argument alone: a shim
+    # directory beneath a temporary directory whose name contains a space
+    # would otherwise reach the shell as two words.
     return run_make(
         cmd_mox,
         MakeRun(
             target,
             home,
             variables={
-                "UV": shim_dir / "uv",
-                "CARGO": shim_dir / "cargo",
-                "WHITAKER": shim_dir / "whitaker",
+                "UV": shlex.quote(str(shim_dir / "uv")),
+                "CARGO": shlex.quote(str(shim_dir / "cargo")),
+                "WHITAKER": shlex.quote(str(shim_dir / "whitaker")),
                 # The recipe resolves its interpreter in shell rather than
                 # through a Make variable, so the resolution itself is what
                 # has to be overridden to reach a shim.
-                "RESOLVE_VENV_PYTHON": f"VENV_PYTHON={shim_dir / 'python'}",
+                "RESOLVE_VENV_PYTHON": (
+                    f"VENV_PYTHON={shlex.quote(str(shim_dir / 'python'))}"
+                ),
                 **dict(argument.split("=", 1) for argument in extra),
             },
         ),

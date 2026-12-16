@@ -564,6 +564,29 @@ three are text changes.
 **Status.** New issue raised. None of them could be corrected here: the guide
 is a generated import, and hand edits are lost at the next refresh.
 
+### U7 — The guide's one heading and reader table use the second person
+
+**Observed problem.** This repository's documentation style guide forbids the
+second person outside the README, the agent instructions and BDD feature files.
+The vendored guide's "Describe the calls you expect" heading and the "New to
+CmdMox" reader table both use "you".
+
+**Affected surface.** `docs/users-guide.md`; see
+<https://github.com/leynos/cmd-mox/issues/536>, item 3.
+
+**Practical impact.** None for a reader of the guide; it is a house-style
+constraint on this repository. The vendored file is a generated import, so the
+exception has to be recorded rather than fixed here: a hand edit would be lost
+at the next refresh and would make the file differ from its source.
+
+**Proposed direction.** Retitle the heading and the table row imperatively
+upstream, then refresh this repository's copy. Until then the import is
+accepted as-is.
+
+**Status.** Raised as part of #536. No local exception is needed because the
+spelling and Markdown gates do not police pronouns; the style rule is applied
+to authored prose.
+
 ### What worked well
 
 Recorded because a postmortem that lists only problems is not evidence about

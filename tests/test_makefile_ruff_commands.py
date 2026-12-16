@@ -1,5 +1,6 @@
 """Hermetic contracts for Ruff command construction in Makefile targets."""
 
+import shlex
 import typing as typ
 
 import pytest
@@ -48,11 +49,11 @@ def test_makefile_targets_build_ruff_commands_from_the_version_pin(
             target,
             tmp_path / "home",
             variables={
-                "UV": shim_dir / "uv",
-                "CARGO": shim_dir / "cargo",
-                "WHITAKER": shim_dir / "whitaker",
-                "MDTABLEFIX": shim_dir / "mdtablefix",
-                "MDLINT": shim_dir / "markdownlint-cli2",
+                "UV": shlex.quote(str(shim_dir / "uv")),
+                "CARGO": shlex.quote(str(shim_dir / "cargo")),
+                "WHITAKER": shlex.quote(str(shim_dir / "whitaker")),
+                "MDTABLEFIX": shlex.quote(str(shim_dir / "mdtablefix")),
+                "MDLINT": shlex.quote(str(shim_dir / "markdownlint-cli2")),
                 "RUFF_VERSION": SENTINEL_RUFF_VERSION,
             },
             make_flags=("--old-file=yamllint", "--old-file=actionlint"),
