@@ -130,6 +130,20 @@ def test_each_pair_member_has_exactly_one_group_entry(member: str) -> None:
 
 
 @pytest.mark.parametrize("member", PAIR)
+def _ignore_rules(entry: dict[str, object]) -> list[dict[str, object]]:
+    """Return the entry's `ignore` rules that are mappings.
+
+    Returns
+    -------
+    list[dict[str, object]]
+        The rules; empty when the entry declares none.
+    """
+    declared = entry.get("ignore")
+    if not isinstance(declared, list):
+        return []
+    return [rule for rule in declared if isinstance(rule, dict)]
+
+
 def _group_entry_for(member: str) -> dict[str, object]:
     """Return the entry that takes *member* into the multi-ecosystem group."""
     return next(
@@ -188,8 +202,8 @@ def test_the_ignore_covers_every_update(member: str) -> None:
         rule
         for entry in _plain_entries_covering(holder, member)
         if member in ignored_names(entry)
-        for rule in entry.get("ignore") or []
-        if isinstance(rule, dict) and "update-types" in rule
+        for rule in _ignore_rules(entry)
+        if "update-types" in rule
     ]
     assert not limited, (
         f"the {holder.get('package-ecosystem')} entry's ignore rule for "
