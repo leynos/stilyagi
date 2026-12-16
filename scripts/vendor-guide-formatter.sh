@@ -30,31 +30,34 @@ if [ "$#" -eq 0 ]; then
 fi
 
 repository_root=$(cd -- "$(dirname -- "$0")/.." && pwd)
-uv_run="env UV_CACHE_DIR=$repository_root/.uv-cache UV_TOOL_DIR=$repository_root/.uv-tools uv"
 
 # The vendoring tool passes the paths as it was given them, relative to the
 # caller's working directory. Absolutize them first: the tools below run from
 # the repository root, where a relative path from a subdirectory would point
-# somewhere else.
-absolute_paths=
+# somewhere else. The absolute paths go back into the positional parameters, so
+# a filename containing a space stays one argument rather than splitting.
 for path in "$@"; do
     case $path in
-        /*) ;;
-        *) path=$PWD/$path ;;
+        /*) absolute=$path ;;
+        *) absolute=$PWD/$path ;;
     esac
-    absolute_paths="$absolute_paths $path"
+    set -- "$@" "$absolute"
+    shift
 done
 
 # Keep the flags in step with `MDTABLEFIX_RULES` and `RUFF_VERSION` in the
 # Makefile. They are restated because the vendoring tool calls this script
 # outside Make, and a guide formatted under different rules than the gate
 # applies would fail `make check-fmt` the moment it was committed.
-# shellcheck disable=SC2086 # absolute_paths is a deliberate space-separated list.
-mdtablefix --in-place --wrap --renumber --breaks --ellipsis --fences -- \
-    $absolute_paths
+mdtablefix --in-place --wrap --renumber --breaks --ellipsis --fences -- "$@"
 
 # `ruff format` reads `[tool.ruff]` from the working directory, so run it from
 # the repository root; the vendoring tool may be invoked from a subdirectory.
-# shellcheck disable=SC2086 # see above.
-( cd "$repository_root" && $uv_run tool run ruff@0.16.4 format --quiet -- \
-    $absolute_paths )
+# Each cache assignment is quoted so a repository path containing a space
+# reaches `env` as one argument rather than as a word-split command name.
+(
+    cd "$repository_root" || exit 1
+    env "UV_CACHE_DIR=$repository_root/.uv-cache" \
+        "UV_TOOL_DIR=$repository_root/.uv-tools" \
+        uv tool run ruff@0.16.4 format --quiet -- "$@"
+)

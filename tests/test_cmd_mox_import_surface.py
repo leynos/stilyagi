@@ -23,8 +23,9 @@ The check is deliberately a text scan rather than an AST walk. An import inside
 where an AST walk would have to special-case the guard.
 """
 
+import ast
+import importlib.util
 import pathlib
-import re
 
 import pytest
 
@@ -44,15 +45,21 @@ DOCUMENTED_MODULES: frozenset[str] = frozenset({
     "cmd_mox.pytest_plugin",
 })
 
-#: One ``from cmd_mox... import`` or ``import cmd_mox...`` statement.
-_IMPORT_PATTERN = re.compile(
-    r"^\s*(?:from\s+(cmd_mox(?:\.\w+)*)\s+import|import\s+(cmd_mox(?:\.\w+)*))",
-    re.MULTILINE,
-)
-
 
 def _imported_modules(source: str) -> set[str]:
     """Return every ``cmd_mox`` module a source file imports.
+
+    Both ``Import`` and ``ImportFrom`` nodes are walked, so a dotted network of
+    modules is covered whether it is written ``import cmd_mox.record``,
+    ``from cmd_mox import record`` or ``import os, cmd_mox.command_runner``.
+    Nodes nested inside ``if TYPE_CHECKING:`` are reached too: a guarded import
+    is still a dependency on the name.
+
+    Parsing, rather than matching lines, is what keeps the check honest in both
+    directions. A regular expression anchored at a line start misses the third
+    form above, where `cmd_mox` is the second name in a comma-separated
+    ``import``, and it reports import-shaped text inside a docstring or a
+    string literal, which imports nothing.
 
     Parameters
     ----------
@@ -68,14 +75,78 @@ def _imported_modules(source: str) -> set[str]:
     --------
     >>> sorted(_imported_modules("from cmd_mox import CmdMox"))
     ['cmd_mox']
-    >>> sorted(_imported_modules("import os"))
+    >>> sorted(_imported_modules("import os, cmd_mox.record"))
+    ['cmd_mox.record']
+    >>> sorted(_imported_modules("x = 'import cmd_mox.command_runner'"))
     []
     """
-    return {
-        from_module or plain_module
-        for from_module, plain_module in _IMPORT_PATTERN.findall(source)
-        if from_module or plain_module
-    }
+    imported: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        match node:
+            case ast.Import(names=aliases):
+                imported.update(
+                    alias.name for alias in aliases if _is_cmd_mox(alias.name)
+                )
+            case ast.ImportFrom(module=module, names=aliases) if module:
+                if not _is_cmd_mox(module):
+                    continue
+                imported.add(module)
+                # `from cmd_mox import record` names a submodule and is a
+                # dependency on it; `from cmd_mox import CmdMox` names a class
+                # and is not. Only the names that resolve to a module count.
+                imported.update(
+                    dotted
+                    for alias in aliases
+                    if alias.name != "*"
+                    for dotted in (f"{module}.{alias.name}",)
+                    if _is_module(dotted)
+                )
+    return imported
+
+
+def _is_cmd_mox(dotted: str) -> bool:
+    """Report whether *dotted* is the CmdMox package or a module beneath it.
+
+    Parameters
+    ----------
+    dotted
+        A dotted module name.
+
+    Returns
+    -------
+    bool
+        ``True`` when *dotted* is ``cmd_mox`` or starts with ``cmd_mox.``.
+
+    Examples
+    --------
+    >>> _is_cmd_mox("cmd_mox"), _is_cmd_mox("cmd_moxx")
+    (True, False)
+    """
+    return dotted == "cmd_mox" or dotted.startswith("cmd_mox.")
+
+
+def _is_module(dotted: str) -> bool:
+    """Report whether *dotted* names an importable module rather than a member.
+
+    Parameters
+    ----------
+    dotted
+        A dotted name such as ``cmd_mox.record`` or ``cmd_mox.CmdMox``.
+
+    Returns
+    -------
+    bool
+        ``True`` when the name resolves to a module.
+
+    Examples
+    --------
+    >>> _is_module("cmd_mox.record"), _is_module("cmd_mox.CmdMox")
+    (True, False)
+    """
+    try:
+        return importlib.util.find_spec(dotted) is not None
+    except ModuleNotFoundError:
+        return False
 
 
 def _test_sources() -> list[tuple[pathlib.Path, str]]:
@@ -100,6 +171,22 @@ def test_every_cmd_mox_import_uses_a_documented_module(
         f"module(s) {sorted(undocumented)}. Import from one of "
         f"{sorted(DOCUMENTED_MODULES)} instead; see "
         "docs/cmd-mox-v0-3-0-migration-guide.md, section 12."
+    )
+
+
+def test_the_guard_catches_a_comma_separated_import() -> None:
+    """`import os, cmd_mox.command_runner` is a dependency the scan must see."""
+    source = "import os, cmd_mox.command_runner\n"
+    assert _imported_modules(source) - DOCUMENTED_MODULES == {
+        "cmd_mox.command_runner"
+    }, "a comma-separated import must not slip past the guard"
+
+
+def test_the_guard_ignores_import_shaped_text() -> None:
+    """Text that looks like an import inside a string is not a dependency."""
+    source = 'docstring = "import cmd_mox.command_runner"\n'
+    assert _imported_modules(source) == set(), (
+        "import-shaped text in a string must not be reported"
     )
 
 

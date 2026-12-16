@@ -4791,15 +4791,21 @@ spawns the real `make` as a plain subprocess with CmdMox's shim directory ahead
 of `PATH`. `make` is not a CmdMox double, because the recipe graph and its exit
 status are the subject of these tests; the tools `make` invokes are. Until
 CmdMox 0.3.0 the helper was `cmd_mox.command_runner.CommandRunner`, which is
-importable but outside the documented public API, and the migration guide's
-section 12 asks callers to stop importing it.
+importable but outside the documented public API, and upstream issue 419
+proposes deleting its only public method. The migration guide's section 12 does
+not name it; the obligation to drop it follows from that section's general
+policy that unexported modules are not a supported surface.
 
 The helper closes standard input. A CmdMox shim reads its input through to EOF
-before reporting the call, so a child process left holding an open input pipe
-hangs until `CMOX_IPC_TIMEOUT` and then fails with a diagnostic rather than
-being journalled. A new Makefile test that spawns a shimmed process without
-`stdin=subprocess.DEVNULL` therefore fails by timeout, which is a confusing
-place to arrive from an assertion that never ran.
+before reporting the call, so a child that inherits an open, non-terminal input
+stream can hang until `CMOX_IPC_TIMEOUT` and then fail with a diagnostic rather
+than being journalled. It is not certain to: an inherited `/dev/null`, or any
+other stream already at EOF, lets the shim proceed, and under pytest's default
+capture that is what a spawned child usually gets. The hazard is real but
+conditional, which is exactly why the helper states it: a new Makefile test
+that omits `stdin=subprocess.DEVNULL` will pass locally and then fail, by
+timeout rather than by assertion, when the suite runs with capture disabled.
+That is a confusing place to arrive from an assertion that never ran.
 
 Two things are asserted there and the second is the reason for the first. Both
 pytest phases run, in order, and the doctest phase names both of its paths. And

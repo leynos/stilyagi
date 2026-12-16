@@ -125,9 +125,12 @@ in `tests/`, `python/`, or `scripts/`, confirmed by grep.
 | 14. `create_shims` rename                                   | No       | Not called                                                              |
 | 15. Platform override                                       | No       | Neither `CMD_MOX_PLATFORM_OVERRIDE` nor `platform=`                     |
 | 16–20. Record/replay fixtures                               | No       | Record and replay are unused                                            |
-| 21. Removed double aliases                                  | No       | `StubCommand`/`MockCommand`/`SpyCommand` not imported                   |
-| 22. `response_policy` imports                               | No       | Not imported                                                            |
-| 23. `InvocationMatcher(strict=...)`                         | No       | Not constructed                                                         |
+
+The guide has twenty numbered sections, not the twenty-three the issue's survey
+described. Sections 21 to 23 do not exist at the `v0.3.0-beta1` tag: the double
+aliases are still documented in that tag's user's guide, and neither
+`response_policy` nor `InvocationMatcher` is covered by a numbered section.
+Those rows are therefore removed rather than recorded as inapplicable.
 
 ### External commands the code under test runs
 

@@ -73,34 +73,40 @@ package is byte-identical to that commit's `cmd_mox` tree, and
 published distribution and the tagged source correspond.
 
 Sections of the migration guide that apply, and those that do not, are recorded
-in the ExecPlan at `docs/execplans/issue-339-adopt-cmdmox-v0-3-0-beta1.md`. Of
-the guide's 23 numbered sections, three imposed a change:
+in the ExecPlan at `docs/execplans/issue-339-adopt-cmdmox-v0-3-0-beta1.md`. The
+vendored migration guide has twenty numbered sections, not the twenty-three the
+issue's survey listed. Two imposed a change:
 
-- **Section 12, moved internal names.** Four Makefile test modules imported
-  `cmd_mox.command_runner.CommandRunner`, which is not in `cmd_mox.__all__`.
-  Replacing it was the whole of the upgrade's engineering work; see
-  [Engineering outcomes](#engineering-outcomes).
 - **Section 8, standard input.** A CmdMox shim reads standard input through to
   EOF before it reports a call. The old `CommandRunner` passed `stdin=""`,
   which closed the pipe. The replacement has to pass
   `stdin=subprocess.DEVNULL`, and a helper that forgets does not fail an
   assertion; it hangs until `CMOX_IPC_TIMEOUT` and then fails with a shim
   diagnostic. This was the one surprise of the upgrade.
+- **Section 12, moved internal names.** This section does not itself mention
+  `CommandRunner`. What it establishes is the policy that unexported modules
+  are not a supported surface, and four Makefile test modules depended on one
+  anyway. Replacing it was the whole of the upgrade's engineering work; see
+  [Engineering outcomes](#engineering-outcomes). The obligation came from the
+  library's public surface, not from a line in the guide, and that gap is
+  recorded under [Upstream recommendations](#upstream-recommendations).
+
+A third section needed only confirmation:
+
 - **Section 11, diagnostic text.** No test asserted on CmdMox's own error
   text, but `tests/support/build_tools_harness.py` asserts on the application's
   diagnostics, and the survey checked that no CmdMox message reaches those
-  assertions. It does not, so no change was needed beyond confirming it.
+  assertions. It does not, so no change was needed.
 
-Ten further sections were reviewed and needed no change, because the construct
-they cover is absent or already compliant: 1 (Python 3.14 is above the 3.12
-floor), 2, 3, 4 and 5 (no `with_args()`, `with_matching_args()`, `times()` or
-ordering toggles anywhere in the suite), 6 (no ad hoc attributes, weak
-references or caught spy misuse), 7 (no `with_env()`), 9 (no hand-built IPC
-payloads), 10 (no custom `passthrough_handler`) and 13 through 15 (messages are
-small, at most a handful of shims are open at once, `create_shims` and the
-platform override are unused). Sections 16 to 23 cover record and replay, the
-removed double aliases, `response_policy` and `InvocationMatcher`, none of
-which this repository uses.
+Seventeen further sections were reviewed and needed no change, because the
+construct they cover is absent or already compliant: 1 (Python 3.14 is above
+the 3.12 floor), 2, 3, 4 and 5 (no `with_args()`, `with_matching_args()`,
+`times()` or ordering toggles anywhere in the suite), 6 (no ad hoc attributes,
+weak references or caught spy misuse), 7 (no `with_env()`), 9 (no hand-built
+IPC payloads), 10 (no custom `passthrough_handler`), 13 through 15 (messages
+are small, at most a handful of shims are open at once, `create_shims` and the
+platform override are unused), and 16 through 20 (record-and-replay fixtures,
+which this repository does not use).
 
 ## The upgraded suite still detects failures
 
@@ -136,9 +142,9 @@ rather than as the mechanism.
 
 Yes, for the sections that applied. The impact table at the top is the most
 useful part of the guide: it is keyed by "who is affected" rather than by API
-name, so a reader can rule a section out in seconds. Four of the 23 sections
-named a construct this repository uses; scanning for those names in `tests/`
-was a matter of minutes.
+name, so a reader can rule a section out in seconds. Three of the twenty
+sections named a construct this repository uses; scanning for those names in
+`tests/` was a matter of minutes.
 
 ### Which examples were useful?
 
@@ -536,6 +542,28 @@ than an error.
 **Status.** Not raised. It is a note for the section-8 author; the behaviour
 itself is correct and documented in the `Invocation.stdin` field.
 
+### U6 — Three guide passages contradict the rest of the guide
+
+**Observed problem.** The user's guide at `v0.3.0-beta1` says in one place that
+a replayed call falls back to the spy's own configuration, and in another that
+a strict-mode miss fails the command. It says every Python example is executed,
+and then marks one as not executed. It uses the second person in one heading
+where the rest are imperative.
+
+**Affected surface.** `docs/users-guide.md`; see
+<https://github.com/leynos/cmd-mox/issues/536>.
+
+**Practical impact.** Low, but the first item is the kind of contradiction a
+reader acts on: an adopter who reads only the `.replay()` paragraph will expect
+a fallback that strict mode does not give, and will debug their fixture rather
+than the guide.
+
+**Proposed direction.** Qualify the two claims and retitle the heading. All
+three are text changes.
+
+**Status.** New issue raised. None of them could be corrected here: the guide
+is a generated import, and hand edits are lost at the next refresh.
+
 ### What worked well
 
 Recorded because a postmortem that lists only problems is not evidence about
@@ -550,4 +578,4 @@ the library, it is a complaint.
 - The guide's `tested-example` markers gave confidence that the code shown is
   executed upstream, which is not true of most library documentation.
 - The impact table at the top of the migration guide is the single most useful
-  page: it let 20 of 23 sections be ruled out in minutes.
+  page: it let seventeen of the twenty sections be ruled out in minutes.
