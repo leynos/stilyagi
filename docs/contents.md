@@ -97,6 +97,10 @@
     execplans/2-3-2-stilyagi-rule-code-and-stilyagi-rules.md)
     plans the approval-gated rule catalogue, command output, typed options,
     and discovery verification.
+  - [Issue 157 Python coverage scope](
+    execplans/issue-157-measure-python-coverage-over-the-package-not-the-tests.md)
+    confines the coverage ratchet to the shipped package so test-only pull
+    requests cannot lower it.
 - [Repository layout](repository-layout.md) maps the major repository paths,
   their responsibilities, and the generated or constrained directories that
   contributors should treat carefully.
@@ -104,6 +108,11 @@
   repository-wide writing and Markdown conventions.
 - [`rstest-bdd` user's guide](rstest-bdd-users-guide.md) documents the
   repository's Rust BDD test framework conventions.
+- [CmdMox user's guide](cmd-mox-users-guide.md) is the imported upstream guide
+  for the command-mocking library this repository's Python tests use.
+- [CmdMox v0.3.0 migration guide](cmd-mox-v0-3-0-migration-guide.md) records
+  the upgrade from CmdMox 0.2.0 to 0.3.0. Both CmdMox documents are vendored
+  from the `v0.3.0-beta1` tag and must not be edited by hand.
 - [Reliable testing in Rust via dependency injection](
   reliable-testing-in-rust-via-dependency-injection.md) records deterministic
   Rust testing patterns for IO and process-boundary code.

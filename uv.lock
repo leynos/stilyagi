@@ -34,14 +34,14 @@ wheels = [
 
 [[package]]
 name = "cmd-mox"
-version = "0.2.0"
+version = "0.3.0b1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pywin32", marker = "sys_platform == 'win32'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/29/a0/6c166408ec9a4cb1697cc22ca8f749f11a01a56027742c8abe8b50dc21c2/cmd_mox-0.2.0.tar.gz", hash = "sha256:01d3764fd330b6b5ea28acb84e18f736a778c6298259aae3186656b658301985", size = 122116, upload-time = "2025-11-27T02:50:44.096Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/39/bd/27c941b1e350240e2c103e9688335fde9a0b389dda3cb3690a8e78962bfe/cmd_mox-0.3.0b1.tar.gz", hash = "sha256:dd0df8ac02e60fe1f39240be195367b8d60a5b76407a102c64ef32c3f090f535", size = 607816, upload-time = "2026-12-11T04:59:49.182Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d8/77/53a0297ab2e3e8c83ec20f4476525aff827a163bece9a73b74ef3da9ed2c/cmd_mox-0.2.0-py3-none-any.whl", hash = "sha256:73da938977d556190d1246d9bde1e47da69aeefed7de557c7910984348b78bdc", size = 159271, upload-time = "2025-11-27T02:50:42.494Z" },
+    { url = "https://files.pythonhosted.org/packages/02/82/f24e5daab2259820e6ec03e9d1accce30bcab02d80188ee250c2b4f4f3b5/cmd_mox-0.3.0b1-py3-none-any.whl", hash = "sha256:1664ea3d03bf6ea39a6214dd9f3dd8fffedaff408b744c92b22e6de88c9783fc", size = 541858, upload-time = "2026-12-11T04:59:47.89Z" },
 ]
 
 [[package]]
@@ -586,7 +586,7 @@ dev = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "cmd-mox", specifier = "==0.2.0" },
+    { name = "cmd-mox", specifier = "==0.3.0b1" },
     { name = "cuprum", specifier = "==0.1.0" },
     { name = "cyclopts", specifier = ">=5.2,<6" },
     { name = "df12-python-lints", git = "https://github.com/leynos/df12-python-lints.git?rev=v0.3.0" },
