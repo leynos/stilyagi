@@ -103,8 +103,17 @@ def test_hydrate_ir_json_accepts_same_major_schema_versions(version: str) -> Non
 
     hydrated = engine.hydrate_ir_json(json.dumps(payload))
 
-    assert hydrated.document == original.document, (
-        f"a same-major schema version ({version}) must hydrate unchanged"
+    # The schema version is carried in ``document.ir``, so a whole-document
+    # comparison would flag the deliberately changed version. The contract
+    # that must hold is that the regions and extractor identity are preserved.
+    assert hydrated.document.regions == original.document.regions, (
+        f"a same-major schema version ({version}) must restore the same regions"
+    )
+    assert hydrated.document.syntax is original.document.syntax, (
+        f"a same-major schema version ({version}) must keep the extractor identity"
+    )
+    assert hydrated.document.ir is not None, (
+        "a same-major schema version must yield a typed IR mapping"
     )
 
 
