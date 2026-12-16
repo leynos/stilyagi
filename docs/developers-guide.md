@@ -54,7 +54,9 @@ The minimum local setup is:
 - `markdownlint-cli2`
 - `nixie` 1.1.0 and `merman-cli` 0.7.0 on `PATH`; `make nixie` uses the
   Merman renderer, so no browser is needed and a missing `merman-cli` fails the
-  target (CI installs both through the shared `install-nixie` action)
+  target. CI installs both through the shared `install-nixie` action; locally,
+  run `uv tool install nixie-cli==1.1.0` and `cargo binstall merman-cli@0.7.0`
+  (or `cargo install merman-cli --version 0.7.0 --locked`)
 
 On a new machine run the build-tools installer once, before the first build:
 
