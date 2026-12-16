@@ -245,8 +245,18 @@ the ~700-line working estimate.
 - [x] (2026-12-16) `EP-M2`/`EP-M3`/`EP-M4` implementation written in one pass
       across the crates and Python; every file is in place and awaiting the
       first compile.
-- [ ] `EP-M3` First non-Markdown hydration round-trip passes.
-- [ ] `EP-M4` All gates green, CodeRabbit clean, PR opened.
+- [x] (2026-12-16) `stilyagi-ir` compiles and its lib/unit tests pass:
+      `test result: ok. 93 passed; 0 failed`. This includes the new
+      `tests/validation.rs` suite (metadata, graph, region, format, and
+      version policy) and the unchanged IR domain tests.
+- [x] (2026-12-16) `stilyagi-markdown`, `stilyagi-tree-sitter`,
+      `stilyagi-test-support`, and `stilyagi-extract` all compile with the
+      shared validator wired in. All nine new hydration tests pass, proving
+      canonical IR from the Markdown, Python, and Rust producers round-trips,
+      that a same-major schema version hydrates, and that a different major is
+      rejected. `stilyagi-markdown`'s 9-test integration suite passes.
+- [ ] `EP-M4` The nested-`make` snapshot e2e test, the full gate suite,
+      CodeRabbit, PR.
 - [ ] (2026-12-16) Compile admission: host load average is 76–112 on a
       6-core machine because many other agents are building, so
       `cargo test -p stilyagi-ir` has been queued for a long time. First
