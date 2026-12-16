@@ -125,11 +125,12 @@ on `main` after merge writes the new baseline.
 - [ ] `make test` is **not** green locally. It ran 378 tests: 375 passed and
       two compile-bound tests timed out (`snapshot_update_e2e` at its 180 s
       default, `stilyagi-ir::ui` at its 1500 s trybuild budget), so `make`
-      exited before the doctests and the two pytest passes. Hosted CI's
-      `lint-test` job runs the same target on hardware where the queue is one
-      job's own compile, and that is the authoritative reading. The two
-      timeout incidents, and the separate standalone Python run's five
-      subprocess timeouts, are recorded under "Surprises & discoveries".
+      exited before the doctests and the two pytest passes. **Hosted CI ran the
+      same target and passed**: `lint-test` on `113889fd` concluded `success`
+      with every step green, including "Generate coverage", the step that
+      consumes this change's `python-source`. The two timeout incidents, and
+      the separate standalone Python run's five subprocess timeouts, are
+      recorded under "Surprises & discoveries".
 - [x] Push, open a draft pull request, and take it to equilibrium.
 
 ## Surprises & discoveries
