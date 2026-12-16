@@ -156,10 +156,15 @@ def _test_sources() -> list[tuple[pathlib.Path, str]]:
     ]
 
 
+#: Read once, so the parametrization and its ids describe the same files even
+#: if a file changes between two calls.
+TEST_SOURCES = _test_sources()
+
+
 @pytest.mark.parametrize(
     ("path", "source"),
-    _test_sources(),
-    ids=[path.name for path, _ in _test_sources()],
+    TEST_SOURCES,
+    ids=[path.name for path, _ in TEST_SOURCES],
 )
 def test_every_cmd_mox_import_uses_a_documented_module(
     path: pathlib.Path, source: str

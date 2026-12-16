@@ -34,15 +34,20 @@ repository_root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 # The vendoring tool passes the paths as it was given them, relative to the
 # caller's working directory. Absolutize them first: the tools below run from
 # the repository root, where a relative path from a subdirectory would point
-# somewhere else. The absolute paths go back into the positional parameters, so
-# a filename containing a space stays one argument rather than splitting.
+# somewhere else.
+#
+# The absolutized paths replace the positional parameters, rather than being
+# appended to them, so a filename containing a space stays one argument. A
+# `for` loop over `"$@"` expands the list once, before the first iteration, so
+# rewriting `"$@"` inside the loop cannot disturb the iteration; the loop body
+# takes the next original path from the front and rebuilds the list behind it.
 for path in "$@"; do
     case $path in
         /*) absolute=$path ;;
         *) absolute=$PWD/$path ;;
     esac
-    set -- "$@" "$absolute"
     shift
+    set -- "$@" "$absolute"
 done
 
 # Keep the flags in step with `MDTABLEFIX_RULES` and `RUFF_VERSION` in the

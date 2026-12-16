@@ -77,12 +77,13 @@ in the ExecPlan at `docs/execplans/issue-339-adopt-cmdmox-v0-3-0-beta1.md`. The
 vendored migration guide has twenty numbered sections, not the twenty-three the
 issue's survey listed. Two imposed a change:
 
-- **Section 8, standard input.** A CmdMox shim reads standard input through to
-  EOF before it reports a call. The old `CommandRunner` passed `stdin=""`,
-  which closed the pipe. The replacement has to pass
-  `stdin=subprocess.DEVNULL`, and a helper that forgets does not fail an
-  assertion; it hangs until `CMOX_IPC_TIMEOUT` and then fails with a shim
-  diagnostic. This was the one surprise of the upgrade.
+- **Section 8, standard input.** A CmdMox shim reads standard input to EOF
+  whenever it is not a terminal, and 0.3.0 bounds that read by
+  `CMOX_IPC_TIMEOUT`. The old `CommandRunner` passed `stdin=""`, which closed
+  the pipe. The replacement has to pass `stdin=subprocess.DEVNULL`; a helper
+  that forgets, and whose inherited stream is an open non-terminal one, waits
+  until the timeout and then fails with a shim diagnostic. This was the one
+  surprise of the upgrade.
 - **Section 12, moved internal names.** This section does not itself mention
   `CommandRunner`. What it establishes is the policy that unexported modules
   are not a supported surface, and four Makefile test modules depended on one
@@ -186,8 +187,11 @@ Three times:
   `CmdMox.__init__`, its `shim_dir` is documented, and the user's guide uses
   `env_mgr.shim_dir` in its absolute-path recipe, but the attribute itself has
   no API-reference entry. The tests already depended on it before the upgrade.
-- To confirm the shim's standard-input behaviour, which the guide states in
-  the `Invocation.stdin` field documentation rather than in the migration guide.
+- To confirm the shim's standard-input behaviour. The migration guide does
+  state it, in section 8: a shim reads standard input to EOF whenever it is not
+  a terminal, bounded by `CMOX_IPC_TIMEOUT`. What the guide does not make easy
+  is recognizing that a *caller* can be the one leaving the pipe open, which is
+  what happened here.
 
 ### What documentation change would help the next adopter?
 

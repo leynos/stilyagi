@@ -33,6 +33,7 @@ no shell is involved and no caller-supplied text reaches a command line.
 import dataclasses as dc
 import os
 import pathlib
+import shlex
 import shutil
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - runs the repository's own Makefile under a shim-only PATH.
 import sys
@@ -43,7 +44,7 @@ from tests.support.assertions import assert_with_context
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
-    from cmd_mox import CmdMox
+    from cmd_mox import CmdMox, Invocation
 
 REPOSITORY_ROOT = pathlib.Path(__file__).resolve().parents[2]
 
@@ -120,6 +121,19 @@ class MakeRun:
     The settings travel together because a caller that overrides one almost
     always means to keep the others: a test naming the shims still needs the
     same `HOME`, and a test adding a `make` flag still runs the same target.
+
+    Attributes
+    ----------
+    target
+        The Makefile target to run.
+    home
+        Directory to use as `HOME`, so a tool writing per-user state does not
+        touch the real one.
+    variables
+        Make variable assignments, rendered as ``NAME=value``. A value that a
+        recipe expands into a shell command line must already be quoted.
+    make_flags
+        Flags for `make` itself, placed before the assignments.
     """
 
     target: str
@@ -186,3 +200,65 @@ def run_make(cmd_mox: CmdMox, run: MakeRun) -> subprocess.CompletedProcess[str]:
         stdin=subprocess.DEVNULL,
         timeout=MAKE_TIMEOUT,
     )
+
+
+def run_make_test(
+    cmd_mox: CmdMox,
+    home: pathlib.Path,
+    *,
+    extra: tuple[str, ...] = (),
+    target: str = "test",
+) -> subprocess.CompletedProcess[str]:
+    """Run *target* with every tool pointed at a shim.
+
+    Parameters
+    ----------
+    cmd_mox
+        The `cmd_mox` fixture value, read for its shim directory.
+    home
+        A directory to use as `HOME`.
+    extra
+        Additional ``NAME=value`` assignments, after the standard ones.
+    target
+        The Makefile target to run. `test-doc` shares this helper because the
+        two targets differ only in the name passed here.
+
+    Returns
+    -------
+    subprocess.CompletedProcess[str]
+        The completed `make` run.
+    """
+    shim_dir = resolve_shim_dir(cmd_mox, reader="run_make_test")
+    # The Makefile expands each of these into a shell command line, so the
+    # value must be quoted rather than the outer argument alone: a shim
+    # directory beneath a temporary directory whose name contains a space
+    # would otherwise reach the shell as two words.
+    return run_make(
+        cmd_mox,
+        MakeRun(
+            target,
+            home,
+            variables={
+                "UV": shlex.quote(str(shim_dir / "uv")),
+                "CARGO": shlex.quote(str(shim_dir / "cargo")),
+                "WHITAKER": shlex.quote(str(shim_dir / "whitaker")),
+                # The recipe resolves its interpreter in shell rather than
+                # through a Make variable, so the resolution itself is what
+                # has to be overridden to reach a shim.
+                "RESOLVE_VENV_PYTHON": (
+                    f"VENV_PYTHON={shlex.quote(str(shim_dir / 'python'))}"
+                ),
+                **dict(argument.split("=", 1) for argument in extra),
+            },
+        ),
+    )
+
+
+def is_preflight(invocation: Invocation) -> bool:
+    """Report whether a call is the build-tools preflight."""
+    return invocation.command == "uv" and invocation.args == [
+        "run",
+        "--script",
+        "scripts/build_tools.py",
+        "check",
+    ]

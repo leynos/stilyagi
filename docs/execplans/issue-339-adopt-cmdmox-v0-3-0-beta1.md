@@ -402,12 +402,16 @@ passed would be reported as a failed verification, not a success.
 - The same obligation was latent in `run_script` in
   `tests/support/build_tools_harness.py`, which spawns `build_tools.py` with no
   `stdin` argument. Under pytest's default capture the inherited descriptor is
-  `/dev/null`, so the nested shims see EOF and nothing hangs; run with `-s`,
-  the descriptor is the terminal and the shims block. A probe reproduced the
-  hang under `-s` and its absence under default capture on the 0.2.0 pin, so
-  this is not a 0.3.0 regression: it is a latent flake that section 8 asks the
-  suite to remove. `run_script` now passes `stdin=subprocess.DEVNULL`
-  explicitly, which makes the test independent of how the suite is invoked.
+  `/dev/null`, so the nested shims see EOF and nothing hangs. With capture
+  disabled the inherited descriptor is whatever launched the suite, and when
+  that is an open, non-terminal stream the shims read it to EOF and block; a
+  probe reproduced exactly that, and its absence under default capture, on the
+  0.2.0 pin. When the inherited stream is a terminal the shim does not read it
+  at all, so the hazard is conditional rather than universal. It is still worth
+  removing, because a test whose outcome depends on how the suite was launched
+  is a flake waiting for the wrong terminal. `run_script` now passes
+  `stdin=subprocess.DEVNULL` explicitly, which makes the test independent of
+  how the suite is invoked.
 
 - **The 0.3.0 shim imports `uuid` at module scope, and that exposes a
   `cmd_mox/platform.py` collision.** A shim is `#!/usr/bin/env python3`, so its

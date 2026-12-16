@@ -12,17 +12,18 @@ its position after `&&` in a recipe whose earlier half is a full test
 suite, and the only thing propagating a failure is that same `&&`.
 """
 
-import shlex
 import typing as typ
 
 from tests.support.assertions import assert_with_context
-from tests.support.make_under_shims import MakeRun, resolve_shim_dir, run_make
+from tests.support.make_under_shims import (
+    is_preflight,
+    run_make_test,
+)
 
 pytest_plugins = ("cmd_mox.pytest_plugin",)
 
 if typ.TYPE_CHECKING:
     import pathlib
-    import subprocess
 
     from cmd_mox import CmdMox, Invocation
 
@@ -39,58 +40,6 @@ def _pytest_phase_indices(
     unit = next((index for index, doctest in phases if not doctest), None)
     doctest = next((index for index, doctest in phases if doctest), None)
     return unit, doctest
-
-
-def run_make_test(
-    cmd_mox: CmdMox,
-    home: pathlib.Path,
-    *,
-    extra: tuple[str, ...] = (),
-    target: str = "test",
-) -> subprocess.CompletedProcess[str]:
-    """Run *target* with every tool pointed at a shim.
-
-    Parameters
-    ----------
-    cmd_mox
-        The `cmd_mox` fixture value, read for its shim directory.
-    home
-        A directory to use as `HOME`.
-    extra
-        Additional ``NAME=value`` assignments, after the standard ones.
-    target
-        The Makefile target to run. `test-doc` shares this helper because the
-        two targets differ only in the name passed here.
-
-    Returns
-    -------
-    subprocess.CompletedProcess[str]
-        The completed `make` run.
-    """
-    shim_dir = resolve_shim_dir(cmd_mox, reader="run_make_test")
-    # The Makefile expands each of these into a shell command line, so the
-    # value must be quoted rather than the outer argument alone: a shim
-    # directory beneath a temporary directory whose name contains a space
-    # would otherwise reach the shell as two words.
-    return run_make(
-        cmd_mox,
-        MakeRun(
-            target,
-            home,
-            variables={
-                "UV": shlex.quote(str(shim_dir / "uv")),
-                "CARGO": shlex.quote(str(shim_dir / "cargo")),
-                "WHITAKER": shlex.quote(str(shim_dir / "whitaker")),
-                # The recipe resolves its interpreter in shell rather than
-                # through a Make variable, so the resolution itself is what
-                # has to be overridden to reach a shim.
-                "RESOLVE_VENV_PYTHON": (
-                    f"VENV_PYTHON={shlex.quote(str(shim_dir / 'python'))}"
-                ),
-                **dict(argument.split("=", 1) for argument in extra),
-            },
-        ),
-    )
 
 
 class TestMakeTestExecution:
@@ -191,16 +140,6 @@ class TestMakeTestExecution:
         )
 
 
-def _is_preflight(invocation: Invocation) -> bool:
-    """Report whether a call is the build-tools preflight."""
-    return invocation.command == "uv" and invocation.args == [
-        "run",
-        "--script",
-        "scripts/build_tools.py",
-        "check",
-    ]
-
-
 def _is_compilation(invocation: Invocation) -> bool:
     """Report whether a call can reach rustc, Cargo or maturin."""
     return (
@@ -231,7 +170,7 @@ class TestMakeTestPreflight:
         assert_with_context(response.returncode == 0, response.stderr)
 
         journal = tuple(cmd_mox.journal)
-        preflight = next((i for i, c in enumerate(journal) if _is_preflight(c)), None)
+        preflight = next((i for i, c in enumerate(journal) if is_preflight(c)), None)
         first_compile = next(
             (i for i, c in enumerate(journal) if _is_compilation(c)), None
         )
@@ -249,7 +188,7 @@ class TestMakeTestPreflight:
 
         def fails_the_preflight(invocation: Invocation) -> tuple[str, str, int]:
             """Fail only the preflight, leaving every other `uv` call alone."""
-            if _is_preflight(invocation):
+            if is_preflight(invocation):
                 return ("", "build-tools: mold is missing", 1)
             return ("", "", 0)
 
