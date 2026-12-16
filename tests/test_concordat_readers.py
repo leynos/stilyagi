@@ -167,3 +167,80 @@ def test_the_repository_declaration_reads_as_declared() -> None:
     declaration = read_declared_surfaces(REPOSITORY_ROOT / DECLARATION_NAME)
     assert declaration.declared, f"{DECLARATION_NAME} declares no surfaces"
     assert declaration.surfaces, f"{DECLARATION_NAME} declares an empty list"
+
+
+def test_a_path_dependency_member_is_included(tmp_path: Path) -> None:
+    """A crate reached only by an in-workspace path dependency is still a member.
+
+    Cargo builds a path dependency inside the workspace even when no `members`
+    glob names it, so the reading has to include it; a contract holding the
+    declaration to `members` alone would let it go undeclared. Driven on a
+    constructed workspace because this repository has no such crate today.
+    """
+    alpha = tmp_path / "crates" / "alpha"
+    alpha.mkdir(parents=True)
+    (alpha / "Cargo.toml").write_text(
+        '[package]\nname = "alpha"\nversion = "0.0.0"\n\n'
+        '[dependencies]\nextra = { path = "../../extra" }\n',
+        encoding="utf-8",
+    )
+    extra = tmp_path / "extra"
+    extra.mkdir()
+    (extra / "Cargo.toml").write_text(
+        '[package]\nname = "extra"\nversion = "0.0.0"\n', encoding="utf-8"
+    )
+    (tmp_path / "Cargo.toml").write_text(
+        '[workspace]\nmembers = ["crates/*"]\n', encoding="utf-8"
+    )
+
+    assert workspace_member_manifests(tmp_path) == (
+        "crates/alpha/Cargo.toml",
+        "extra/Cargo.toml",
+    ), "a crate reached by a path dependency is a member Cargo builds"
+
+
+def test_a_chained_path_dependency_is_included(tmp_path: Path) -> None:
+    """A path dependency of a path dependency is included too.
+
+    The closure is transitive: `extra` is reached through `alpha`, and `extra`
+    in turn pulls in `deep`. A single-hop reading would stop at `extra` and let
+    `deep` escape the declaration.
+    """
+    for name, body in (
+        ("crates/alpha", '[dependencies]\nextra = { path = "../../extra" }\n'),
+        ("extra", '[dependencies]\ndeep = { path = "../deep" }\n'),
+        ("deep", ""),
+    ):
+        directory = tmp_path / name
+        directory.mkdir(parents=True)
+        (directory / "Cargo.toml").write_text(
+            f'[package]\nname = "{name.split("/")[-1]}"\nversion = "0.0.0"\n\n{body}',
+            encoding="utf-8",
+        )
+    (tmp_path / "Cargo.toml").write_text(
+        '[workspace]\nmembers = ["crates/*"]\n', encoding="utf-8"
+    )
+
+    assert workspace_member_manifests(tmp_path) == (
+        "crates/alpha/Cargo.toml",
+        "deep/Cargo.toml",
+        "extra/Cargo.toml",
+    ), "the closure must follow path dependencies of path dependencies"
+
+
+def test_an_unreadable_member_names_its_file(tmp_path: Path) -> None:
+    """A member that cannot be parsed is refused, not read as dependency-free.
+
+    Silently returning an empty set would drop a crate Cargo still builds, which
+    is the gap the path-dependency reading exists to close.
+    """
+    alpha = tmp_path / "crates" / "alpha"
+    alpha.mkdir(parents=True)
+    (alpha / "Cargo.toml").write_text("[package\n", encoding="utf-8")
+    (tmp_path / "Cargo.toml").write_text(
+        '[workspace]\nmembers = ["crates/*"]\n', encoding="utf-8"
+    )
+
+    with pytest.raises(ReadingError) as raised:
+        workspace_member_manifests(tmp_path)
+    assert raised.value.path == str(alpha / "Cargo.toml"), raised.value

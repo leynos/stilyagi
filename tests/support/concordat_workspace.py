@@ -162,16 +162,51 @@ def _path_members(root: Path, manifests: cabc.Iterable[str]) -> set[str]:
     return found
 
 
+def _section_table(parsed: dict[str, object], section: str) -> dict[str, object]:
+    """Return one dependency table, or an empty mapping when it is absent.
+
+    Parameters
+    ----------
+    parsed:
+        A decoded Cargo manifest.
+    section:
+        The dependency section to read.
+
+    Returns
+    -------
+    dict[str, object]
+        The table; empty when the manifest declares no such section.
+    """
+    table = parsed.get(section)
+    return table if isinstance(table, dict) else {}
+
+
 def _manifest_path_members(repository: Path, root: Path, manifest: str) -> set[str]:
-    """Return the in-workspace manifests one member's path dependencies name."""
-    try:
-        parsed = tomllib.loads((root / manifest).read_text(encoding="utf-8"))
-    except OSError, tomllib.TOMLDecodeError, UnicodeDecodeError:
-        return set()
+    """Return the in-workspace manifests one member's path dependencies name.
+
+    A member that cannot be read or parsed is refused with its name rather than
+    treated as declaring nothing: silently returning an empty set would drop a
+    crate Cargo still builds, which is the very gap this reading closes.
+
+    Parameters
+    ----------
+    repository:
+        The resolved checkout the paths are relative to.
+    root:
+        The checkout whose member manifests are read.
+    manifest:
+        One member manifest, repository-relative.
+
+    Returns
+    -------
+    set[str]
+        The manifests its path dependencies name.
+    """
+    parsed = _parse_manifest(root / manifest, reader="workspace_member_manifests")
     return {
         target
         for section in DEPENDENCY_SECTIONS
-        for value in (parsed.get(section) or {}).values()
+        for value in _section_table(parsed, section).values()
         if (target := _path_dependency_manifest(repository, manifest, value))
         is not None
     }
