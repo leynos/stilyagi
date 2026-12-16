@@ -117,7 +117,7 @@ def test_read_regular_file_refuses_an_oversized_file_before_reading(
     assert failure.value.category is StorageFailureCategory.ENTRY_INVALID, (
         "an oversized entry is a spoiled entry, not a lease or marker fault"
     )
-    assert reads == [], "an oversized file must be refused before any read"
+    assert not reads, "an oversized file must be refused before any read"
 
 
 def test_read_regular_file_accepts_a_file_at_the_limit(
