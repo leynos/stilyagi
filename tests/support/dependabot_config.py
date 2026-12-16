@@ -20,19 +20,19 @@ from __future__ import annotations
 
 import re
 import typing as typ
-from pathlib import Path
 
 from tests.support.concordat_documents import (
     mapping,
     parse_yaml,
     read_text,
-    refuse,
     sequence,
     strings,
 )
+from tests.support.errors import ReadingError
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
+    from pathlib import Path
 
 #: The Dependabot configuration, whose group order carries meaning.
 DEPENDABOT_NAME: typ.Final[str] = ".github/dependabot.yml"
@@ -81,12 +81,6 @@ def update_entries(
     -------
     list[dict[str, object]]
         One mapping per `updates` entry, in document order.
-
-    Raises
-    ------
-    ReadingError
-        If the document is not valid YAML, has no `updates` list, or an entry
-        is not a mapping.
     """
     reader = "update_entries"
     document = parse_yaml(text, reader=reader, path=path)
@@ -110,11 +104,6 @@ def read_update_entries(path: Path) -> list[dict[str, object]]:
     -------
     list[dict[str, object]]
         One mapping per `updates` entry, in document order.
-
-    Raises
-    ------
-    ReadingError
-        If the file cannot be read or the document is malformed.
     """
     return update_entries(
         read_text(path, reader="read_update_entries"),
@@ -142,12 +131,6 @@ def multi_group_names(text: str, *, path: str = DEPENDABOT_NAME) -> frozenset[st
     -------
     frozenset[str]
         The defined group names; empty when the file defines none.
-
-    Raises
-    ------
-    ReadingError
-        If the document is not valid YAML, or `multi-ecosystem-groups` is not
-        a mapping.
     """
     reader = "multi_group_names"
     document = parse_yaml(text, reader=reader, path=path)
@@ -243,11 +226,6 @@ def group_names(
     -------
     tuple[str, ...]
         The group names; empty when the entry declares none.
-
-    Raises
-    ------
-    ReadingError
-        If `groups` is not a mapping.
     """
     declared = entry.get("groups")
     if declared is None:
@@ -278,16 +256,17 @@ def group_patterns(
     Raises
     ------
     ReadingError
-        If the group is absent, or its `patterns` is not a list of strings.
+        If the entry declares no groups, names no such group, or the group's
+        `patterns` is not a list of strings.
     """
     declared = entry.get("groups")
     if declared is None:
         message = f"{path}: the entry declares no groups, so it has no group {name!r}"
-        raise refuse(message, reader="group_patterns", path=path)
+        raise ReadingError(message, reader="group_patterns", path=path)
     groups = mapping(declared, label="groups", reader="group_patterns", path=path)
     if name not in groups:
         message = f"{path}: the entry declares no group {name!r}"
-        raise refuse(message, reader="group_patterns", path=path)
+        raise ReadingError(message, reader="group_patterns", path=path)
     group = mapping(
         groups[name], label=f"group {name!r}", reader="group_patterns", path=path
     )
@@ -319,11 +298,6 @@ def ignored_names(
     -------
     frozenset[str]
         The ignored package names.
-
-    Raises
-    ------
-    ReadingError
-        If `ignore` is not a list, or a rule names no string dependency.
     """
     declared = entry.get("ignore")
     if declared is None:
@@ -340,7 +314,7 @@ def _ignored_name(rule: object, *, reader: str, path: str) -> str:
     name = table.get("dependency-name")
     if not isinstance(name, str):
         message = f"{path}: an ignore rule needs a string dependency-name"
-        raise refuse(message, reader=reader, path=path)
+        raise ReadingError(message, reader=reader, path=path)
     return name
 
 

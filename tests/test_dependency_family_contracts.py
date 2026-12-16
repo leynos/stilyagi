@@ -21,7 +21,6 @@ Run via `make test`.
 
 from __future__ import annotations
 
-import pathlib
 import tomllib
 import typing as typ
 
@@ -220,7 +219,7 @@ def test_the_rstest_bdd_family_precedes_the_catch_all() -> None:
     ],
 )
 def test_the_pattern_reading_matches_dependabot(
-    pattern: str, name: str, expected: bool, why: str
+    *, pattern: str, name: str, expected: bool, why: str
 ) -> None:
     """Dependabot's patterns are globs, and a regex reading would over-match.
 

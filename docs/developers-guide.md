@@ -3694,7 +3694,9 @@ collector still reads them all.
 adding one declaration entry, and forgetting it fails the suite rather than
 letting the crate escape the audit. The contract also refuses an undeclared
 block, an empty list, a path that does not exist, a path the workspace does not
-build, and a role the schema would reject.
+build, and a role the schema would reject. `tests/test_concordat_readers.py`
+drives the same readers over constructed text, because this repository
+exercises one path through each and cannot tell it from a broken one.
 
 `.github/dependabot.yml` supplies the protection the same rule judges. Two
 recorded relationships apply to this repository:

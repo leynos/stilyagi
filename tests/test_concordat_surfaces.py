@@ -26,11 +26,10 @@ import pytest
 from tests.conftest import REPOSITORY_ROOT
 from tests.support.concordat_manifest import (
     DECLARATION_NAME,
-    declared_surfaces,
+    declares,
     read_declared_surfaces,
     workspace_member_manifests,
 )
-from tests.support.errors import ReadingError
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -142,130 +141,6 @@ def test_no_manifest_needs_a_role_but_a_declared_one_is_valid() -> None:
     )
 
 
-@pytest.mark.parametrize(
-    ("text", "expected", "why"),
-    [
-        pytest.param("", False, "an empty file declares nothing", id="empty"),
-        pytest.param("language:\n", False, "no rust block", id="no-rust"),
-        pytest.param("language:\n  rust:\n", False, "no surfaces key", id="no-key"),
-        pytest.param(
-            "language:\n  rust: {}\n", False, "empty rust block", id="empty-rust"
-        ),
-        pytest.param(
-            "language:\n  rust:\n    surfaces: []\n",
-            True,
-            "an explicit empty list is a declaration",
-            id="declared-empty",
-        ),
-        pytest.param(
-            "language:\n  rust:\n    surfaces:\n      - path: Cargo.toml\n",
-            True,
-            "one surface",
-            id="one",
-        ),
-    ],
-)
-def test_an_absent_block_is_not_a_declaration(
-    text: str, expected: bool, why: str
-) -> None:
-    """Absence and an explicit empty list are different answers.
-
-    An absent block falls back to a root `Cargo.toml`; an explicit empty list
-    states there is no governed Rust. A reader that collapsed the two would
-    report the first as a declaration and hide the very state this issue is
-    about, which is why the distinction is driven over constructed text rather
-    than only observed once in the repository.
-    """
-    assert declared_surfaces(text).declared is expected, why
-
-
-@pytest.mark.parametrize(
-    ("text", "why"),
-    [
-        pytest.param("language: [\n", "not valid YAML", id="bad-yaml"),
-        pytest.param("language: 3\n", "language is not a mapping", id="scalar"),
-        pytest.param(
-            "language:\n  rust:\n    surfaces: Cargo.toml\n",
-            "surfaces is not a list",
-            id="not-a-list",
-        ),
-        pytest.param(
-            "language:\n  rust:\n    surfaces:\n      - role: crate\n",
-            "an entry has no path",
-            id="no-path",
-        ),
-        pytest.param(
-            "language:\n  rust:\n    surfaces:\n      - path: Cargo.toml\n"
-            "        role: binary\n",
-            "a role the schema refuses",
-            id="bad-role",
-        ),
-    ],
-)
-def test_a_malformed_declaration_is_refused_with_its_file(text: str, why: str) -> None:
-    """A declaration the audit would reject must not read as valid here.
-
-    The reader refuses with `.concordat` named, so a configuration error fails
-    as the declaration being wrong rather than as a parser error from a helper
-    that promised a list.
-    """
-    with pytest.raises(ReadingError) as raised:
-        declared_surfaces(text)
-    assert raised.value.reader == "declared_surfaces", f"{why}: {raised.value}"
-    assert raised.value.path == DECLARATION_NAME, f"{why}: {raised.value}"
-
-
-def test_a_missing_declaration_names_its_file(tmp_path: pathlib.Path) -> None:
-    """The file access is the boundary, and it reports the file too."""
-    missing = tmp_path / DECLARATION_NAME
-    with pytest.raises(ReadingError) as raised:
-        read_declared_surfaces(missing)
-    assert raised.value.reader == "read_declared_surfaces", raised.value
-    assert raised.value.path == str(missing), raised.value
-
-
-def test_the_workspace_glob_reading_follows_exclude(tmp_path: pathlib.Path) -> None:
-    """A crate the workspace excludes is not a member the declaration owes.
-
-    Cargo resolves members as the `members` globs less `exclude`, and a reading
-    that ignored `exclude` would demand declarations for crates the build never
-    sees. Driven on a constructed workspace because this repository has no
-    `exclude` of its own, so the repository alone would exercise one branch.
-    """
-    for crate in ("alpha", "beta"):
-        directory = tmp_path / "crates" / crate
-        directory.mkdir(parents=True)
-        (directory / "Cargo.toml").write_text(
-            f'[package]\nname = "{crate}"\nversion = "0.0.0"\n', encoding="utf-8"
-        )
-    (tmp_path / "Cargo.toml").write_text(
-        '[workspace]\nmembers = ["crates/*"]\nexclude = ["crates/beta"]\n',
-        encoding="utf-8",
-    )
-    assert workspace_member_manifests(tmp_path) == ("crates/alpha/Cargo.toml",), (
-        "the workspace excludes crates/beta, so only crates/alpha is a member"
-    )
-
-
-def test_a_workspace_without_globs_names_no_members(tmp_path: pathlib.Path) -> None:
-    """A repository whose root manifest is not a workspace owes no members."""
-    (tmp_path / "Cargo.toml").write_text(
-        '[package]\nname = "single"\nversion = "0.0.0"\n', encoding="utf-8"
-    )
-    assert workspace_member_manifests(tmp_path) == (), (
-        "a root manifest with no [workspace] table has no members"
-    )
-
-
-def test_an_unreadable_root_manifest_names_its_file(tmp_path: pathlib.Path) -> None:
-    """A root manifest that is not TOML is the reader failing, with its file."""
-    (tmp_path / "Cargo.toml").write_text("[workspace\n", encoding="utf-8")
-    with pytest.raises(ReadingError) as raised:
-        workspace_member_manifests(tmp_path)
-    assert raised.value.reader == "workspace_member_manifests", raised.value
-    assert raised.value.path == str(tmp_path / "Cargo.toml"), raised.value
-
-
 def test_every_declared_surface_is_a_cargo_manifest() -> None:
     """The schema accepts only a `Cargo.toml`, so the declaration must hold one.
 
@@ -358,4 +233,62 @@ def test_the_declared_set_is_not_empty() -> None:
     assert declared, (
         f"{DECLARATION_NAME} declares an empty surface list, which states this "
         f"repository has no governed Rust; it builds a whole workspace"
+    )
+
+
+#: The manifests a Rust refresh audit found outside the governed surfaces at
+#: commit `fb2e19f`, with the recorded relationship member each declares. This
+#: is the evidence the declaration exists to answer, kept as a value to require
+#: rather than a historical note: if either manifest stops being declared, the
+#: finding it produced returns.
+AUDIT_FINDINGS: typ.Final[tuple[tuple[str, str], ...]] = (
+    ("crates/stilyagi-ir/Cargo.toml", "sha2"),
+    ("crates/stilyagi-pyext/Cargo.toml", "pyo3"),
+)
+
+
+@pytest.mark.parametrize(("manifest", "package"), AUDIT_FINDINGS)
+def test_the_manifests_the_audit_reported_are_governed(
+    manifest: str, package: str
+) -> None:
+    """The two DF-006 findings this issue answers cannot come back.
+
+    At `fb2e19f` the audit reported DF-006 for these two manifests. The
+    declaration governs both, and this asserts the pairing still holds the way
+    the audit saw it: the manifest is declared *and* still declares the member.
+    Either half could regress — dropping the entry, or the member moving to an
+    undeclared crate — and both would restore the finding.
+    """
+    assert manifest in _declared_paths(), (
+        f"{manifest} is not declared in {DECLARATION_NAME}; the audit reported "
+        f"DF-006 for its {package} at fb2e19f"
+    )
+    assert declares(REPOSITORY_ROOT, manifest, package), (
+        f"{manifest} no longer declares {package}, so the audit finding this "
+        f"contract guards has moved; update AUDIT_FINDINGS to the new manifest"
+    )
+
+
+def test_every_manifest_declaring_a_grid_member_is_governed() -> None:
+    """No undeclared crate may declare a member of an applied relationship.
+
+    The estate rule applies a relationship only where every member is declared,
+    and reports DF-006 for an undeclared manifest that declares one. The two
+    relationships that apply here are `maturin-pyo3` and `pytest-pytest-bdd`;
+    their Cargo members are checked against the declaration. A crate that
+    imports one of them and is not declared is the exact state the audit
+    reported, so it is asserted over the whole workspace rather than the two
+    manifests the audit happened to name.
+    """
+    members: typ.Final[frozenset[str]] = frozenset({"pyo3", "maturin"})
+    declared = _declared_paths()
+    offenders = sorted(
+        manifest
+        for manifest in workspace_member_manifests(REPOSITORY_ROOT)
+        if any(declares(REPOSITORY_ROOT, manifest, member) for member in members)
+        and manifest not in declared
+    )
+    assert not offenders, (
+        f"these manifests declare a relationship member but are not declared "
+        f"in {DECLARATION_NAME}: {offenders}"
     )

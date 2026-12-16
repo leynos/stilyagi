@@ -117,6 +117,36 @@ version constraint was added: the exact `maturin` pin and the caret `pyo3`
 requirement are unchanged, because the group coordinates the update rather than
 selecting versions for it.
 
+### Coverage of the declared surfaces
+
+All nine declared surfaces resolve: the root manifest as `workspace` and eight
+member crates as `crate`, with `build_root` true for the root alone. Seven of
+the nine contribute dependency facts to the audit. The two that do not are the
+root `Cargo.toml` and `crates/stilyagi-core`:
+
+- The root manifest is read, but its `[workspace.dependencies]` are inherited
+  rather than declared, so the fact appears on the member that inherits it. The
+  `pyo3` and `sha2` rows the audit reports carry `workspace_inherited: true`,
+  which is the root's declaration attributed to the manifest that consumes it.
+- `crates/stilyagi-core` declares no dependency at all, so there is nothing for
+  the audit to read. It is declared because it is a workspace member and the
+  declaration is held to `members`, not because it carries a relationship.
+
+Every recorded relationship was checked against the declared packages. Two
+apply — `maturin-pyo3` and `pytest-pytest-bdd` — and are handled above. The
+other five do not apply and are therefore not measured for this repository:
+`pyo3-build-config-family` and `pyo3-serde-bridge` need a second member this
+repository does not declare; `rustcrypto-digest-family` needs `digest`, `sha1`
+and `md-5` beside `sha2`; `pylint-astroid` needs both members declared, and
+this repository runs Pylint through `uv tool run` rather than as a project
+dependency; `ortho-config-fluent-bundle` declares nothing here. A relationship
+that does not apply is not an unmeasured one — the rule records it as
+inapplicable, and adding a second member would make it apply and be measured.
+
+Python has one project and no surface declaration, as above. No family with a
+Python member applies: `pytest-pytest-bdd` is the only one whose members this
+repository declares, and it is protected by its ceiling.
+
 ## Consequences
 
 - The dependency-family rule reads every manifest the workspace builds, so a

@@ -22,16 +22,18 @@ from __future__ import annotations
 
 import tomllib
 import typing as typ
-from pathlib import Path
 
 from tests.support.concordat_documents import (
     mapping,
     parse_yaml,
     read_text,
-    refuse,
     sequence,
     strings,
 )
+from tests.support.errors import ReadingError
+
+if typ.TYPE_CHECKING:
+    from pathlib import Path
 
 #: The declaration file Concordat reads, at the repository root. Only this
 #: spelling is read; a `.concordat.yaml` beside it would be ignored, and the
@@ -83,6 +85,26 @@ def _surface(entry: object, *, reader: str, path: str) -> SurfaceDeclared:
     Concordat accepts only a repository-relative `Cargo.toml` and, when a role
     is given, only `workspace` or `crate`. Enforcing that shape here keeps a
     declaration this suite calls valid from being one the audit refuses.
+
+    Parameters
+    ----------
+    entry:
+        One element of the declared `surfaces` list.
+    reader:
+        The reading that failed, for the refusal.
+    path:
+        The declaration file's name, for the refusal.
+
+    Returns
+    -------
+    SurfaceDeclared
+        The entry's path and optional role.
+
+    Raises
+    ------
+    ReadingError
+        If the entry is not a mapping, has no string path, or names a role the
+        schema refuses.
     """
     table = mapping(
         entry, label="a language.rust.surfaces entry", reader=reader, path=path
@@ -90,14 +112,14 @@ def _surface(entry: object, *, reader: str, path: str) -> SurfaceDeclared:
     declared = table.get("path")
     if not isinstance(declared, str):
         message = f"{path}: a language.rust.surfaces entry needs a string path"
-        raise refuse(message, reader=reader, path=path)
+        raise ReadingError(message, reader=reader, path=path)
     role = table.get("role")
     if role is not None and role not in SURFACE_ROLES:
         message = (
             f"{path}: a language.rust.surfaces role must be one of "
             f"{sorted(SURFACE_ROLES)}, not {role!r}"
         )
-        raise refuse(message, reader=reader, path=path)
+        raise ReadingError(message, reader=reader, path=path)
     return SurfaceDeclared(path=declared, role=typ.cast("str | None", role))
 
 
@@ -119,12 +141,6 @@ def declared_surfaces(text: str, *, path: str = DECLARATION_NAME) -> Declaration
     -------
     Declaration
         Whether the block is declared, and the validated entries.
-
-    Raises
-    ------
-    ReadingError
-        If the document is not valid YAML, is not a mapping, or an entry is
-        malformed.
     """
     reader = "declared_surfaces"
     document = parse_yaml(text, reader=reader, path=path)
@@ -164,11 +180,6 @@ def read_declared_surfaces(path: Path) -> Declaration:
     -------
     Declaration
         Whether the block is declared, and the validated entries.
-
-    Raises
-    ------
-    ReadingError
-        If the file cannot be read, or if the document is malformed.
     """
     return declared_surfaces(
         read_text(path, reader="read_declared_surfaces"),
@@ -185,6 +196,18 @@ def _expand_glob(root: Path, pattern: str) -> set[str]:
     resolved against the checkout rather than restated in a second matcher, so
     the reading agrees with what Cargo would build; a candidate outside the
     checkout contributes nothing.
+
+    Parameters
+    ----------
+    root:
+        The checkout the glob is resolved against.
+    pattern:
+        One `members` or `exclude` glob, as the manifest writes it.
+
+    Returns
+    -------
+    set[str]
+        The governed manifests' repository-relative paths.
     """
     repository = root.resolve()
     found: set[str] = set()
@@ -228,7 +251,7 @@ def workspace_member_manifests(root: Path) -> tuple[str, ...]:
         manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
         message = f"{manifest_path} could not be read as TOML: {error}"
-        raise refuse(message, reader=reader, path=str(manifest_path)) from error
+        raise ReadingError(message, reader=reader, path=str(manifest_path)) from error
     workspace = mapping(
         manifest.get("workspace") or {},
         label="workspace",
@@ -252,12 +275,52 @@ def workspace_member_manifests(root: Path) -> tuple[str, ...]:
     return tuple(sorted(included - excluded))
 
 
+def declares(root: Path, manifest: str, package: str) -> bool:
+    """Return whether one manifest declares *package* in any dependency table.
+
+    A member of a recorded relationship is what makes the audit read a
+    manifest at all, so a contract asking "does this crate use sha2" has to see
+    `dependencies`, `dev-dependencies`, and `build-dependencies` alike: a
+    member used only in tests still forms the relationship.
+
+    Parameters
+    ----------
+    root:
+        The checkout the manifest path is relative to.
+    manifest:
+        The manifest's repository-relative path.
+    package:
+        The published package name to look for.
+
+    Returns
+    -------
+    bool
+        Whether the manifest declares the package directly.
+
+    Raises
+    ------
+    ReadingError
+        If the manifest cannot be read or parsed as TOML.
+    """
+    path = root / manifest
+    try:
+        parsed = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
+        message = f"{path} could not be read as TOML: {error}"
+        raise ReadingError(message, reader="declares", path=str(path)) from error
+    return any(
+        package in (parsed.get(section) or {})
+        for section in ("dependencies", "dev-dependencies", "build-dependencies")
+    )
+
+
 __all__ = [
     "DECLARATION_NAME",
     "SURFACE_ROLES",
     "Declaration",
     "SurfaceDeclared",
     "declared_surfaces",
+    "declares",
     "read_declared_surfaces",
     "workspace_member_manifests",
 ]

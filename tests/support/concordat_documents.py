@@ -22,26 +22,6 @@ if typ.TYPE_CHECKING:
     import pathlib
 
 
-def refuse(message: str, *, reader: str, path: str) -> ReadingError:
-    """Return the refusal a reading raises, naming the reader and the file.
-
-    Parameters
-    ----------
-    message:
-        What went wrong, for a person reading the failure.
-    reader:
-        The reading that failed.
-    path:
-        The file the reading was over.
-
-    Returns
-    -------
-    ReadingError
-        The exception for the caller to raise.
-    """
-    return ReadingError(message, reader=reader, path=path)
-
-
 def read_text(path: pathlib.Path, *, reader: str) -> str:
     """Return one file's text, naming the file when it cannot be read.
 
@@ -66,7 +46,7 @@ def read_text(path: pathlib.Path, *, reader: str) -> str:
         return path.read_text(encoding="utf-8")
     except OSError as error:
         message = f"{path} could not be read: {error}"
-        raise refuse(message, reader=reader, path=str(path)) from error
+        raise ReadingError(message, reader=reader, path=str(path)) from error
 
 
 def parse_yaml(text: str, *, reader: str, path: str) -> object:
@@ -95,7 +75,7 @@ def parse_yaml(text: str, *, reader: str, path: str) -> object:
         return yaml.safe_load(text)
     except yaml.YAMLError as error:
         message = f"{path} is not valid YAML: {error}"
-        raise refuse(message, reader=reader, path=path) from error
+        raise ReadingError(message, reader=reader, path=path) from error
 
 
 def mapping(value: object, *, label: str, reader: str, path: str) -> dict[str, object]:
@@ -124,7 +104,7 @@ def mapping(value: object, *, label: str, reader: str, path: str) -> dict[str, o
     """
     if not isinstance(value, dict):
         message = f"{path}: {label} must be a mapping, not {type(value).__name__}"
-        raise refuse(message, reader=reader, path=path)
+        raise ReadingError(message, reader=reader, path=path)
     return typ.cast("dict[str, object]", value)
 
 
@@ -154,7 +134,7 @@ def sequence(value: object, *, label: str, reader: str, path: str) -> list[objec
     """
     if not isinstance(value, list):
         message = f"{path}: {label} must be a list, not {type(value).__name__}"
-        raise refuse(message, reader=reader, path=path)
+        raise ReadingError(message, reader=reader, path=path)
     return typ.cast("list[object]", value)
 
 
@@ -187,5 +167,5 @@ def strings(value: object, *, label: str, reader: str, path: str) -> tuple[str, 
     entries = sequence(value, label=label, reader=reader, path=path)
     if not all(isinstance(entry, str) for entry in entries):
         message = f"{path}: {label} entries must be strings"
-        raise refuse(message, reader=reader, path=path)
+        raise ReadingError(message, reader=reader, path=path)
     return tuple(typ.cast("list[str]", entries))
