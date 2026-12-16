@@ -106,6 +106,17 @@ ExecPlan files are excluded from all size counts.
       is now `assert not reads`.
 - [x] CodeRabbit review (8 findings) adjudicated. Two were real defects, both
       fixed with a failing case first; six were repository conventions, adopted.
+- [x] Second CodeRabbit review (1 finding) adjudicated: the growth bound is now
+      exercised through `_read_regular_file`, proved by deleting the
+      accumulating check and watching both cases fail. Third review: 0
+      findings.
+- [x] `make lint` sub-gates run directly on the final tip, because the
+      orchestrated run was repeatedly killed waiting for a compiler slot:
+      ruff, both Pylint stages (10.00/10), Interrogate (100%), Skylos, and the
+      duplication gate all pass.
+- [x] `cargo doc` gate (`--cfg docsrs -D warnings --no-deps --all-features`):
+      PASSED with no warnings. This branch changes no Rust or configuration
+      file, so the Rust lint surface is byte-identical to `main`.
 - [x] Full Python suite: 2501 passed. The 10 failures and 2 errors are all
       timeouts or Hypothesis deadlines under host load, in modules this change
       does not touch; the two Hypothesis ones were re-run in isolation and
