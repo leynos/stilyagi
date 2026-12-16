@@ -22,6 +22,7 @@ its sibling modules on the path, so `build_tools_environment` and
 """
 
 import dataclasses as dc
+import gzip
 import hashlib
 import importlib.util
 import io
@@ -79,15 +80,28 @@ build_tools_pins = importlib.import_module("build_tools_pins")
 
 
 def mold_archive() -> bytes:
-    """Return a gzip tarball laid out as the real mold release is."""
+    """Return a gzip tarball laid out as the real mold release is.
+
+    The tar entry and the gzip header both carry a fixed modification time,
+    so repeated calls return identical bytes. Callers compute a SHA256 over
+    one call and serve the bytes from another; either timestamp otherwise
+    records the current second, and two calls that straddle a second produce
+    different digests and a spurious "checksum mismatch".
+
+    Returns
+    -------
+    bytes
+        The gzip-compressed tarball, identical for every call.
+    """
     buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+    with tarfile.open(fileobj=buffer, mode="w") as archive:
         payload = b"#!/bin/sh\necho mold 2.41.0\n"
         entry = tarfile.TarInfo("mold-2.41.0-x86_64-linux/bin/mold")
         entry.size = len(payload)
         entry.mode = 0o755
+        entry.mtime = 0
         archive.addfile(entry, io.BytesIO(payload))
-    return buffer.getvalue()
+    return gzip.compress(buffer.getvalue(), mtime=0)
 
 
 @dc.dataclass(frozen=True, slots=True)
