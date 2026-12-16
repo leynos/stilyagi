@@ -1835,6 +1835,25 @@ When implementation work crosses one of those boundaries, update the design,
 the relevant RFC, and the roadmap together. The roadmap is part of the current
 maintainer contract, not a disposable planning artefact.
 
+### Roadmap structure the parser accepts
+
+The roadmap is consumed structurally as well as read as prose, so it must
+parse with `mapsplice export`. That grammar is stricter than Markdown's, and
+the difference bites on addendum sub-tasks: a four-level number such as
+`2.1.3.1` is a sub-task, and a sub-task must sit one list level in from the
+task it extends, with a number whose parent matches that task. Written flat at
+task level it reads as a sub-task list with no parent task, and `mapsplice`
+refuses the whole document. Structured readers then fall back to a plain
+outline.
+
+The failure is invisible to the Markdown gates, because the document itself is
+well formed; only the roadmap grammar rejects it. A sub-task therefore nests at
+two spaces beneath its task, and its detail bullets indent a further two
+spaces. `tests/test_roadmap_structure_contract.py` expresses the parser's
+rules over the document text, since `mapsplice` is not installed in continuous
+integration, and drives them on constructed documents as well as the roadmap
+itself.
+
 ## 4. Rust and PyO3 integration
 
 The Rust code now lives in a root Cargo workspace declared by `Cargo.toml`,
