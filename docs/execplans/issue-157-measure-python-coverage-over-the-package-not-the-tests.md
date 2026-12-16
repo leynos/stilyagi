@@ -134,6 +134,14 @@ on `main` after merge writes the new baseline.
 
 ## Surprises & discoveries
 
+- The hosted `lint-test` job on pull request 358 passed every step that runs
+  before coverage — the CV-005 contracts, formatting, Markdown, spelling,
+  Mermaid, typecheck, the full lint and dead-code detection, the dead-code and
+  duplication gates, and the doctests — and then entered "Generate coverage",
+  the step that consumes `python-source`. That is the first execution of the
+  change's own subject on CI, and the local `make test` timeouts above never
+  reached it.
+
 - CodeScene's first verdict on the new test was an advisory "Complex Method"
   finding, dropping `tests/test_suite_runs_once.py` from 10.00 to 9.69 and
   failing the quality gate. The method held three separable rules, so it was
