@@ -256,6 +256,14 @@ the ~700-line working estimate.
       canonical IR from the Markdown, Python, and Rust producers round-trips,
       that a same-major schema version hydrates, and that a different major is
       rejected. `stilyagi-markdown`'s 9-test integration suite passes.
+- [x] (2026-12-16) Static gates green: `make check-fmt`, `make markdownlint`
+      (including the spelling gate after fixing three `-ise` spellings and one
+      MD049 emphasis style), `make nixie`, `ruff check` and `ruff format`,
+      Interrogate at 100%, Pylint 10.00/10 on the changed modules, the
+      duplication gate (13 reasoned exceptions), and the Skylos gate.
+- [ ] (2026-12-16) Pending: Clippy on the four changed crates is queued behind
+      `rust-analyzer`'s build-directory lock; `make typecheck`, `make test`,
+      and `make lint`'s Whitaker stage still need the same pool.
 - [ ] `EP-M4` Remaining gate sequence, in this order, captured with `tee` under
       `/tmp/<action>-stilyagi-<branch>.out`: `make check-fmt`, `make
       typecheck`, `make lint`, `make test`, `make markdownlint`, `make nixie`.
