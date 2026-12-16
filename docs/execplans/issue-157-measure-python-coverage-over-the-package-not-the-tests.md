@@ -123,6 +123,12 @@ on `main` after merge writes the new baseline.
 - The repository had no `.venv` in this worktree, and a bare `uv venv` selects
   Python 3.15, which fails the cp314 wheel snapshot. The venv was recreated with
   `UV_PYTHON=3.14` and dev dependencies synced with `--inexact`.
+- `test_lint_policy_behaviour.py::test_rustdoc_rejects_a_broken_link_under_the_default_flags`
+  failed with `cargo ('doc', ...) timed out after 240 s` while the host had
+  around 400 compile-admission waiters and roughly 500 compiler processes. It
+  builds scratch crates and touches no file this change edits, so the failure
+  is compile-queue pressure rather than a regression. The serial `make all` run
+  is the authoritative reading of it.
 
 ## Decision log
 
