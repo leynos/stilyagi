@@ -140,6 +140,17 @@ on `main` after merge writes the new baseline.
   builds scratch crates and touches no file this change edits, so the failure
   is compile-queue pressure rather than a regression. The serial `make all` run
   is the authoritative reading of it.
+- A terminated gate can leave a working grandchild behind. The first `make lint`
+  was SIGTERMed inside `lint-whitaker` at 20:43; the `cargo-dylint` it had
+  started at 20:18 survived, kept compiling through compile admission, and held
+  the worktree's `target/debug/.cargo-lock`. The retry therefore reached its
+  own Whitaker step and then sat on
+  `Blocking waiting for file lock on build directory` for many minutes. The
+  orphan was making real progress (its `rustc` children cycled through
+  admission), so killing it would only have discarded the compile; the retry
+  joins it, and both finish from the same cache entries. A future operator
+  seeing that line should check whether a `cargo-dylint` or `cargo check` from
+  an earlier run is still alive before concluding the gate is wedged.
 - The measured figures were taken from the report of the last successful
   `coverage-main.yml` run before this branch, run `49157025416` on `7aeb6106`,
   which is this branch's base. That run's log states
