@@ -3,6 +3,7 @@
 import dataclasses as dc
 import hashlib
 import json
+import sys
 import typing as typ
 
 import pytest
@@ -251,6 +252,63 @@ def test_decode_cache_entry_accepts_a_matching_source_identity(
     assert _decode(_envelope()) is hydrated, (
         "a self-consistent cached entry must hydrate unchanged"
     )
+
+
+def _integer_limited_document() -> bytes:
+    """Build an envelope whose integer exceeds CPython's conversion limit.
+
+    The case below is only meaningful when ``json.loads`` refuses the
+    integer, so the limit is read from the running interpreter and the
+    refusal is asserted here. A test that assumed a fixed limit would stop
+    exercising the decoder's ``ValueError`` the moment the default changed.
+
+    Returns
+    -------
+    bytes
+        The envelope, whose decoding the caller's case then exercises.
+    """
+    digits = sys.get_int_max_str_digits()
+    payload = (
+        b'{"format": 1, "ir_json": "{}", "ir_sha256": "'
+        + b"0" * 64
+        + b'", "key": "'
+        + b"0" * 64
+        + b'", "n": '
+        + b"9" * (digits + 1)
+        + b"}"
+    )
+    with pytest.raises(ValueError, match="Exceeds the limit"):
+        json.loads(payload)
+    return payload
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        # CPython 3.14 refuses an integer longer than 4300 digits while
+        # decoding, and raises a plain `ValueError` rather than the
+        # `JSONDecodeError` a malformed document raises. A corrupt or hostile
+        # entry must still be a cache miss, so the outer decode has to
+        # classify it like any other malformed envelope.
+        pytest.param(_integer_limited_document(), "not valid JSON", id="int-limit"),
+        # Deeply nested JSON exhausts the decoder's recursion budget. It is
+        # neither a `UnicodeDecodeError` nor a `JSONDecodeError` either.
+        pytest.param(
+            b"[" * 100_000 + b"]" * 100_000,
+            "not valid JSON",
+            id="nesting-depth",
+        ),
+    ],
+)
+def test_decode_cache_entry_rejects_envelopes_json_refuses_to_decode(
+    content: bytes,
+    expected: str,
+) -> None:
+    """Classify every envelope the JSON decoder itself refuses as a bad entry."""
+    from stilyagi.cache.ir import InvalidCacheEntryError
+
+    with pytest.raises(InvalidCacheEntryError, match=expected):
+        _decode(content)
 
 
 def test_storage_error_carries_its_original_cause(tmp_path: pathlib.Path) -> None:

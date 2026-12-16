@@ -19,6 +19,11 @@ from tests.support.cache_extraction import (
 if typ.TYPE_CHECKING:
     import pathlib
 
+#: Padding that takes any stored entry past the cache-entry read bound. It is
+#: deliberately a whole number of megabytes larger than the bound itself, so
+#: the case does not depend on how large the fixture's own IR happens to be.
+_OVERSIZED_ENTRY_BYTES = 8 * 1024 * 1024
+
 
 def test_cold_and_warm_extraction_have_equal_ir_and_only_cold_parses(
     cache_invocation: tuple[CacheExtractionService, list[str]],
@@ -197,5 +202,43 @@ def test_corrupt_entry_is_an_invalid_miss_then_replaced(
     )
     assert service.counters.hits == 1, (
         "the repaired entry must serve the following request"
+    )
+    service.close()
+
+
+def test_an_oversized_entry_degrades_to_a_fresh_extraction(
+    cache_invocation: tuple[CacheExtractionService, list[str]],
+    tmp_path: pathlib.Path,
+) -> None:
+    """Refuse an oversized entry as a storage fault and extract afresh.
+
+    A cache entry is a disposable artefact at a path another process can
+    write, so its length is not a property this process controls. Reading it
+    into memory to find out whether it is valid lets a file exhaust the
+    process before any validation runs. The read is bounded instead: the
+    oversized entry is reported as a storage fault, the store is discarded,
+    and the request is served by a fresh extraction.
+    """
+    service, calls = cache_invocation
+    config = StilyagiConfig(cache_dir=tmp_path / "cache")
+    request = CacheTestRequest()
+    extract_cached_document(service, config, request)
+    entry = next((config.cache_dir / CACHE_NAMESPACE_NAME).glob("[0-9a-f]*.json"))
+    entry.write_bytes(entry.read_bytes() + b" " * (_OVERSIZED_ENTRY_BYTES))
+
+    oversized = extract_cached_document(service, config, request)
+
+    assert oversized.canonical_json is not None, (
+        "an oversized entry must still yield canonical IR"
+    )
+    assert calls == [request.source, request.source], (
+        "an oversized entry must fall back to one fresh extraction, got "
+        f"{len(calls)} extraction(s)"
+    )
+    assert service.counters.bypasses >= 1, (
+        "the refused read must be counted as a bypass"
+    )
+    assert service.counters.hits == 0, (
+        "an oversized entry must never be served as a hit"
     )
     service.close()

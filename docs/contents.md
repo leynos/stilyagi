@@ -97,6 +97,10 @@
     execplans/2-3-2-stilyagi-rule-code-and-stilyagi-rules.md)
     plans the approval-gated rule catalogue, command output, typed options,
     and discovery verification.
+  - [Harden cache entry and ownership-marker reads](
+    execplans/issue-295-harden-cache-entry-and-ownership-marker-reads.md)
+    records bounding cache-owned reads and classifying JSON decoder refusals
+    as recoverable cache misses.
 - [Repository layout](repository-layout.md) maps the major repository paths,
   their responsibilities, and the generated or constrained directories that
   contributors should treat carefully.

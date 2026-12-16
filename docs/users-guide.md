@@ -340,6 +340,13 @@ creating, or writing persistent cache state. Stdin and the verification pass
 after `--fix` also always extract the current source again. Cache write errors
 warn and fall back to fresh extraction.
 
+Cache entries are treated as untrusted input, because any process that can
+write the cache directory can rewrite one. An entry that is too large or whose
+JSON the decoder refuses is discarded as if it were corrupt, and the file is
+extracted afresh; this costs one extraction, not a failed run. The ownership
+marker is bounded too, and `stilyagi clean` reports a marker above its limit as
+a fault without removing the namespace that holds it.
+
 Use `stilyagi clean` to remove recognized caches beneath the current working
 directory. It preserves the configured parent directory, unknown files, source
 files and symlink targets. Cleanup needs no project configuration and returns

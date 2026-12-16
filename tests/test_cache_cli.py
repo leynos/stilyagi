@@ -11,6 +11,8 @@ kept reading and writing storage under a flag that says not to.
 """
 
 import io
+import json
+import sys
 import typing as typ
 
 import pytest
@@ -108,6 +110,75 @@ def _run_command(
             cache=service,
         ),
     )
+
+
+def _stored_entry_paths(namespace: pathlib.Path) -> tuple[pathlib.Path, ...]:
+    """Return every stored cache entry beneath one owned namespace."""
+    return tuple(
+        path
+        for path in namespace.iterdir()
+        if path.name.endswith(".json") and path.name != "owner.json"
+    )
+
+
+#: A 4300-digit integer is CPython's default conversion limit; one digit more
+#: makes `json.loads` raise a plain `ValueError` while decoding. The envelope
+#: is otherwise a stored entry shape, so only the decoder's own refusal stands
+#: between this file and a cache miss.
+_INTEGER_OVERFLOW_ENTRY = (
+    b'{"format": 1, "ir_json": "{}", "ir_sha256": "'
+    + b"0" * 64
+    + b'", "key": "'
+    + b"0" * 64
+    + b'", "n": '
+    + b"9" * (sys.get_int_max_str_digits() + 1)
+    + b"}\n"
+)
+
+
+@pytest.mark.parametrize("command", ["check", "dump-ir"])
+def test_a_hostile_entry_the_json_decoder_refuses_is_a_miss(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+) -> None:
+    """Discard an entry whose integer trips the decoder's own limit.
+
+    CPython 3.14 refuses an integer longer than its conversion limit while
+    decoding and raises a plain `ValueError`. That is not the
+    `InvalidCacheEntryError` the hydration path recovers from, so without a
+    translation it escapes every handler between here and the command
+    boundary: `check` aborts and `dump-ir` reports an operational failure. A
+    corrupt entry is still just a miss, so both commands must succeed on
+    their normal output stream.
+
+    The production entry point is driven here rather than an injected
+    stream, because the recovery is only observable where the command's own
+    status and streams are: an injected stream would hide whether the
+    command wrote its document at all.
+    """
+    with pytest.raises(ValueError, match="Exceeds the limit"):
+        json.loads(_INTEGER_OVERFLOW_ENTRY)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "notes.md").write_bytes(SOURCE.encode())
+    namespace = tmp_path / ".stilyagi_cache" / CACHE_NAMESPACE_NAME
+    assert cli.main([command, "notes.md"]) == 0, (
+        "the warm-up run must publish the entry this case then spoils"
+    )
+    entries = _stored_entry_paths(namespace)
+    assert len(entries) == 1, f"expected exactly one stored entry, got {entries}"
+    entries[0].write_bytes(_INTEGER_OVERFLOW_ENTRY)
+    capsys.readouterr()
+
+    status = cli.main([command, "notes.md"])
+
+    captured = capsys.readouterr()
+    assert status == 0, (
+        f"{command} must treat a decoder-refused entry as a miss, "
+        f"not an operational failure; stderr={captured.err!r}"
+    )
+    assert captured.out, f"{command} must still emit its normal output"
 
 
 @pytest.mark.parametrize("command", ["check", "dump-ir"])

@@ -296,6 +296,20 @@ def test_directory_identity_refuses_a_non_directory_descriptor(
         os.close(descriptor)
 
 
+#: The largest file each bounded read in this module is allowed to accumulate.
+SMALL_LIMIT = 1024
+
+
+def _read_bounded(descriptor: int) -> bytes:
+    """Read one descriptor through the bounded primitive under test."""
+    return primitives._read_all(
+        descriptor,
+        maximum_bytes=SMALL_LIMIT,
+        subject="cache entry",
+        category=StorageFailureCategory.ENTRY_INVALID,
+    )
+
+
 def test_directory_identity_returns_the_device_and_inode(
     tmp_path: pathlib.Path,
 ) -> None:
@@ -322,8 +336,117 @@ def test_read_all_classifies_a_read_fault(
     monkeypatch.setattr(primitives.os, "read", _raise_oserror)
 
     _expect_storage_error(
-        regular, os.O_RDONLY, primitives._read_all, "cannot read cache file"
+        regular,
+        os.O_RDONLY,
+        _read_bounded,
+        "cannot read cache file",
     )
+
+
+def test_read_all_accepts_a_file_at_the_limit(tmp_path: pathlib.Path) -> None:
+    """Read a file whose size is exactly the configured bound."""
+    regular = tmp_path / "file"
+    regular.write_bytes(b"x" * SMALL_LIMIT)
+
+    content = _with_descriptor(regular, os.O_RDONLY, _read_bounded)
+
+    assert content == b"x" * SMALL_LIMIT, (
+        "a file at the limit is within the bound and must be read in full"
+    )
+
+
+def _read_regular_bounded(descriptor: int) -> bytes | None:
+    """Read one descriptor through the regular-file primitive under test."""
+    return primitives._read_regular_file(
+        descriptor,
+        subject="cache entry",
+        maximum_bytes=SMALL_LIMIT,
+        category=StorageFailureCategory.ENTRY_INVALID,
+    )
+
+
+def test_read_regular_file_refuses_an_oversized_file_before_reading(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Refuse an oversized file from its metadata, reading no bytes at all.
+
+    A regular file's size is known from ``fstat``, so an oversized entry can
+    be refused before a buffer is allocated for it. This is the path a cache
+    read takes, and the point at which the bound protects the process rather
+    than merely observing that it was exceeded.
+    """
+    regular = tmp_path / "file"
+    regular.write_bytes(b"x" * (SMALL_LIMIT + 1))
+    reads: list[int] = []
+    original_read = primitives.os.read
+
+    def record_read(descriptor: int, size: int) -> bytes:
+        """Record each read so an unread file can be told from an empty one."""
+        reads.append(size)
+        return original_read(descriptor, size)
+
+    monkeypatch.setattr(primitives.os, "read", record_read)
+
+    with pytest.raises(CacheStorageError, match="exceeds the") as failure:
+        _with_descriptor(regular, os.O_RDONLY, _read_regular_bounded)
+
+    assert failure.value.category is StorageFailureCategory.ENTRY_INVALID, (
+        "an oversized entry is a spoiled entry, not a lease or marker fault"
+    )
+    assert reads == [], "an oversized file must be refused before any read"
+
+
+def test_read_regular_file_accepts_a_file_at_the_limit(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Read a file whose size is exactly the configured bound."""
+    regular = tmp_path / "file"
+    regular.write_bytes(b"x" * SMALL_LIMIT)
+
+    content = _with_descriptor(regular, os.O_RDONLY, _read_regular_bounded)
+
+    assert content == b"x" * SMALL_LIMIT, "a file at the bound is still within it"
+
+
+def test_read_all_refuses_a_file_that_grows_past_the_limit(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Enforce the bound while accumulating when the metadata understates it.
+
+    ``fstat`` is a snapshot; a file can grow between it and the reads, and a
+    writer that truncates a sparse file can grow one faster than the reads
+    see it. The accumulated total is therefore checked as well, or a
+    file-sized bound would be advisory.
+
+    The file really holds more than the bound; only its reported size lies,
+    which is what isolates the accumulating check from the metadata one.
+    """
+    regular = tmp_path / "file"
+    regular.write_bytes(b"x" * (2 * SMALL_LIMIT))
+    original_fstat = primitives.os.fstat
+
+    def understate_size(descriptor: int) -> os.stat_result:
+        """Report a size below the limit whatever the file actually holds."""
+        actual = original_fstat(descriptor)
+        return os.stat_result((
+            actual.st_mode,
+            actual.st_ino,
+            actual.st_dev,
+            actual.st_nlink,
+            actual.st_uid,
+            actual.st_gid,
+            1,
+            actual.st_atime,
+            actual.st_mtime,
+            actual.st_ctime,
+        ))
+
+    monkeypatch.setattr(primitives.os, "fstat", understate_size)
+
+    with pytest.raises(CacheStorageError, match="exceeds the"):
+        _with_descriptor(regular, os.O_RDONLY, _read_bounded)
 
 
 def test_read_regular_file_returns_none_for_a_fifo(tmp_path: pathlib.Path) -> None:
@@ -331,7 +454,12 @@ def test_read_regular_file_returns_none_for_a_fifo(tmp_path: pathlib.Path) -> No
     fifo = _fifo_path(tmp_path)
     descriptor = os.open(fifo, os.O_RDONLY | primitives._O_NONBLOCK)
     try:
-        content = primitives._read_regular_file(descriptor, subject="cache entry")
+        content = primitives._read_regular_file(
+            descriptor,
+            subject="cache entry",
+            maximum_bytes=SMALL_LIMIT,
+            category=StorageFailureCategory.ENTRY_INVALID,
+        )
         assert content is None, (
             "a non-regular descriptor must not be read as cache content"
         )
@@ -346,7 +474,12 @@ def test_read_regular_file_classifies_an_inspection_fault(
     monkeypatch.setattr(primitives.os, "fstat", _raise_oserror)
 
     with pytest.raises(CacheStorageError, match="cannot inspect cache entry"):
-        primitives._read_regular_file(0, subject="cache entry")
+        primitives._read_regular_file(
+            0,
+            subject="cache entry",
+            maximum_bytes=SMALL_LIMIT,
+            category=StorageFailureCategory.ENTRY_INVALID,
+        )
 
 
 def test_write_all_rejects_a_short_write(

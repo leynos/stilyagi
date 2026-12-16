@@ -12,10 +12,11 @@ import stat
 import typing as typ
 
 from .model import (
+    MAX_OWNER_MARKER_BYTES,
     OWNER_MARKER_BYTES,
     OWNER_MARKER_NAME,
 )
-from .storage_failure import StorageFailureCategory
+from .storage_failure import StorageFailureCategory, storage_outcome
 
 __all__ = ["CacheStorageError"]
 
@@ -255,34 +256,112 @@ def _directory_identity(descriptor: int) -> tuple[int, int]:
     return metadata.st_dev, metadata.st_ino
 
 
-def _read_all(descriptor: int) -> bytes:
-    """Read an already-open regular file without following another path."""
+def _require_within_size_limit(
+    actual: int,
+    maximum: int,
+    subject: str,
+    category: StorageFailureCategory,
+) -> None:
+    """Refuse a file whose size exceeds the bound its caller set."""
+    if actual > maximum:
+        _raise_storage_error(
+            f"{subject} exceeds the {maximum}-byte cache read limit "
+            f"({storage_outcome('read', category)})",
+            category=category,
+        )
+
+
+def _read_all(
+    descriptor: int,
+    *,
+    maximum_bytes: int,
+    subject: str,
+    category: StorageFailureCategory,
+) -> bytes:
+    """Read an already-open file no further than ``maximum_bytes``.
+
+    The bound is enforced twice, because one check cannot bound the bytes
+    accumulated. ``fstat`` is a snapshot of a file any process reaching the
+    cache directory may write, so a small reported size proves only that the
+    file *was* small; it lets an oversized file be refused before a buffer is
+    allocated, or not at all. The running total then bounds a file that grew
+    after that snapshot.
+
+    Returns
+    -------
+    bytes
+        The file's contents, accumulated no further than the bound. A file
+        that grows past the bound and a failed read are both reported as
+        `CacheStorageError`, in the category the caller supplied.
+    """
     chunks: list[bytes] = []
+    total = 0
+    while chunk := _read_chunk(descriptor):
+        total += len(chunk)
+        _require_within_size_limit(total, maximum_bytes, subject, category)
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _read_chunk(descriptor: int) -> bytes:
+    """Read one bounded chunk, classifying an operating-system refusal."""
     try:
-        while chunk := os.read(descriptor, _READ_SIZE):
-            chunks.append(chunk)
+        return os.read(descriptor, _READ_SIZE)
     except OSError as error:
         _raise_storage_error(
             f"cannot read cache file: {error}",
             error,
             category=StorageFailureCategory.ENTRY_INVALID,
         )
-    return b"".join(chunks)
 
 
-def _read_regular_file(descriptor: int, *, subject: str) -> bytes | None:
-    """Read a regular file descriptor, returning None for other file types."""
+def _read_regular_file(
+    descriptor: int,
+    *,
+    subject: str,
+    maximum_bytes: int,
+    category: StorageFailureCategory,
+) -> bytes | None:
+    """Read a regular file descriptor, returning None for other file types.
+
+    Parameters
+    ----------
+    descriptor
+        An already-open no-follow descriptor for the candidate file.
+    subject
+        Bounded name of the kind of file being read, used in fault detail.
+    maximum_bytes
+        The most this read may accumulate.
+    category
+        The failure class a size or read fault carries. The caller owns it
+        because the same primitive serves entries and ownership markers,
+        whose faults are classified differently.
+
+    Returns
+    -------
+    bytes or None
+        The file's bytes, or ``None`` when the descriptor is not a regular
+        file. Only a regular file is read, so a FIFO cannot stall the caller.
+        An uninspectable descriptor, a size above the bound, and a failed read
+        are each reported as `CacheStorageError` in the supplied category.
+    """
     try:
         metadata = os.fstat(descriptor)
     except OSError as error:
         _raise_storage_error(
             f"cannot inspect {subject}: {error}",
             error,
-            category=StorageFailureCategory.ENTRY_INVALID,
+            category=category,
         )
     if not stat.S_ISREG(metadata.st_mode):
         return None
-    return _read_all(descriptor)
+    _require_within_size_limit(metadata.st_size, maximum_bytes, subject, category)
+    return _read_all(
+        descriptor,
+        maximum_bytes=maximum_bytes,
+        subject=subject,
+        category=category,
+    )
 
 
 def _write_all(descriptor: int, content: bytes) -> None:
@@ -318,7 +397,12 @@ def _read_marker(namespace_fd: int) -> bytes | None:
             category=StorageFailureCategory.MARKER_UNTRUSTED,
         )
     try:
-        return _read_regular_file(descriptor, subject="cache owner marker")
+        return _read_regular_file(
+            descriptor,
+            subject="cache owner marker",
+            maximum_bytes=MAX_OWNER_MARKER_BYTES,
+            category=StorageFailureCategory.MARKER_UNTRUSTED,
+        )
     finally:
         _close_descriptor(descriptor)
 
