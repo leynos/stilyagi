@@ -71,11 +71,12 @@ ExecPlan files are excluded from all size counts.
 ## Risks
 
 - Risk: the entry bound refuses a legitimately large IR.
-  Severity: high. Likelihood: medium — realised in the first draft, which set
-  4 MiB from source size while the IR is about twenty times larger.
-  Mitigation: the bound is 64 MiB, derived from the measured 6.4 MiB IR of this
-  repository's own largest document, and `test_the_entry_bound_admits_a_large_document`
-  fails if a retune stops admitting a large real document.
+  Severity: high. Likelihood: medium — realised in the first draft, which set 4
+  MiB from source size while the IR is about twenty times larger. Mitigation:
+  the bound is 64 MiB, derived from the measured 6.4 MiB IR of this
+  repository's own largest document, and
+  `test_the_entry_bound_admits_a_large_document` fails if a retune stops
+  admitting a large real document.
 - Risk: `fstat` is a snapshot and a racing writer defeats it.
   Severity: medium. Likelihood: low. Mitigation: the bound is also enforced on
   the accumulated total, so a file that grows after the check is still bounded.
@@ -110,9 +111,9 @@ refuses an oversized file before any buffer exists. `_read_all` keeps the
 accumulating check for a file that grows after that snapshot. Splitting the
 tests to match made the two obligations separately observable.
 
-The first entry bound was wrong, and measurement caught it. It was set to
-4 MiB by reasoning from *source* size; a canonical IR is around twenty times
-the Markdown it describes. This repository's own 288 KiB `developers-guide.md`
+The first entry bound was wrong, and measurement caught it. It was set to 4 MiB
+by reasoning from *source* size; a canonical IR is around twenty times the
+Markdown it describes. This repository's own 288 KiB `developers-guide.md`
 produces a 6.4 MiB IR, so a 4 MiB bound would have refused the entries a
 healthy run of this repository produces and turned every one of them into a
 silent miss — exactly the wrong-answer-that-looks-like-a-cache-miss this work
