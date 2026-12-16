@@ -1,0 +1,732 @@
+# Generalize the IR envelope beyond Markdown extractors
+
+This ExecPlan (execution plan) is a living document. The sections `Constraints`,
+`Tolerances`, `Risks`, `Progress`, `Surprises & discoveries`, `Decision log`,
+`Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
+be kept up to date as work proceeds.
+
+Status: DRAFT (awaiting user approval)
+
+Branch: `issue-25-generalize-the-ir-envelope-beyond-markdown-extractors`
+
+Roadmap item: none directly; this plan discharges
+[issue #25](https://github.com/leynos/stilyagi/issues/25) and unblocks roadmap
+3.3.1 and the post-v1 extractor work in `docs/roadmap.md` §6.1.
+
+## Purpose / big picture
+
+`IrDocument` is Stilyagi's versioned contract between the Rust extraction
+frontend and the Python analysis engine
+([RFC 0001](rfcs/rfc-0001-stilyagi-intermediate-representation.md) §4). PR
+[#15](https://github.com/leynos/stilyagi/pull/15) deliberately shipped a
+Markdown-first 2.1.1 slice: the envelope shape, the canonical JSON, and the
+region/segment model were all exercised by exactly one producer. Three more
+producers have since attached IR payloads — Python docstrings, Rust
+documentation comments, and the Markdown flattener — but none of them is
+Markdown, and the envelope's own guarantees are still only enforced by
+Markdown-specific code.
+
+This plan makes the *envelope* sound independently of which extractor filled
+it. It does four things:
+
+1. Moves envelope validation into `stilyagi-ir`, the crate that owns the
+   contract, so every current and future producer gets the same guarantees.
+2. Separates the two vocabularies the codebase currently conflates: the source
+   *format* (`markdown`, `python`, `rust`, which is what `document.syntax`,
+   `region.syntax`, and `tree.syntax` actually carry) from the *extractor*
+   identity (`markdown`, `python_docstring`, `rust_doc_comment`, which is what
+   `ExtractSyntax` and Python's `model.Syntax` carry).
+3. Makes canonical-JSON hydration obey RFC 0001 §9's compatibility rules
+   (reject a different major version, accept a different minor) instead of
+   demanding exact equality.
+4. Removes the last Markdown-shaped default in the Python projection, so a
+   region from a future non-Markdown extractor cannot be silently relabelled
+   `markdown`.
+
+### What a user can observe today that is wrong
+
+Both defects below are reachable through the public Python API with no private
+scaffolding. They are the "before" state this plan removes.
+
+Defect A — canonical IR from the Python and Rust producers cannot be hydrated:
+
+```python
+>>> from stilyagi import engine, model
+>>> src = 'def f():\n    """Doc."""\n'
+>>> extracted = engine.extract_document_result(src, model.Syntax.PYTHON_DOCSTRING, source_path="m.py")
+>>> assert extracted.canonical_json is not None
+>>> engine.hydrate_ir_json(extracted.canonical_json)
+Traceback (most recent call last):
+    ...
+ValueError: unknown IR syntax 'python'
+```
+
+The extractor writes `document.syntax = "python"` (the *format*, per RFC 0001
+§4), but `hydrate_ir_json` reads it back with `ExtractSyntax::try_from`, whose
+spellings are `markdown`, `python_docstring`, and `rust_doc_comment`. The
+conversion table is simply wrong for every non-Markdown producer. Today the
+extraction cache only hydrates Markdown
+(`python/stilyagi/cache/extraction.py:198`), so the fault is latent in that
+path — but `engine.hydrate_ir_json` is a documented public entry point
+(`docs/developers-guide.md`, "The extension's `hydrate_ir_json` entrypoint"),
+and roadmap 3.3.1 will extend caching to the other syntaxes, at which point a
+Python or Rust cache hit fails outright.
+
+Defect B — a same-major canonical document is rejected:
+
+```python
+>>> payload = json.loads(extracted.canonical_json)
+>>> payload["schema_version"] = "1.0.0"       # same major, additive-field difference only
+>>> engine.hydrate_ir_json(json.dumps(payload))
+Traceback (most recent call last):
+    ...
+ValueError: unsupported IR schema version '1.0.0'
+```
+
+RFC 0001 §9 requires consumers to reject *unknown major versions* and to ignore
+unknown fields *within the same major version*; optional fields are added in
+minor versions. `stilyagi-extract/src/lib.rs:225` instead compares for exact
+equality against `SCHEMA_VERSION`, so it rejects both older and newer
+same-major documents. Schema `1.2.0` (the version this plan introduces) would
+be rejected by every already-installed `1.1.0` reader — the opposite of what
+the RFC promises.
+
+### After this change
+
+- `hydrate_ir_json` round-trips canonical IR from all three producers.
+- A same-major document hydrates; a different-major document does not.
+- Every producer runs the same envelope checks, and a corrupt envelope is a
+  structured error rather than a `debug_assert!` that release builds drop.
+- A region that omits `syntax` is attributed to its document's format, not to
+  a hardcoded `markdown`.
+- All nine existing Markdown diagnostic rule ids (`ir-content-hash-mismatch`,
+  `ir-line-index-mismatch`, `ir-duplicate-node-id`, `ir-duplicate-region-id`,
+  `ir-region-text-mismatch`, `ir-parent-region-unresolved`,
+  `ir-origin-nodes-invalid`, `ir-segment-origin-invalid`,
+  `ir-segment-source-mismatch`, plus the two suppression codes) keep their
+  exact ids and message fragments, so no existing consumer or snapshot moves.
+
+## Constraints
+
+Hard invariants that must hold throughout implementation. Violating one is an
+escalation, not a workaround.
+
+- **No schema field removals or renames.** `IrDocument`, `DocumentMetadata`,
+  `ProducerMetadata`, `IrTree`, `IrNode`, `SourceSpan`, `NodeFlags`, `IrRegion`,
+  `IrSegment`, `IrOwner`, `IrSuppression`, and `IrError` keep every existing
+  serialized field name and type. Additive fields only.
+- **All persisted spellings are frozen.** `RegionKind`, `SyntheticReason`,
+  `SuppressionKind`, `RangeRole`, and `ExtractSyntax` string spellings must not
+  change; they appear in committed snapshots under `tests/__snapshots__/` and
+  in the committed golden IR snapshots under
+  `crates/stilyagi-extract/tests/extract/snapshots/`.
+- **The nine Markdown validation rule ids and their message fragments are
+  frozen** (`crates/stilyagi-markdown/src/validation.rs`, asserted by
+  `crates/stilyagi-markdown/src/tests/ir_consistency.rs` and
+  `crates/stilyagi-markdown/src/tests/segment_validation.rs`). Moving the
+  checks into `stilyagi-ir` means mapping shared findings back onto these ids.
+- **No new crate dependencies.** `stilyagi-ir` depends only on `serde`,
+  `serde_json`, and `sha2` (`crates/stilyagi-ir/Cargo.toml`); the validator
+  must use `std` collections only.
+- **File size limit: 400 lines per file** (`AGENTS.md`, "Keep file size
+  manageable"). `clippy.toml` sets `too-many-lines-threshold = 70` and
+  `too-many-arguments-threshold = 4`.
+- **Crate lint policy:** workspace lints in `Cargo.toml` deny
+  `missing_docs_in_private_items`, `indexing_slicing`, `string_slice`,
+  `panic_in_result_fn`, `expect_used`, `unwrap_used`, `missing_assert_message`,
+  `option_if_let_else`, and `str_to_string`; use `.get()` and `?`, and give
+  every `assert!` a message.
+- **Python gates:** 100% Interrogate docstring coverage over
+  `python/stilyagi`, `tests`, and `scripts`; the blocking duplication gate
+  (`[tool.nose]`, min-size 24) and Skylos dead-code gate must stay green. New
+  helpers need NumPy-style docstrings with examples.
+- **Comments use en-GB-oxendict spelling** ("-ize", "-yse", "-our"), and all
+  Markdown must pass `make markdownlint` (which includes the spelling gate).
+- **Historical documents stay untouched.** Completed ExecPlans under
+  `docs/execplans/` are historical; do not retro-edit them. `docs/rfcs/`
+  amendments follow the style guide's amendment banner convention.
+- **Markdown must stay Markdown-first in behaviour.** No rule, cache, or CLI
+  behaviour changes for Markdown inputs; the existing Markdown snapshots must
+  be byte-identical apart from a deliberate `schema_version` bump.
+- **Implementation begins only after the user approves this plan**, unless a
+  standing instruction already authorizes execution.
+
+## Tolerances (exception triggers)
+
+Thresholds that trigger escalation when breached. Each category is enforced
+independently: spare capacity or deletions in one category must not offset
+another category exceeding its limit. ExecPlan files (including this one) are
+excluded from every count. Counts are net lines (additions minus deletions)
+against base revision `7aeb6106`.
+
+- Files: if implementation changes more than **28** non-ExecPlan files, stop
+  and escalate.
+- Code: if changes exceed **900** net lines of code (production source, tests,
+  executable build logic), stop and escalate.
+- Configuration: if changes exceed **60** net lines of configuration
+  (manifests, lockfiles, CI), stop and escalate. None is expected.
+- Documentation: if changes exceed **400** net lines of documentation,
+  excluding ExecPlan files, stop and escalate.
+- Interface: if a *public* API change beyond those authorized in `Constraints`
+  and the `Decision log` is needed, stop and escalate.
+- Architecture: if validation cannot live in `stilyagi-ir` without a
+  dependency cycle, stop and escalate.
+- Iterations: if a gate still fails after **4** fix attempts, stop and
+  escalate.
+- Ambiguity: if the format-vs-extractor separation admits more than one
+  defensible shape with materially different public consequences, stop and
+  present the options.
+
+### Budget basis
+
+The estimate is drawn from the crate sizes measured at `7aeb6106`:
+`crates/stilyagi-markdown/src/validation.rs` is 301 lines and becomes a mapping
+layer of roughly half that; the shared validator is new at roughly 3 × 200
+lines across a `validation/` module directory; the tree-sitter `support.rs`
+files are 107 and 152 lines and lose their `debug_assert!` bodies; the Python
+change is a parameter thread plus one default. Tests dominate: each of the
+eleven checks needs a positive case and a negative (mutated) case, mirroring
+`validation_support.rs`'s existing shape. No comparable historical ExecPlan
+revised a budget in this area, so the contingency is deliberate rather than
+evidence-calibrated; the 900-line code budget carries roughly 25% headroom over
+the ~700-line working estimate.
+
+## Risks
+
+- **Risk:** Moving validation changes a diagnostic the Markdown suite pins,
+  silently altering a user-visible rule id or message. Severity: medium.
+  Likelihood: medium. Mitigation: the Markdown adapter keeps a private `fn` per
+  rule id that renders the exact existing strings; the existing tests in
+  `ir_consistency.rs` and `segment_validation.rs` are the oracle and must pass
+  unmodified.
+- **Risk:** The new shared validator rejects IR that current producers already
+  emit, breaking extraction outright. Severity: high. Likelihood: medium.
+  Mitigation: land the validator behind its own tests first, then wire the
+  Markdown producer, run the full Markdown suite, and only then wire Python and
+  Rust. A failing producer is fixed in that producer, never by weakening the
+  check.
+- **Risk:** Deriving `ExtractSyntax` from the format is lossy if one format
+  later gains a second extractor (for example, Python non-doc comments).
+  Severity: medium. Likelihood: low before v1. Mitigation: make the mapping an
+  explicit total function returning a structured "ambiguous format" error, and
+  record the limitation in an ADR so the future change is deliberate.
+- **Risk:** The Python projection change alters anomaly counts that a snapshot
+  or metrics test asserts. Severity: low. Likelihood: medium. Mitigation:
+  thread the *document's own* syntax as the fallback so real IR is unaffected;
+  only hand-built fixtures that omit `syntax` change, and those are updated
+  with a named test.
+- **Risk:** Compile admission is contended on this host, so gates are slow and
+  a slow gate is mistaken for a failure. Severity: low. Likelihood: high.
+  Mitigation: allow for queueing; never bypass `RUSTC_WRAPPER`; treat
+  `[build-limits]` wait lines as normal.
+
+## Progress
+
+- [x] (2026-12-16) Reconnaissance: read the IR crate, all three producers, the
+      extract bridge, the PyO3 layer, the Python projection, the cache
+      hydration path, RFC 0001, the design document, and the gate Makefile.
+- [x] (2026-12-16) Confirmed Defects A and B and located their exact lines.
+- [x] (2026-12-16) Drafted this ExecPlan.
+- [ ] Plan approved by the user.
+- [ ] `EP-M1` Red: failing tests pin every generalization gap.
+- [ ] `EP-M2` Shared envelope validator in `stilyagi-ir`, with the Markdown
+      adapter mapping it back onto the frozen rule ids.
+- [ ] `EP-M3` Format/extractor separation and RFC-conformant version policy,
+      with all producers wired and round-tripping.
+- [ ] `EP-M4` Python projection fallback, documentation, ADR, RFC amendment,
+      roadmap note, and final gates.
+
+## Surprises & discoveries
+
+- Observation: the schema-version check is stricter than the RFC, not merely
+  incomplete. `hydrate_ir_json` demands `ir.schema_version == SCHEMA_VERSION`
+  (`crates/stilyagi-extract/src/lib.rs:225`), so it rejects a same-major
+  document in either direction. Evidence: read of that line plus RFC 0001 §9.
+  Impact: Defect B is a compatibility regression, not just a missing feature;
+  it must be fixed with the bump, not after it.
+- Observation: the codebase already has two live, different `syntax` values
+  for the same Python document. `Document.syntax` is `"python_docstring"`
+  (extractor) while `Document.ir["document"]["syntax"]` is `"python"` (format),
+  and `RegionTarget(syntaxes=("python",))` matches on the format. Evidence:
+  `crates/stilyagi-pyext/src/lib.rs` `document_payload` sets the bridge
+  `syntax` from `ExtractSyntax`, while
+  `crates/stilyagi-tree-sitter/src/python/mod.rs:103` sets the IR
+  `DocumentMetadata` to `"python"`. Impact: the separation in `EP-M3` must
+  preserve both public values; it cannot "unify" them without breaking Python
+  rule targeting.
+- Observation: `crates/stilyagi-markdown/src/validation.rs` is the only
+  *thorough* envelope validator; the Python and Rust producers each carry a
+  `debug_assert!`-based subset that release builds drop. Evidence:
+  `crates/stilyagi-tree-sitter/src/{python,rust}/support.rs`
+  `validate_ir_consistency`. Impact: the generalization is primarily a move
+  plus a strengthening, and the tree-sitter checks get strictly stronger.
+- Observation: `SyntheticReason::SoftbreakSpace` is already used for Rust
+  doc-comment line joining
+  (`crates/stilyagi-tree-sitter/src/rust/builder_state.rs:83`), so it is a
+  cross-syntax concept wearing a Markdown name. Evidence: that file, plus
+  `python/stilyagi/rules/builtin/line_split.py:22`, which compares the literal
+  string. Impact: renaming would churn persisted contract for no functional
+  gain; the plan documents the shared meaning instead.
+
+## Decision log
+
+- D1. Decision: the shared validator lives in a new
+  `crates/stilyagi-ir/src/validation/` module directory, not in
+  `stilyagi-extract` and not duplicated per producer. Rationale: the envelope
+  is the IR crate's contract, so its invariants belong with its types
+  (hexagonal: the domain owns its invariants; adapters own only
+  producer-specific checks). `stilyagi-extract` sits above `stilyagi-ir` and
+  cannot be depended on by it. A `validation/` directory keeps each file under
+  the 400-line limit. Rejected: keeping validation in each adapter, which is
+  what causes the current asymmetry. Date/Author: 2026-12-16, planning agent.
+
+- D2. Decision: the shared validator returns a structured
+  `EnvelopeFinding`/`EnvelopeError` enum with a stable kind, not a rendered
+  string, and each adapter renders its own message. Rationale: the Markdown
+  adapter must reproduce nine frozen rule ids and message fragments verbatim; a
+  shared string renderer would force those strings into `stilyagi-ir` and
+  couple the domain to one adapter's vocabulary. A structured finding lets
+  Markdown map to `ir-*` ids and a future adapter choose its own. Date/Author:
+  2026-12-16, planning agent.
+
+- D3. Decision: `document.syntax` remains the source *format* (`markdown`,
+  `python`, `rust`) per RFC 0001 §4; extractor identity stays in
+  `ExtractSyntax`/`model.Syntax`. Hydration maps format → extractor with an
+  explicit total function that returns a documented error for a format with no
+  single extractor. Rationale: this preserves both live public values (see
+  Surprises) and fixes Defect A with the smallest honest change. Rejected:
+  adding a `document.extractor` field now, which would need an RFC amendment
+  and a schema field for a decomposition that does not exist yet. Rejected:
+  unifying the two vocabularies, which would break `RegionTarget` matching.
+  Date/Author: 2026-12-16, planning agent.
+
+- D4. Decision: bump `SCHEMA_VERSION` from `1.1.0` to `1.2.0` in the same
+  change that relaxes the version check to major-only comparison. Rationale:
+  the shared validator adds a *producer-visible guarantee*, not a new field, so
+  a minor bump is the correct signal; landing the bump together with the
+  relaxed check means no reader exists that accepts `1.2.0` data but rejects
+  `1.2.0` documents. Rejected: bumping without relaxing (rejects same-major),
+  and relaxing without bumping (understates the new guarantee). Date/Author:
+  2026-12-16, planning agent.
+
+- D5. Decision: keep the `SyntheticReason` spellings and document their
+  cross-syntax meaning rather than renaming `softbreak_space`. Rationale: the
+  spelling is persisted contract, is compared literally in `line_split.py`, and
+  appears in golden IR snapshots; a rename is pure churn. Date/Author:
+  2026-12-16, planning agent.
+
+## Outcomes & retrospective
+
+To be completed at `EP-M4`. A `COMPLETE` status requires that every `Surprises`
+entry is reconciled against `Conformance basis` and that Defects A and B have
+named regression tests that fail on `7aeb6106` and pass at the final tip.
+
+## Context and orientation
+
+Base revision inspected: `7aeb6106` ("Add insta snapshot infrastructure for
+Display and PyO3 payload tests (#12) (#230)").
+
+### The current pipeline
+
+Rust extraction is layered: `stilyagi-ir` owns the domain types;
+`stilyagi-markdown` and `stilyagi-tree-sitter` are producers that build an
+`IrDocument`; `stilyagi-extract` dispatches on `ExtractSyntax` and wraps the
+result in an `ExtractDocument`; `stilyagi-pyext` is the PyO3 boundary; and
+`python/stilyagi/engine/` adapts the bridge payload into
+`model.Document`/`RegionView` for rules.
+
+- `crates/stilyagi-ir/src/document.rs` — `IrDocument` (the envelope),
+  `DocumentMetadata`, `ProducerMetadata`, `IrBuildContext`.
+- `crates/stilyagi-ir/src/tree.rs` — `IrTree`, `IrNode`, `SourceSpan`,
+  `NodeFlags`.
+- `crates/stilyagi-ir/src/region.rs` — `RegionKind`, `IrRegion`, `IrSegment`,
+  `SegmentOrigin`, `SyntheticReason`, `IrOwner`.
+- `crates/stilyagi-ir/src/diagnostics.rs` — `SuppressionKind`, `RangeRole`,
+  `IrSuppression`, `IrError`.
+- `crates/stilyagi-ir/src/suppression.rs` — syntax-agnostic directive parsing
+  plus `validate_suppressions(&[IrSuppression], &str, &BTreeSet<&str>)`.
+- `crates/stilyagi-ir/src/lib.rs` — re-exports and
+  `pub const SCHEMA_VERSION: &str = "1.1.0";`.
+- `crates/stilyagi-markdown/src/validation.rs` — `validate_ir_consistency`
+  returning `Result<(), markdown::message::Message>`; the thorough validator.
+- `crates/stilyagi-markdown/src/lib.rs` — `markdown_ir_document`, which builds
+  the tree (`family: "mdast"`, `syntax: "markdown"`) and calls the validator.
+- `crates/stilyagi-tree-sitter/src/python/mod.rs` and
+  `.../rust/mod.rs` — producers that push
+  `IrTree { family: "tree-sitter", syntax: "python" | "rust" }` and call the
+  `debug_assert!` validator in their `support.rs`.
+- `crates/stilyagi-extract/src/lib.rs` — `ExtractSyntax` (spellings
+  `markdown`, `python_docstring`, `rust_doc_comment`), `extract_document`, and
+  `hydrate_ir_json`.
+- `crates/stilyagi-extract/src/error.rs` — `ExtractError`,
+  `IrHydrationError`, `MarkdownIrFailure`.
+- `crates/stilyagi-pyext/src/lib.rs` — `document_payload` (emits bridge
+  `syntax` from `ExtractSyntax` and `ir_json` from `IrDocument`) and
+  `hydrate_ir_json_function`.
+- `python/stilyagi/engine/bridge_adapter.py` — turns the payload into
+  `model.Document(syntax=..., regions=..., ir=...)`.
+- `python/stilyagi/engine/region_views.py` — `region_view`, which currently
+  defaults a missing region `syntax` to `"markdown"` at line 73.
+- `python/stilyagi/engine/rule_projection.py` — `project`, which owns the
+  document and is the right place to supply the fallback.
+- `python/stilyagi/cache/ir.py` — `decode_cache_entry`, which hydrates only
+  after checking `document.syntax` against the cache-key syntax.
+- `python/stilyagi/cache/extraction.py:198` — the current Markdown-only cache
+  guard that keeps Defect A latent.
+
+### Terms used in this plan
+
+- **Envelope**: the whole `IrDocument` — its metadata, trees, nodes, regions,
+  suppressions, and errors.
+- **Source format**: what the file *is* — `markdown`, `python`, `rust`. Carried
+  by `document.syntax`, `tree.syntax`, and `region.syntax`.
+- **Extractor identity**: which frontend produced the IR — `markdown`,
+  `python_docstring`, `rust_doc_comment`. Carried by `ExtractSyntax` and
+  Python's `model.Syntax`.
+- **Finding**: one structured statement that an envelope invariant is broken,
+  rendered by an adapter into a rule id and message.
+
+### Frameworks and gates
+
+Rust tests use `rstest`, `proptest`, `insta`, and `trybuild`; Python tests use
+`pytest`, `pytest-bdd`, `hypothesis`, and `syrupy`. Gate commands, run from the
+worktree root and captured with `tee`:
+
+```sh
+make check-fmt
+make typecheck
+make lint
+make test
+make markdownlint
+make nixie
+```
+
+`make lint` includes Clippy across all workspace targets, Rustdoc with
+`-D warnings`, Whitaker's Dylint suite, Ruff, Interrogate at 100%, Pylint and
+the df12 Pylint messages, Skylos, and the duplication gate. `make test` builds
+the extension with `maturin develop` and runs nextest, Rust doctests, pytest,
+and pytest with doctests.
+
+## Conformance basis
+
+Upstream artefacts inspected at `7aeb6106`:
+
+- [RFC 0001: Stilyagi intermediate representation](
+  rfcs/rfc-0001-stilyagi-intermediate-representation.md), Status `Proposed`,
+  created 2026-04-14. §4 (envelope and `syntax` meaning), §5 (trees and nodes),
+  §6 (regions), §7 (region invariants), §9 (serialization and compatibility).
+- [Stilyagi design](docs/stilyagi-design.md) §7.1 (intermediate
+  representation), which records the Markdown-first implementation note.
+- [ADR 0005](docs/adrs/adr-0005-scope-markdown-region-vocabulary.md)
+  (Markdown region vocabulary),
+  [ADR 0006](docs/adrs/adr-0006-adopt-docstring-owner-metadata.md) (Python
+  owner metadata),
+  [ADR 0007](docs/adrs/adr-0007-adopt-rust-documentation-comment-owner-metadata.md)
+  (Rust owner metadata).
+- Issue [#25](https://github.com/leynos/stilyagi/issues/25) and PR
+  [#15](https://github.com/leynos/stilyagi/pull/15).
+- `AGENTS.md` (file-size, docstring, error-handling, and gate policy).
+
+Derived requirements and gaps:
+
+- `REQ-format-separation`: `document.syntax` is the source format, never the
+  extractor identity (RFC 0001 §4). -> `EP-M3` -> `stilyagi_extract::hydration`
+  round-trip tests.
+- `REQ-version-compat`: reject unknown majors, accept same-major differences,
+  ignore unknown fields within a major (RFC 0001 §9). -> `EP-M3` ->
+  `stilyagi_ir::validation` version tests and
+  `crates/stilyagi-pyext/src/tests/hydration.rs` cases.
+- `REQ-region-invariants`: the six §7 invariants hold for every producer.
+  -> `EP-M2` -> `stilyagi_ir::validation` positive and negative cases, plus the
+  unchanged Markdown suite.
+- `REQ-multi-tree`: several trees may coexist and nodes must belong to a
+  declared tree (RFC 0001 §5). -> `EP-M2` -> `INV-tree-graph` tests.
+- `GAP-asymmetric-validation`: only Markdown enforces the envelope; Python and
+  Rust enforce a release-dropped subset. -> `EP-M2` -> all three producers call
+  the shared validator.
+- `GAP-markdown-default`: the Python projection defaults region syntax to
+  `"markdown"`. -> `EP-M4` -> `tests/test_docstring_target_projection.py` case.
+
+```plaintext
+REQ-format-separation -> EP-M3 -> hydration round-trip (python, rust)
+REQ-version-compat    -> EP-M3 -> version policy tests
+REQ-region-invariants -> EP-M2 -> validation positive/negative suites
+REQ-multi-tree        -> EP-M2 -> INV-tree-graph tests
+GAP-asymmetric        -> EP-M2 -> producer wiring + existing Markdown suite
+GAP-markdown-default  -> EP-M4 -> projection fallback test
+```
+
+## Verification plan
+
+### Abstract model
+
+An envelope is a tuple `(M, T, N, R, S, E, src)` of metadata `M`, trees `T`,
+nodes `N`, regions `R`, suppressions `S`, errors `E`, and the source text
+`src`. Trees, nodes, and regions reference each other by string id. A producer
+is a function `src -> envelope`. Validation is a predicate
+`valid(envelope, src)` decomposed into named findings; the first failing
+finding is reported, matching the existing Markdown behaviour of returning one
+diagnostic.
+
+### Invariants and lemmas
+
+- `INV-metadata`: `M.content_hash == content_hash_for(src)` and
+  `M.line_index == line_index_for(src)`.
+- `INV-version`: a document is compatible when its major component equals the
+  reader's major; compatible documents hydrate, incompatible ones are rejected
+  with `UnsupportedSchemaVersion`.
+- `INV-format`: every `region.syntax` and every `tree.syntax` is drawn from the
+  document's declared format set, and `M.syntax` is in that set.
+- `INV-tree-graph`: node ids are globally unique; every `node.tree` names a
+  declared tree; every declared `tree.root` names a node in that same tree whose
+  `parent` is `None`; for every node, each child's `parent` points back to it
+  and each parent's `children` contains it.
+- `INV-region`: for every region, `segments` reconstruct `text` contiguously;
+  each segment sets exactly one of `source`/`synthetic`; a source segment's
+  span slices exactly to its `text`; `origin_nodes` is non-empty and every id
+  resolves; `parent_region`, when present, resolves.
+- `INV-suppression`: every `origin` resolves to a node id and every span is in
+  bounds on a character boundary (already implemented by
+  `validate_suppressions`).
+- `L-adapters`: if the shared validator accepts an envelope, the Markdown
+  adapter's `validate_ir_consistency` accepts the same envelope, and every
+  rejection it does produce carries one of the nine frozen ids.
+
+`INV-version` and `INV-format` discharge `REQ-version-compat` and
+`REQ-format-separation`; `INV-tree-graph` discharges `REQ-multi-tree`; the
+remaining region and metadata invariants discharge `REQ-region-invariants`.
+
+### Axioms (trusted, not verified here)
+
+- `AXIOM-serde`: `serde` round-trips the derived structs faithfully and ignores
+  unknown fields by default. Source: Serde's documented default. Boundary:
+  `IrDocument::to_canonical_json` / `from_json`.
+- `AXIOM-parsers`: `markdown-rs`, `tree-sitter-python`, and `tree-sitter-rust`
+  report byte offsets into the given source, and `tree-sitter` node offsets are
+  ordered. Source: crate documentation. Boundary: `source_span` helpers in each
+  producer.
+- `AXIOM-pyo3`: `py.detach` runs the closure without the global interpreter
+  lock and the result maps to `PyValueError` for a `ValueError`-classed
+  failure. Source: the PyO3 guide. Boundary: `hydrate_ir_json_function`.
+
+No third-party internals are verified; the producers' trust in the parser
+offsets is exercised indirectly by the source-slice invariant, which fails if
+an offset is wrong.
+
+### Methods per obligation
+
+- Obligation: `INV-metadata`.
+  Method: parameterized tests over three sources (empty, Markdown-like, CRLF).
+  Rationale: finite partition with distinct boundaries. Domain: `""`,
+  `"# H\n\nB"`, `"a\r\nb"`. Artefact:
+  `crates/stilyagi-ir/src/tests/validation.rs`. Evidence:
+  `cargo test -p stilyagi-ir validation`; a hash-corrupted and a
+  line-index-corrupted document each yield the matching finding. Non-vacuity:
+  the pristine document passes; each mutation flips exactly one finding, so a
+  validator that never reports would fail the negative cases.
+
+- Obligation: `INV-version` and `INV-format`.
+  Method: `rstest` table over versions `0.9.0`, `1.0.0`, `1.2.0`, `2.0.0` and
+  formats `markdown`/`python`/`rust`/`scratch`. Rationale: small closed sets.
+  Artefact: `crates/stilyagi-ir/src/tests/validation.rs` and
+  `crates/stilyagi-extract/tests/extract/hydration.rs`. Evidence: the first
+  four hydrate except `0.9.0` and `2.0.0`; `scratch` yields a format error
+  naming the format. Non-vacuity: `1.2.0` and `2.0.0` are both present, so an
+  implementation that accepts everything fails on `2.0.0`, and one that accepts
+  only the exact current version fails on `1.0.0`.
+
+- Obligation: `INV-tree-graph`.
+  Method: property test that generates a random forest plus dangling
+  references, with an independent oracle that recomputes the reference closure
+  from the generated structure (not from the validator). Rationale: the graph
+  space is large; a finite table would miss shapes. Domain: 1–8 nodes, 1–3
+  trees, ids from a small alphabet so collisions occur. Artefact:
+  `crates/stilyagi-ir/src/tests/validation_graph.rs`. Evidence: valid generated
+  forests always pass; each mutation class (duplicate id, dangling tree,
+  dangling root, asymmetric parent/child, root with a parent) is rejected with
+  its specific finding. Non-vacuity: the generator is run with a classification
+  assertion that at least one generated case per class is produced; a seeded
+  fault in the reciprocal-link check must be caught.
+
+- Obligation: `INV-region` and `INV-suppression`.
+  Method: parameterized tests reusing the existing shape of
+  `crates/stilyagi-markdown/src/tests/validation_support.rs` (mutate one fact
+  of a pristine document, expect one finding), plus the existing Markdown suite
+  as a regression oracle. Rationale: the obligation is a finite conjunction of
+  local checks, and the existing suite already enumerates them. Artefact:
+  `crates/stilyagi-ir/src/tests/validation.rs` for the shared findings;
+  `crates/stilyagi-markdown/src/tests/{ir_consistency,segment_validation}.rs`
+  unchanged for the rendered ids. Evidence: `make test`; the Markdown tests
+  pass with no edits. Non-vacuity: every check has a mutation that produces it,
+  and the pristine document produces none.
+
+- Obligation: `L-adapters`.
+  Method: contract test asserting the set of ids the Markdown adapter can emit
+  is exactly the frozen set. Rationale: it is a finite equality. Artefact: a
+  new case in `crates/stilyagi-markdown/src/tests/ir_consistency.rs`. Evidence:
+  `cargo test -p stilyagi-markdown`. Non-vacuity: adding a tenth findable
+  condition without an id mapping fails the test because the adapter rejects it
+  with a generic id.
+
+- Obligation: Defects A and B as regressions.
+  Method: named end-to-end tests through the public Python API and the PyO3
+  boundary. Rationale: the promise lives at the public boundary, not in a
+  helper. Artefact: `crates/stilyagi-pyext/src/tests/hydration.rs` for the Rust
+  boundary and `tests/test_ir_hydration_adapter.py` for Python. Evidence: both
+  fail on `7aeb6106` for the stated reason and pass at `EP-M3`. Non-vacuity:
+  the failing-first run is recorded in `Progress`.
+
+### Formal verification decision
+
+No model checking or deductive proof is planned. The obligations are local
+conjunctions over a bounded, inspectable data structure with no concurrency,
+arithmetic subtlety, or unbounded recursion; property testing plus mutation
+cases is proportionate. Kani or Verus would add nothing here and would leave
+the same parser-offset axioms unverified. This decision is recorded as `D6` by
+reference to this section.
+
+### Suggested BDD features
+
+Proposed, not authorized for addition as part of this plan unless the user asks:
+`features/stilyagi_ir_envelope_portability.feature`.
+
+```gherkin
+Feature: Canonical IR survives every producer
+  Scenario: Hydrate canonical IR from a Python docstring extraction
+    Given a Python source file with a module docstring
+    When the canonical IR is hydrated through the public engine
+    Then the hydrated document matches the extracted document
+
+  Scenario: Reject a canonical document from an incompatible schema major
+    Given canonical IR whose schema major is 2
+    When the canonical IR is hydrated through the public engine
+    Then hydration fails with an unsupported schema version error
+```
+
+Existing tests at the public boundary (`tests/test_ir_hydration_adapter.py`)
+exercise these without a new feature file.
+
+### Non-vacuity and negative controls
+
+Each shared check is accompanied by a mutation that must be rejected for its
+own reason, using the established `validation_failure_for*` shape. The property
+test asserts generator classification so it cannot pass by producing no
+interesting cases.
+
+## Milestones
+
+### EP-M1 — Red: pin the gaps
+
+End state: new tests exist and fail on the current code for the stated reasons;
+no production code has changed.
+
+Work:
+
+1. Add `crates/stilyagi-extract/tests/extract/hydration.rs` with two named
+   `#[rstest]` cases: one hydrating Python canonical IR, one hydrating Rust
+   canonical IR. Register it in
+   `crates/stilyagi-extract/tests/extract_integration.rs`.
+2. Add `tests/test_ir_hydration_adapter.py` cases: hydrating
+   `PYTHON_DOCSTRING` and `RUST_DOC_COMMENT` results, and a same-major `1.0.0`
+   payload.
+3. Add `crates/stilyagi-ir/src/tests/validation.rs` with the `INV-metadata`,
+   `INV-version`, and `INV-format` cases against a validator entry point that
+   does not exist yet (a compile failure is an acceptable red state for a new
+   module, but prefer a stub that returns `Ok(())` so the failure is an
+   assertion, not a missing symbol).
+4. Record the red evidence in `Progress`.
+
+Acceptance:
+`cargo test -p stilyagi-extract --test extract_integration hydration` fails
+with "unknown IR syntax 'python'"; the Python cases fail with `ValueError`; the
+new IR cases fail on an unimplemented assertion. Commit with `[skip ci]`.
+
+### EP-M2 — Shared envelope validator
+
+End state: `stilyagi-ir` exposes a syntax-neutral validator; the Markdown
+producer uses it and every existing Markdown diagnostic is unchanged; the
+Python and Rust producers call it in release builds too.
+
+Work:
+
+1. Create `crates/stilyagi-ir/src/validation/mod.rs` with the entry point and
+   the finding enum, `.../validation/envelope.rs` for metadata and the
+   tree/node graph, and `.../validation/region.rs` for regions, segments, and
+   suppressions. Re-export from `lib.rs`.
+2. Implement each invariant as a focused function returning
+   `Option<EnvelopeFinding>`; keep every file under 400 lines.
+3. Rewrite `crates/stilyagi-markdown/src/validation.rs` as a mapping layer:
+   call the shared validator, then render each finding into the frozen
+   `markdown::message::Message` id and reason fragments.
+4. Replace the `debug_assert!` bodies in
+   `crates/stilyagi-tree-sitter/src/{python,rust}/support.rs` with calls to the
+   shared validator, recording findings as `IrError`s with producer-specific
+   codes where a recoverable anomaly is the existing behaviour.
+5. Add the adapter contract test for the frozen id set.
+
+Acceptance: `make check-fmt`, `make lint`, and `make test` pass; the Markdown
+tests in `ir_consistency.rs` and `segment_validation.rs` are unmodified and
+green; a deliberately corrupted tree-sitter envelope is now reported in a
+release build (`cargo test --release` on one case proves it). Commit with
+`[skip ci]`.
+
+### EP-M3 — Format/extractor separation and version policy
+
+End state: canonical IR from all three producers hydrates; version policy is
+major-only; `SCHEMA_VERSION` is `1.2.0`.
+
+Work:
+
+1. Add a `SourceFormat` vocabulary to `stilyagi-ir` with `from_spelling`, and
+   an accessor on `DocumentMetadata`. Keep `document.syntax` serialized as the
+   plain string.
+2. Replace the `ExtractSyntax::try_from(ir.document.syntax)` call in
+   `hydrate_ir_json` with an explicit total format → extractor mapping that
+   returns a new `IrHydrationError` variant (for example
+   `UnmappedFormat(String)`) for a format with no single extractor. Update
+   `crates/stilyagi-extract/src/error.rs` and every exhaustive match
+   (`crates/stilyagi-pyext/src/lib.rs:233`,
+   `crates/stilyagi-pyext/src/check_metrics/mod.rs:255`).
+3. Replace the equality check with a major-component comparison, bump
+   `SCHEMA_VERSION` to `1.2.0`, and update the fixtures that assert the literal
+   `"1.1.0"`: `crates/stilyagi-ir/src/tests/mod.rs:143`,
+   `crates/stilyagi-markdown/src/tests/ir_consistency.rs:38`,
+   `crates/stilyagi-pyext/src/tests/mod.rs:198,212`, and the committed
+   snapshots under `tests/__snapshots__/` and
+   `crates/stilyagi-extract/tests/extract/snapshots/` (regenerate with
+   `make update-snapshots`, then inspect every diff).
+4. Wire the format consistency invariant into the shared validator.
+
+Acceptance: Defect A and Defect B regression tests pass; `make test` is green;
+`git diff` on snapshots shows only `schema_version` changes. Commit with
+`[skip ci]` unless this completes the milestone for CI purposes.
+
+### EP-M4 — Python projection, documentation, closure
+
+End state: no Markdown-shaped default remains; the contract is documented and
+decided.
+
+Work:
+
+1. Change `region_view` to take the document's format as its fallback and
+   `project` to pass `document.syntax.value`; add a test that a region omitting
+   `syntax` in a Python document projects as `python`, not `markdown`.
+2. Write `docs/adrs/adr-0016-generalize-the-ir-envelope.md` recording D1–D5.
+3. Update `docs/stilyagi-design.md` §7.1, `docs/developers-guide.md` (the IR
+   section and the hydration paragraph), and `docs/users-guide.md` (the
+   hydration promise) to describe the shared validator, the format/extractor
+   split, and the version policy.
+4. Amend RFC 0001 §9 with the amendment banner and an `## Amendments` section
+   recording the major-only policy as implemented.
+5. Add a roadmap note under §6.1 pointing at this work.
+6. Run the full gate set, then `coderabbit review --agent`, and clear every
+   finding.
+
+Acceptance: all gates green; CodeRabbit reports no unresolved concerns;
+`Outcomes & retrospective` completed and reconciled. Then push and open a draft
+PR titled `Generalize the IR envelope beyond Markdown extractors (#25)` with
+`Closes #25`.
+
+## Revision note
+
+- 2026-12-16: Initial draft. No prior revision.
