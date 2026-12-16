@@ -5,7 +5,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: DRAFT (awaiting user approval)
+Status: IN PROGRESS
 
 Branch: `issue-25-generalize-the-ir-envelope-beyond-markdown-extractors`
 
@@ -110,7 +110,7 @@ the RFC promises.
   structured error rather than a `debug_assert!` that release builds drop.
 - A region that omits `syntax` is attributed to its document's format, not to
   a hardcoded `markdown`.
-- All nine existing Markdown diagnostic rule ids (`ir-content-hash-mismatch`,
+- All eleven existing Markdown diagnostic rule ids (`ir-content-hash-mismatch`,
   `ir-line-index-mismatch`, `ir-duplicate-node-id`, `ir-duplicate-region-id`,
   `ir-region-text-mismatch`, `ir-parent-region-unresolved`,
   `ir-origin-nodes-invalid`, `ir-segment-origin-invalid`,
@@ -131,8 +131,8 @@ escalation, not a workaround.
   change; they appear in committed snapshots under `tests/__snapshots__/` and
   in the committed golden IR snapshots under
   `crates/stilyagi-extract/tests/extract/snapshots/`.
-- **The nine Markdown validation rule ids and their message fragments are
-  frozen** (`crates/stilyagi-markdown/src/validation.rs`, asserted by
+- **The eleven Markdown validation rule ids and their message fragments are
+  frozen** (eleven ids; `crates/stilyagi-markdown/src/validation.rs`, asserted by
   `crates/stilyagi-markdown/src/tests/ir_consistency.rs` and
   `crates/stilyagi-markdown/src/tests/segment_validation.rs`). Moving the
   checks into `stilyagi-ir` means mapping shared findings back onto these ids.
@@ -247,10 +247,19 @@ the ~700-line working estimate.
       first compile.
 - [ ] `EP-M3` First non-Markdown hydration round-trip passes.
 - [ ] `EP-M4` All gates green, CodeRabbit clean, PR opened.
-- [ ] (2026-12-16) Compile admission: the host is running many other agents'
-      builds, so `cargo test -p stilyagi-ir` keeps waiting for a slot. A first
-      run compiled stale sources and was stopped; a clean rebuild is in
-      flight. This is normal queue operation, not a failure.
+- [ ] (2026-12-16) Compile admission: host load average is 76–112 on a
+      6-core machine because many other agents are building, so
+      `cargo test -p stilyagi-ir` has been queued for a long time. First
+      real compile errors found and fixed:
+      - `format!` with `concat!` killed implicit capture in two renderers
+        (`{"region"}` etc.); both now pass arguments positionally.
+      - `cargo fmt` applied; `cargo fmt --check` is clean.
+      rust-analyzer briefly held this worktree's build-directory lock; it has
+      since released it, and the current verification build runs in the
+      shared `target/`. The isolated `~/.cargo` target dir was removed.
+      As of 20:43 the shared pool reports ~459 waiting requests and the build
+      has compiled 20 crates; it is queued, healthy, and must not be killed.
+      Next action is simply to let the armed monitor report completion.
 - [x] (2026-12-16) Schema-version literals and all committed snapshots
       (`crates/**/snapshots`, `tests/__snapshots__`) updated from `1.1.0` to
       `1.2.0`; the user-guide tested example and the Python version assertions
@@ -306,7 +315,7 @@ the ~700-line working estimate.
 - D2. Decision: the shared validator returns a structured
   `EnvelopeFinding`/`EnvelopeError` enum with a stable kind, not a rendered
   string, and each adapter renders its own message. Rationale: the Markdown
-  adapter must reproduce nine frozen rule ids and message fragments verbatim; a
+  adapter must reproduce eleven frozen rule ids and message fragments verbatim; a
   shared string renderer would force those strings into `stilyagi-ir` and
   couple the domain to one adapter's vocabulary. A structured finding lets
   Markdown map to `ir-*` ids and a future adapter choose its own. Date/Author:
@@ -525,7 +534,7 @@ diagnostic.
   `validate_suppressions`).
 - `L-adapters`: if the shared validator accepts an envelope, the Markdown
   adapter's `validate_ir_consistency` accepts the same envelope, and every
-  rejection it does produce carries one of the nine frozen ids.
+  rejection it does produce carries one of the eleven frozen ids.
 
 `INV-version` and `INV-format` discharge `REQ-version-compat` and
 `REQ-format-separation`; `INV-tree-graph` discharges `REQ-multi-tree`; the
