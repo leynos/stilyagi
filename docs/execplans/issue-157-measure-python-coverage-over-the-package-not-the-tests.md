@@ -105,7 +105,16 @@ on `main` after merge writes the new baseline.
 - [x] Document the matching scope, the excluded test files and the one-off
       baseline move in `docs/developers-guide.md` §6g.
 - [x] Document the contract test in "The workflow readers".
-- [ ] Run `make all` and clear every gate.
+- [x] `make test-workflow-contracts` passes, with `.github/cv005.toml`
+      unchanged.
+- [x] `make check-fmt` passes on the corrected tip (520 files formatted, 86
+      Markdown files unchanged).
+- [x] `make typecheck` passes (`All checks passed!`, ty 0.0.74).
+- [x] `make lint` cleared its Python stages: ruff, Interrogate at 100%,
+      Pylint 10.00/10 and the df12 plugin 10.00/10, Skylos, and the duplication
+      gate. `cargo doc` completed clean and `cargo clippy` began.
+- [ ] Finish `make lint`'s Whitaker stage, then `make test`, `make markdownlint`
+      and `make nixie`.
 - [ ] Push, open a draft pull request, and take it to equilibrium.
 
 ## Surprises & discoveries
