@@ -73,7 +73,7 @@ def _read_expected_maturin_version(root: pathlib.Path) -> str:
 
 
 def _installed_maturin_version() -> str | None:
-    """Return the installed maturin package version when importable."""
+    """Return the installed maturin distribution version when discoverable."""
     try:
         return im.version("maturin") if _maturin_module_available() else None
     except im.PackageNotFoundError:
@@ -153,7 +153,7 @@ def _wheel_build_snapshot(whl_path: pathlib.Path) -> dict[str, object]:
 
 
 def _object_mapping(value: object) -> dict[str, object]:
-    """Return a TOML table as a string-keyed mapping."""
+    """Require a dictionary and return it typed as a TOML table."""
     if not isinstance(value, dict):
         msg = f"Expected TOML table, found {type(value).__name__}"
         raise TypeError(msg)
@@ -161,7 +161,7 @@ def _object_mapping(value: object) -> dict[str, object]:
 
 
 def _require_maturin_pin(dependencies: object, location: str) -> str:
-    """Return the exact maturin pin from a dependency list."""
+    """Return the version from the exact maturin pin in a dependency list."""
     if not isinstance(dependencies, list):
         msg = f"Expected dependency list at {location}"
         raise TypeError(msg)
@@ -176,7 +176,7 @@ def _require_maturin_pin(dependencies: object, location: str) -> str:
 
 
 def _maturin_module_available() -> bool:
-    """Return whether the maturin module can be imported."""
+    """Return whether the maturin module spec is discoverable."""
     try:
         return importlib.util.find_spec("maturin") is not None
     except ImportError:

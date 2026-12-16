@@ -53,6 +53,21 @@ TEST_DOC_RECIPE = [
     "$(RESOLVE_VENV_PYTHON); \\",
     '"$$VENV_PYTHON" -m pytest -v --doctest-modules $(PY_DOCTEST_PATHS)',
 ]
+COVERAGE_LANES = ("smoke.yml", "coverage-main.yml")
+#: The Python scope both lanes measure. SlipCover otherwise takes every
+#: importable file, `tests/` included, and the df12 lint's multi-line assertion
+#: messages then read as uncovered until an assertion fails: a test-heavy pull
+#: request moved the ratchet with no change to product code (#157).
+EXPECTED_PYTHON_SOURCE = "python/stilyagi"
+#: The inputs allowed to differ between the lanes. Each decides where a report
+#: or the baseline goes rather than what is measured, so none of them can make
+#: the ratchet compare two builds: the publisher owns the artefact and the
+#: baseline, and the pull-request lane deliberately publishes neither.
+LANE_SPECIFIC_INPUTS = frozenset({
+    "publish-artefact",
+    "publish-baseline",
+    "baseline-artefact-name",
+})
 
 
 def _steps(workflow: str) -> list[dict[str, object]]:
@@ -132,23 +147,45 @@ def test_test_doc_runs_only_the_doctests() -> None:
     )
 
 
+def _coverage_inputs() -> dict[str, dict[str, object]]:
+    """Return each lane's measuring coverage step, keyed by workflow file.
+
+    A build-only step compiles for the compiler cache and measures nothing, so
+    it is not the step whose selection the ratchet compares and is skipped.
+    A lane declaring a number of measuring coverage steps other than one fails
+    the reading, since the ratchet would then compare a selection this function
+    cannot know.
+
+    Returns
+    -------
+    dict[str, dict[str, object]]
+        One entry per lane, mapping the workflow file to the step's ``with:``
+        block.
+    """
+    lanes: dict[str, dict[str, object]] = {}
+    for workflow in COVERAGE_LANES:
+        found = [
+            step
+            for step in _steps(workflow)
+            if str(step.get("uses", "")).startswith(COVERAGE_ACTION)
+            and typ.cast("dict[str, object]", step.get("with") or {}).get("build-only")
+            != "true"
+        ]
+        assert_with_context(
+            len(found) == 1,
+            f"{workflow}: expected one measuring coverage step, found {found!r}",
+        )
+        inputs = found[0].get("with")
+        assert_with_context(
+            isinstance(inputs, dict), f"{workflow}: expected the step to carry inputs"
+        )
+        lanes[workflow] = typ.cast("dict[str, object]", inputs)
+    return lanes
+
+
 def test_coverage_runs_nextest_without_the_doctests() -> None:
     """Keep both coverage steps on nextest, with the doctests left to CI."""
-    coverage_steps = [
-        (workflow, step)
-        for workflow in ("smoke.yml", "coverage-main.yml")
-        for step in _steps(workflow)
-        if str(step.get("uses", "")).startswith(COVERAGE_ACTION)
-        and typ.cast("dict[str, object]", step.get("with") or {}).get("build-only")
-        != "true"
-    ]
-    assert_with_context(
-        len(coverage_steps) == 2, f"expected two coverage steps: {coverage_steps!r}"
-    )
-    for workflow, step in coverage_steps:
-        inputs = step.get("with")
-        assert_with_context(isinstance(inputs, dict), f"{workflow}: expected inputs")
-        inputs = typ.cast("dict[str, object]", inputs)
+    for workflow, inputs in _coverage_inputs().items():
         assert_with_context(
             inputs.get("use-cargo-nextest") == "true",
             f"{workflow}: coverage must run nextest",
@@ -157,6 +194,111 @@ def test_coverage_runs_nextest_without_the_doctests() -> None:
             inputs.get("doctests", "false") == "false",
             f"{workflow}: coverage running doctests would repeat make test-doc",
         )
+
+
+def test_every_coverage_lane_is_named() -> None:
+    """Refuse a coverage-invoking workflow the parity reading does not cover.
+
+    The reading is driven by a list of file names, so a third lane added
+    without an entry here would measure whatever it liked while both parity
+    assertions passed over the two they know.
+    """
+    invoking = {
+        path.name
+        for path in WORKFLOWS.iterdir()
+        if path.suffix in {".yml", ".yaml"}
+        and any(
+            str(step.get("uses", "")).startswith(COVERAGE_ACTION)
+            for step in _steps(path.name)
+        )
+    }
+    assert_with_context(
+        invoking == set(COVERAGE_LANES),
+        f"coverage-invoking workflows {sorted(invoking)} differ from the "
+        f"lanes the parity reading covers, {sorted(COVERAGE_LANES)}",
+    )
+
+
+def _assert_scope_entry_is_usable(workflow: str, entry: str) -> None:
+    """Assert one scope entry satisfies the coverage action's own preconditions.
+
+    The action passes `--source` through unchanged and refuses an entry that is
+    empty, padded with whitespace, or outside the repository. Reading each entry
+    exactly as SlipCover will avoids accepting a value the action rejects.
+    """
+    assert_with_context(
+        entry and entry == entry.strip(),
+        f"{workflow}: python-source entry {entry!r} is empty or padded, "
+        "which the coverage action refuses",
+    )
+    assert_with_context(
+        (REPOSITORY_ROOT / entry).is_dir(),
+        f"{workflow}: python-source entry {entry!r} names no directory "
+        "under the repository root",
+    )
+
+
+def _assert_lane_scope(workflow: str, inputs: dict[str, object]) -> None:
+    """Assert one lane declares the expected, resolvable Python scope."""
+    scope = inputs.get("python-source")
+    assert_with_context(
+        isinstance(scope, str) and scope.strip(),
+        f"{workflow}: coverage must declare a python-source scope",
+    )
+    for entry in typ.cast("str", scope).split(","):
+        _assert_scope_entry_is_usable(workflow, entry)
+    assert_with_context(
+        scope == EXPECTED_PYTHON_SOURCE,
+        f"{workflow}: python-source must be {EXPECTED_PYTHON_SOURCE!r}, got {scope!r}",
+    )
+
+
+def _measured_inputs(inputs: dict[str, object]) -> dict[str, object]:
+    """Return the inputs that decide what is measured, without the lane-specific."""
+    return {
+        key: value for key, value in inputs.items() if key not in LANE_SPECIFIC_INPUTS
+    }
+
+
+def _measured_differences(
+    measured: dict[str, dict[str, object]],
+) -> list[str]:
+    """Return the measured-input names on which the two lanes disagree."""
+    first, second = COVERAGE_LANES
+    return sorted(
+        key
+        for key in measured[first].keys() | measured[second].keys()
+        if measured[first].get(key) != measured[second].get(key)
+    )
+
+
+def test_coverage_lanes_measure_the_same_scope() -> None:
+    """Hold both lanes to one Python scope, and to the same measured inputs.
+
+    The ratchet compares this commit's report against the baseline the
+    publisher wrote, so an input that decides *what* is measured has to agree
+    across the lanes. A differing one makes the comparison report the
+    difference between two runs instead of between two commits, and it does so
+    without failing anything.
+    """
+    coverage_inputs = _coverage_inputs()
+    for workflow, inputs in coverage_inputs.items():
+        _assert_lane_scope(workflow, inputs)
+
+    measured = {
+        workflow: _measured_inputs(inputs)
+        for workflow, inputs in coverage_inputs.items()
+    }
+    differences = _measured_differences(measured)
+    first, second = COVERAGE_LANES
+    assert_with_context(
+        not differences,
+        f"{first} and {second} measure different inputs: "
+        + ", ".join(
+            f"{key}: {measured[first].get(key)!r} vs {measured[second].get(key)!r}"
+            for key in differences
+        ),
+    )
 
 
 DEPENDENCY_TABLES = ("dependencies", "dev-dependencies", "build-dependencies")

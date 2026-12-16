@@ -33,6 +33,11 @@ ignore = [
   # GitHub's own action identifiers; the `uses:` reference must match the
   # publisher's spelling exactly, so `artifact` is not prose here.
   '\bactions/(upload|download)-artifact@',
+  # The vendored CmdMox guides quote a deliberately misspelt method,
+  # `assert_caled()`, to show that a typo now raises `AttributeError`. Editing
+  # the generated import would be lost on the next refresh, so the identifier
+  # is exempted rather than corrected.
+  '\bassert_caled\(\)',
 ]
 
 [files]

@@ -20,7 +20,7 @@ dev = [
     "maturin==1.14.1",
     "pytest",
     "pytest-xdist",
-    "cmd-mox==0.2.0",
+    "cmd-mox==0.3.0b1",
     # scripts/build_tools.py declares the same pins in its uv script block.
     "cyclopts>=5.2,<6",
     "cuprum==0.1.0",

@@ -194,6 +194,13 @@ def run_script(
         text=True,
         check=False,
         env=env,
+        # A CmdMox shim reads standard input through to EOF before reporting
+        # its call, so a script run with an inheritable stdin pipe leaves the
+        # shim waiting until `CMOX_IPC_TIMEOUT`. Under pytest's default
+        # capture the inherited descriptor is `/dev/null` and nothing shows;
+        # under `-s` it is the terminal, and the run hangs. Closing it here
+        # makes the test independent of how the suite is invoked.
+        stdin=subprocess.DEVNULL,
     )
 
 
