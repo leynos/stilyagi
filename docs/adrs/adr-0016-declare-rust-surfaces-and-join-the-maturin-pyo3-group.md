@@ -152,9 +152,10 @@ repository declares, and it is protected by its ceiling.
 - The dependency-family rule reads every manifest the workspace builds, so a
   crate added to `members` without a matching declaration fails
   `tests/test_concordat_surfaces.py` before it can reach the audit.
-- `make concordat-audit` runs the real rule when Concordat is installed and
-  reports the packages it cannot run when it is not, so the estate's verdict is
-  available locally without becoming a gate that depends on an optional tool.
+- `make concordat-audit` runs the dependency-family rule when Concordat is
+  installed, and fails with `concordat-not-installed` when it is not, so the
+  estate's verdict is available locally without becoming a gate that silently
+  skips when an optional tool is absent.
 - The Dependabot arrangement is asserted by
   `tests/test_dependency_family_contracts.py` in the rule's own terms: one
   group entry per member, the plain entry ignoring the group member, the group
