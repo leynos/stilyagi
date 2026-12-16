@@ -110,6 +110,14 @@ class TestMutationStreams:
             stream.getvalue() == "Section text.\n",
             "expected the fixed document alone on the injected stream",
         )
+        # The named file exists and is a plausible write target, so the only
+        # reason it keeps its original bytes is that a stream input is never
+        # written. Asserting the bytes distinguishes "refused" from "happened
+        # to produce no edit".
+        assert_with_context(
+            (tmp_path / "notes.md").read_text(encoding="utf-8") == "Paragraph text.\n",
+            "expected --stdin-filename not to authorize a write to that file",
+        )
 
 
 class TestExitStatusAcrossMixedOutcomes:

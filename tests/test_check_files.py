@@ -20,7 +20,9 @@ or, for this module alone:
     .venv/bin/python -m pytest tests/test_check_files.py
 """
 
+import io
 import pathlib
+import sys
 import typing as typ
 
 from stilyagi import cli, config, discovery, engine, model
@@ -86,11 +88,12 @@ def test_cli_main_preserves_crlf_source_for_extraction(
         text: str,
         _syntax: object,
         *,
-        source_path: str | None = None,
+        path: str | None = None,
+        uri: str | None = None,
     ) -> engine.ExtractionResult:
         """Record the source passed through the command-line pipeline."""
         extracted_sources.append(text)
-        extracted_paths.append(source_path)
+        extracted_paths.append(path)
         return engine.ExtractionResult(
             model.Document(syntax=model.Syntax.MARKDOWN),
             canonical_json=None,
@@ -210,3 +213,99 @@ def test_cli_main_honours_python_source_encoding_cookie(
         == "checked 1 files (0 skipped, 0 unreadable); 0 errors, 0 warnings\n",
         "expected the Python source with an encoding cookie to be checked",
     )
+
+
+class TestExtractionReceivesReportingIdentity:
+    """The reported name, and only the reported name, reaches the extractor.
+
+    The intermediate representation records where a document came from for
+    reporting. Three origins are distinguishable and each is exercised here:
+    a discovered file, a stream named by `--stdin-filename`, and an unnamed
+    stream. The fourth assertion in every case -- that no URI is invented --
+    is what keeps the reporting path from quietly becoming a source URI.
+    """
+
+    @staticmethod
+    def _capture_identity(
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> list[tuple[str | None, str | None]]:
+        """Replace the extraction adapter and record each identity pair."""
+        captured: list[tuple[str | None, str | None]] = []
+
+        def capture(
+            _text: str,
+            _syntax: object,
+            *,
+            path: str | None = None,
+            uri: str | None = None,
+        ) -> engine.ExtractionResult:
+            """Record the identity the command boundary supplied."""
+            captured.append((path, uri))
+            return engine.ExtractionResult(
+                model.Document(syntax=model.Syntax.MARKDOWN),
+                canonical_json=None,
+            )
+
+        monkeypatch.setattr(engine, "extract_document_result", capture)
+        return captured
+
+    def test_a_discovered_file_records_its_reported_posix_path(
+        self,
+        tmp_path: pathlib.Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """A file on disk keeps the command-line-relative spelling."""
+        root = tmp_path / "docs"
+        root.mkdir()
+        (root / "guide.md").write_text("# Guide\n", encoding="utf-8")
+        monkeypatch.chdir(tmp_path)
+        captured = self._capture_identity(monkeypatch)
+
+        assert cli.main(["check", "docs"]) == 0, "expected a clean check"
+        capsys.readouterr()
+
+        assert captured == [("docs/guide.md", None)], (
+            "expected the reported POSIX path with no source URI"
+        )
+
+    def test_a_named_stream_records_the_supplied_filename(
+        self,
+        tmp_path: pathlib.Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """`--stdin-filename` is a reporting identity even without a real file."""
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(sys, "stdin", io.StringIO("# Notes\n"))
+        captured = self._capture_identity(monkeypatch)
+
+        assert cli.main(["check", "-", "--stdin-filename", "notes.md"]) == 0, (
+            "expected a clean stream check"
+        )
+        capsys.readouterr()
+
+        assert captured == [("notes.md", None)], (
+            "expected the supplied filename with no source URI"
+        )
+        assert not (tmp_path / "notes.md").exists(), (
+            "expected the reported name not to create or require a file"
+        )
+
+    def test_an_unnamed_stream_records_anonymous_identity(
+        self,
+        tmp_path: pathlib.Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """The `<stdin>` diagnostic label is not a source identity."""
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(sys, "stdin", io.StringIO("# Notes\n"))
+        captured = self._capture_identity(monkeypatch)
+
+        assert cli.main(["check", "-"]) == 0, "expected a clean stream check"
+        capsys.readouterr()
+
+        assert captured == [(None, None)], (
+            "expected the stdin placeholder to be recorded as absent identity"
+        )

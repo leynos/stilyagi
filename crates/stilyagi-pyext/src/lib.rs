@@ -57,20 +57,49 @@ fn authored_directive_error_codes_py(py: Python<'_>) -> PyResult<Py<PyTuple>> {
 }
 
 /// Return the minimal extraction payload through the `PyO3` extension boundary.
+///
+/// The two-argument native contract is unchanged: an unnamed source records
+/// anonymous IR identity, and a third positional path is recorded with no URI.
 fn extract_document_py(py: Python<'_>, args: &Bound<'_, PyTuple>) -> PyResult<Py<PyDict>> {
     let request = ExtractDocumentRequest::from_args(args)?;
-    let extract_syntax = ExtractSyntax::try_from(request.syntax.as_str())
-        .map_err(|error| map_extract_error(&error))?;
-    let source = request.source;
     let source_identity = request
         .source_path
         .map_or_else(SourceIdentity::anonymous, |path| {
             SourceIdentity::new(Some(path), None)
         });
+    extract_with_identity(py, &request.source, &request.syntax, source_identity)
+}
+
+/// Return an extraction payload carrying caller-supplied path and URI.
+///
+/// This is the identity-complete sibling of [`extract_document_py`]. The
+/// Python package calls it for every extraction so one code path records both
+/// identity components.
+fn extract_document_with_source_identity_py(
+    py: Python<'_>,
+    args: &Bound<'_, PyTuple>,
+) -> PyResult<Py<PyDict>> {
+    let request = SourceIdentityRequest::from_args(args)?;
+    let identity = SourceIdentity::new(request.path, request.uri);
+    extract_with_identity(py, &request.source, &request.syntax, identity)
+}
+
+/// Run one extraction, record its metrics, and build the Python payload.
+///
+/// Both native exports share this so their payload shape, error mapping, and
+/// metrics cannot drift apart.
+fn extract_with_identity(
+    py: Python<'_>,
+    source: &str,
+    syntax: &str,
+    identity: SourceIdentity,
+) -> PyResult<Py<PyDict>> {
+    let extract_syntax =
+        ExtractSyntax::try_from(syntax).map_err(|error| map_extract_error(&error))?;
     check_metrics::record_extraction_attempt(extract_syntax);
-    let document = match py.detach(|| {
-        extract_document_with_identity_from_rust(&source, extract_syntax, source_identity)
-    }) {
+    let document = match py
+        .detach(|| extract_document_with_identity_from_rust(source, extract_syntax, identity))
+    {
         Ok(document) => {
             let recovery_errors = document
                 .ir()
@@ -188,6 +217,25 @@ fn extract_document_function(py: Python<'_>) -> PyResult<Bound<'_, PyCFunction>>
     )
 }
 
+/// Build the four-argument identity-aware extraction callable.
+fn extract_document_with_source_identity_function(
+    py: Python<'_>,
+) -> PyResult<Bound<'_, PyCFunction>> {
+    PyCFunction::new_closure(
+        py,
+        Some(c"extract_document_with_source_identity"),
+        Some(c"Extract a source document with explicit path and URI identity."),
+        |args, kwargs| {
+            if kwargs.is_some_and(|keyword_args| !keyword_args.is_empty()) {
+                return Err(PyTypeError::new_err(
+                    "extract_document_with_source_identity() got unexpected keyword arguments",
+                ));
+            }
+            extract_document_with_source_identity_py(args.py(), args)
+        },
+    )
+}
+
 /// Validated positional arguments for the `extract_document` binding.
 struct ExtractDocumentRequest {
     /// Source text to extract.
@@ -220,6 +268,41 @@ impl ExtractDocumentRequest {
             } else {
                 None
             },
+        })
+    }
+}
+
+/// Validated positional arguments for the identity-aware extraction binding.
+struct SourceIdentityRequest {
+    /// Source text to extract.
+    source: String,
+    /// Syntax name supplied by the caller, validated later by `ExtractSyntax`.
+    syntax: String,
+    /// Caller-supplied display or repository-relative path, if any.
+    path: Option<String>,
+    /// Caller-supplied stable source identity, if any.
+    uri: Option<String>,
+}
+
+impl SourceIdentityRequest {
+    /// Validate the four positional arguments before invoking Rust extraction.
+    ///
+    /// The arity is exactly four because both identity slots are always
+    /// present in the call shape; a caller with no identity passes `None` for
+    /// each, which the bridge records as `null`.
+    fn from_args(args: &Bound<'_, PyTuple>) -> PyResult<Self> {
+        if args.len() != 4 {
+            return Err(PyTypeError::new_err(format!(
+                "extract_document_with_source_identity() expected 4 arguments, got {}",
+                args.len()
+            )));
+        }
+
+        Ok(Self {
+            source: args.get_item(0)?.extract()?,
+            syntax: args.get_item(1)?.extract()?,
+            path: args.get_item(2)?.extract()?,
+            uri: args.get_item(3)?.extract()?,
         })
     }
 }
@@ -268,6 +351,7 @@ fn stilyagi_rs_module(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(check_metrics::record_phase_duration, m)?)?;
     m.add_function(wrap_pyfunction!(check_metrics::check_metrics_snapshot, m)?)?;
     m.add_function(extract_document_function(py)?)?;
+    m.add_function(extract_document_with_source_identity_function(py)?)?;
     m.add_function(hydrate_ir_json_function(py)?)?;
     m.add_function(wrap_pyfunction!(hello, m)?)?;
     m.add_function(wrap_pyfunction!(authored_directive_error_codes_py, m)?)?;

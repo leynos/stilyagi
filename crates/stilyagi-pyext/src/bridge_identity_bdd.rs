@@ -87,3 +87,69 @@ fn bridge_reports_the_caller_supplied_markdown_path(
     #[from(bridge_identity_state)] _bridge_identity_state: BridgeIdentityState,
 ) {
 }
+
+#[when("the bridge extracts Markdown with a path and URI")]
+fn bridge_extracts_markdown_with_a_path_and_uri(bridge_identity_state: &mut BridgeIdentityState) {
+    Python::attach(|py| {
+        let args = PyTuple::new(
+            py,
+            [
+                "# Heading",
+                "markdown",
+                "docs/guide.md",
+                "urn:stilyagi:guide",
+            ],
+        )
+        .expect("expected bridge identity argument tuple");
+        let module = PyModule::new(py, "_stilyagi_rs_identity_export_bdd")
+            .expect("expected a constructible bridge module");
+        crate::stilyagi_rs_module(py, &module)
+            .expect("expected the bridge module to register its exports");
+        let extracted = module
+            .getattr("extract_document_with_source_identity")
+            .expect("expected the registered identity-aware export")
+            .call1(args)
+            .expect("expected identity-aware extraction to succeed")
+            .cast_into::<PyDict>()
+            .expect("expected the bridge payload to be a dict");
+        bridge_identity_state.extracted_document = Some(extracted.unbind());
+    });
+}
+
+#[then("canonical IR retains both identity components")]
+fn canonical_ir_retains_both_identity_components(bridge_identity_state: &BridgeIdentityState) {
+    let extracted_document = bridge_identity_state
+        .extracted_document
+        .as_ref()
+        .expect("expected an extracted bridge document");
+    let ir_json = Python::attach(|py| {
+        dict_item(extracted_document.bind(py), "ir_json")
+            .expect("expected canonical IR")
+            .extract::<String>()
+            .expect("expected canonical IR JSON string")
+    });
+    let ir: Value = serde_json::from_str(&ir_json).expect("expected valid canonical IR");
+
+    let document = ir
+        .get("document")
+        .expect("expected document metadata in canonical IR");
+    assert_eq!(
+        document.get("path").and_then(Value::as_str),
+        Some("docs/guide.md"),
+        "expected the caller's path in canonical IR"
+    );
+    assert_eq!(
+        document.get("uri").and_then(Value::as_str),
+        Some("urn:stilyagi:guide"),
+        "expected the caller's URI in canonical IR"
+    );
+}
+
+#[scenario(
+    path = "tests/features/bridge_structure.feature",
+    name = "Bridge registers the identity-complete extraction export"
+)]
+fn bridge_registers_the_identity_complete_extraction_export(
+    #[from(bridge_identity_state)] _bridge_identity_state: BridgeIdentityState,
+) {
+}

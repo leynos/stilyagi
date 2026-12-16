@@ -100,7 +100,7 @@ def test_dump_ir_preserves_frontmatter_and_rust_canonical_bytes(
     canonical_json = engine.extract_document_result(
         source,
         model.Syntax.MARKDOWN,
-        source_path="notes.mdc",
+        path="notes.mdc",
     ).canonical_json
 
     assert completed.returncode == 0, "expected frontmatter extraction to succeed"

@@ -48,6 +48,8 @@ use super::{
     authored_directive_error_codes_py,
     extract_document_function,
     extract_document_py,
+    extract_document_with_source_identity_function,
+    extract_document_with_source_identity_py,
     hello,
     hydrate_ir_json_function,
     map_extract_error,

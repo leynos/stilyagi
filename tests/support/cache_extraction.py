@@ -24,14 +24,42 @@ if typ.TYPE_CHECKING:
     from stilyagi.config import StilyagiConfig
 
 
+#: Distinguishes "no IR path supplied" from an explicit ``None``, which is what
+#: an unnamed stream records. A plain ``None`` default cannot express both.
+_UNSET = object()
+
+
 @dc.dataclass(frozen=True, slots=True)
 class CacheTestRequest:
-    """Collect per-request options varied by extraction cache tests."""
+    """Collect per-request options varied by extraction cache tests.
+
+    Parameters
+    ----------
+    source
+        Source text to extract.
+    identity
+        Reporting name used to key the request.
+    ir_source_path
+        Path recorded in canonical IR. When omitted it follows *identity*,
+        which is what a file-backed request does; pass ``None`` explicitly for
+        an unnamed stream.
+    from_stdin
+        Whether the request came from standard input.
+    force_fresh
+        Whether the request must bypass any cached result.
+    """
 
     source: str = "# Café\r\n"
     identity: str = "guide.md"
+    ir_source_path: object = _UNSET
     from_stdin: bool = False
     force_fresh: bool = False
+
+    def resolved_ir_source_path(self) -> str | None:
+        """Return the IR path, defaulting to the reporting identity."""
+        if self.ir_source_path is _UNSET:
+            return self.identity
+        return typ.cast("str | None", self.ir_source_path)
 
 
 _DEFAULT_REQUEST = CacheTestRequest()
@@ -49,11 +77,11 @@ def counting_extractor(
     def extract(
         source: str,
         syntax: model.Syntax,
-        source_path: str | None,
+        ir_source_path: str | None,
     ) -> engine.ExtractionResult:
         """Record source bytes before delegating to the production engine."""
         calls.append(source)
-        return engine.extract_document_result(source, syntax, source_path=source_path)
+        return engine.extract_document_result(source, syntax, path=ir_source_path)
 
     return extract
 
@@ -113,6 +141,7 @@ def extract_cached_document(
             source_text=request.source,
             syntax=model.Syntax.MARKDOWN,
             reported_identity=request.identity,
+            ir_source_path=request.resolved_ir_source_path(),
             effective_config=config,
             cache_dir=config.cache_dir,
             from_stdin=request.from_stdin,

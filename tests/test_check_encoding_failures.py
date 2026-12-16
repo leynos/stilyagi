@@ -46,11 +46,12 @@ def test_cli_continues_after_python_encoding_detection_failure(
         source: str,
         syntax: model.Syntax,
         *,
-        source_path: str | None = None,
+        path: str | None = None,
+        uri: str | None = None,
     ) -> engine.ExtractionResult:
         """Record each extraction while retaining the real implementation."""
         extracted_syntaxes.append(syntax)
-        return original_extract(source, syntax, source_path=source_path)
+        return original_extract(source, syntax, path=path, uri=uri)
 
     monkeypatch.setattr(engine, "extract_document_result", track_extraction)
 

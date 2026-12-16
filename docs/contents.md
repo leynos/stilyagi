@@ -105,6 +105,10 @@
     execplans/issue-157-measure-python-coverage-over-the-package-not-the-tests.md)
     confines the coverage ratchet to the shipped package so test-only pull
     requests cannot lower it.
+  - [Issue 23 source identity for IR metadata](
+    execplans/issue-23-redesign-markdown-extraction-source-identity-for-ir-metadata.md)
+    plans caller-owned `path` and `uri` at the extractor boundary, the
+    identity-aware bridge export, and the CLI reporting-identity mapping.
 - [Repository layout](repository-layout.md) maps the major repository paths,
   their responsibilities, and the generated or constrained directories that
   contributors should treat carefully.

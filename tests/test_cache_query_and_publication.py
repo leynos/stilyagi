@@ -107,6 +107,7 @@ def _cold_lookup(
             source_text=SOURCE,
             syntax=model.Syntax.MARKDOWN,
             reported_identity=identity,
+            ir_source_path=identity,
             effective_config=config,
             cache_dir=config.cache_dir,
         )
@@ -166,6 +167,7 @@ def _request(service: CacheExtractionService) -> CacheExtractionInput:
         source_text=SOURCE,
         syntax=model.Syntax.MARKDOWN,
         reported_identity="notes.md",
+        ir_source_path="notes.md",
         effective_config=config,
         cache_dir=config.cache_dir,
     )

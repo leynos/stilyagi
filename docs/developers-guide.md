@@ -1881,7 +1881,8 @@ The first real extraction path is now:
 
 ```plaintext
 python/stilyagi/engine/extraction.py
-  -> stilyagi._stilyagi_rs.extract_document(source, syntax[, source_path])
+  -> stilyagi._stilyagi_rs.extract_document_with_source_identity(
+         source, syntax, path, uri)
   -> crates/stilyagi-pyext/src/lib.rs
   -> crates/stilyagi-extract/src/lib.rs
 ```
@@ -1894,18 +1895,43 @@ policy layer. The public Python surface adapts Rust bridge output into
 `Document.ir` mapping without moving user-facing policy into the extension
 crate.
 
-String-only extraction uses anonymous IR source identity: `document.path` and
-`document.uri` are serialized as `null` instead of synthetic memory paths or
-URIs. Callers with file context may pass `source_path` to
-`engine.extract_document` or `engine.extract_document_result`. The latter
-returns an `ExtractionResult` containing both the typed `document` and Rust's
-original `canonical_json`; use it when framing debug output without
-re-serializing the IR.
+Source identity is caller-owned. Extraction begins from text, which has no
+inherent identity, so string-only extraction records anonymous IR metadata:
+`document.path` and `document.uri` are serialized as `null` instead of
+synthetic memory paths or URIs. A caller that knows where the text came from
+passes keyword-only `path` and `uri` to `engine.extract_document` or
+`engine.extract_document_result`. Both are recorded verbatim: the extractor
+does not normalize, validate, or synthesize them, and `uri` accepts any stable
+identity such as a `file:` URL, a `urn:`, or a package resource name. Identity
+never participates in `content_hash`, never changes extracted regions, and
+never authorizes a write. `extract_document_result` additionally returns the
+`ExtractionResult` containing both the typed `document` and Rust's original
+`canonical_json`; use it when framing debug output without re-serializing the
+IR.
+
+The bridge exposes both shapes.
+`extract_document(source, syntax[, source_path])` keeps its original positional
+contract for path-only callers, while
+`extract_document_with_source_identity(source, syntax, path, uri)` takes all
+four positions and is what the Python package always calls, so one code path
+records both identity components.
 
 The extension's `hydrate_ir_json` entrypoint restores canonical IR through the
 same Rust schema and region conversion used by extraction. Cache callers must
 validate the cache key and canonical-byte checksum before hydration; hydration
 does not represent a new extraction and does not increment extraction metrics.
+
+`cli_io.SourcedInput.ir_source_path` maps a command-line input to the identity
+canonical IR should record. A discovered file records its reported POSIX path;
+a stream named by `--stdin-filename` records that name; an unnamed stream
+records `None` rather than the `<stdin>` diagnostic label, which is exported as
+`cli_io.STDIN_PLACEHOLDER`. The resolved absolute path is never used, and no
+URI is generated. `CacheExtractionInput` carries the value in its own
+`ir_source_path` field, separate from the `reported_identity` that keys the
+cache, so an unnamed stream can key a request while recording no source
+identity. This mapping is reporting metadata only: write authority stays in
+`fix_execution`, which decides from `resolved_path`, `from_stdin`, and the
+original bytes, never from IR identity.
 
 `cache/extraction.py` owns invocation-scoped cache selection. It receives the
 already-resolved per-file configuration, source text, syntax and reported
@@ -2154,9 +2180,10 @@ There are also three concrete cross-boundary rules worth preserving:
   scope. Syntax-vocabulary validation is protected by a module lock so
   concurrent callers share one validated state, and bridge-patching tests must
   reset that state through the dedicated test helper before observing patched
-  vocabularies. Its `extract_document(source, syntax, *, source_path=None)`
+  vocabularies. Its `extract_document(source, syntax, *, path=None, uri=None)`
   adapter validates the bridge vocabulary, converts the Rust payload into a
-  `model.Document`, and preserves the optional IR JSON mapping on that document.
+  `model.Document`, and preserves the optional IR mapping on that document.
+  Both keywords are recorded verbatim and default to anonymous identity.
   `extract_document_result` additionally retains Rust's canonical JSON string
   for callers such as `dump-ir`.
 - The Rust workspace should not depend on Python package modules for policy or

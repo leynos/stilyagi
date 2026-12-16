@@ -34,6 +34,8 @@ __all__ = [
 
 _LOGGER = logging.getLogger(__name__)
 
+#: Run one fresh extraction with the IR source path, which is absent when the
+#: input is an unnamed stream.
 type ExtractionCallable = cabc.Callable[
     [str, model.Syntax, str | None], engine.ExtractionResult
 ]
@@ -75,13 +77,13 @@ class CacheServiceConfig:
 def _default_extractor(
     source_text: str,
     syntax: model.Syntax,
-    source_path: str | None,
+    ir_source_path: str | None,
 ) -> engine.ExtractionResult:
     """Resolve the engine result adapter when each extraction runs."""
     return engine.extract_document_result(
         source_text,
         syntax,
-        source_path=source_path,
+        path=ir_source_path,
     )
 
 
@@ -354,7 +356,7 @@ class CacheExtractionService:
         return self._extractor(
             request.source_text,
             request.syntax,
-            request.reported_identity,
+            request.ir_source_path,
         )
 
     @staticmethod

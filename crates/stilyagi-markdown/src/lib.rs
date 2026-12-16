@@ -136,6 +136,14 @@ fn parser_panic_message(
 
 /// Build a Markdown IR document envelope from source text and source identity.
 ///
+/// The identity is the caller's and is recorded verbatim: this function neither
+/// normalizes, validates, nor invents a path or URI. When a component is absent
+/// the IR serializes `null`.
+///
+/// The `"<anonymous>"` label below is a diagnostic-only stand-in used in parser
+/// and validation messages when the caller supplied no path or URI. It is never
+/// written into the IR document.
+///
 /// # Errors
 ///
 /// Returns the parser's structured message when `markdown-rs` cannot parse the
