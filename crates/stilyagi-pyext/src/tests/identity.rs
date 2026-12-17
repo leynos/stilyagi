@@ -6,6 +6,7 @@
 //! both identity components are expressible. These tests pin the recorded
 //! values, the argument contract, and the error mapping for both.
 
+use proptest::prelude::*;
 use pyo3::{
     exceptions::{PyTypeError, PyValueError},
     prelude::{IntoPyObject, Py, PyAnyMethods, PyResult, Python},
@@ -253,6 +254,64 @@ fn identity_export_preserves_invalid_syntax_error_mapping() {
         error.to_string().contains("not_a_syntax"),
         "the rejected syntax name must appear in the error display: {error}"
     );
+}
+
+/// Generate an optional identity component biased toward awkward spellings.
+fn identity_component() -> impl Strategy<Value = Option<String>> {
+    let fixed = prop_oneof![
+        Just(None),
+        Just(Some(String::new())),
+        Just(Some("..".to_owned())),
+        Just(Some("docs\\guide.md".to_owned())),
+        Just(Some("café/文档.md".to_owned())),
+        Just(Some("file:///repo/docs/guide.md".to_owned())),
+        Just(Some("urn:stilyagi:guide".to_owned())),
+        Just(Some("<stdin>".to_owned())),
+    ];
+    prop_oneof![
+        fixed,
+        prop::collection::vec(any::<char>(), 0..24)
+            .prop_map(|chars| Some(chars.into_iter().collect::<String>())),
+    ]
+}
+
+proptest! {
+    #[test]
+    fn identity_export_records_generated_components_verbatim(
+        path in identity_component(),
+        uri in identity_component(),
+    ) {
+        let payload = bridge_extract_document_with_identity(&BridgeIdentityRequest {
+            source: "# Heading",
+            syntax: "markdown",
+            path: path.as_deref(),
+            uri: uri.as_deref(),
+        })
+        .expect("generated identity should extract through the bridge");
+        let ir = canonical_ir_json(&payload).expect("expected canonical IR JSON");
+        let document = document_metadata(&ir).expect("expected document metadata");
+
+        prop_assert_eq!(
+            document.get("path").and_then(Value::as_str),
+            path.as_deref()
+        );
+        prop_assert_eq!(
+            document.get("uri").and_then(Value::as_str),
+            uri.as_deref()
+        );
+
+        let anonymous = bridge_extract_document_with_identity(&BridgeIdentityRequest {
+            source: "# Heading",
+            syntax: "markdown",
+            path: None,
+            uri: None,
+        })
+        .expect("anonymous extraction should succeed through the bridge");
+        prop_assert_eq!(
+            content_hash(&payload).expect("expected a content hash"),
+            content_hash(&anonymous).expect("expected a content hash")
+        );
+    }
 }
 
 /// Call the identity export with `arity` arguments and return its rejection.

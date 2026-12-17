@@ -85,9 +85,9 @@ class SourcedInput:
         never used: it would leak an absolute location the user never typed.
 
         The decision reads :attr:`stream_has_name` rather than comparing
-        against the placeholder spelling, because
-        ``--stdin-filename <stdin>`` is a name the user chose and is
-        indistinguishable by spelling from the placeholder.
+        against the placeholder spelling, because a supplied name may itself
+        be spelled ``<stdin>`` and is then indistinguishable by spelling from
+        the placeholder.
 
         Returns
         -------
@@ -233,7 +233,8 @@ def stdin_check_input(
     Parameters
     ----------
     stdin_filename:
-        The reporting name for the piped bytes, or ``None`` for ``<stdin>``.
+        The reporting name for the piped bytes, or ``None`` (or an empty
+        string) for ``<stdin>``.
     syntax:
         The registered extractor syntax the caller selected for the stream.
 
@@ -259,7 +260,7 @@ def stdin_check_input(
         syntax=syntax,
         source_bytes=read_stdin_bytes(),
         from_stdin=True,
-        stream_has_name=stdin_filename is not None,
+        stream_has_name=bool(stdin_filename),
     )
 
 

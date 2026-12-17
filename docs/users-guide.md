@@ -163,6 +163,35 @@ The new extraction path is intentionally narrow in this slice:
   call `stilyagi.engine.extract_document(...)` rather than importing the raw
   bridge directly.
 
+### Supplying a source identity
+
+`stilyagi.engine.extract_document(...)` and
+`stilyagi.engine.extract_document_result(...)` accept keyword-only `path` and
+`uri` arguments. Each value is recorded verbatim in canonical IR under
+`document.ir["document"]`: the default `None` records `null`, and a supplied
+string is stored without normalization or validation. Neither value affects the
+content hash, and neither identifies a file Stilyagi may write. The earlier
+`source_path` keyword is replaced by `path`; update a call that passed
+`source_path=...` to pass `path=...` instead.
+
+<!-- tested-example: engine-extract-source-identity -->
+```python
+from stilyagi import engine, model
+
+result = engine.extract_document_result(
+    "# Heading",
+    model.Syntax.MARKDOWN,
+    path="docs/notes.md",
+    uri="urn:stilyagi:notes",
+)
+assert result.document.ir["document"]["path"] == "docs/notes.md"
+assert result.document.ir["document"]["uri"] == "urn:stilyagi:notes"
+
+anonymous = engine.extract_document("# Heading", model.Syntax.MARKDOWN)
+assert anonymous.ir["document"]["path"] is None
+assert anonymous.ir["document"]["uri"] is None
+```
+
 A minimal Python docstring extraction example:
 
 <!-- tested-example: docstring-extraction-example -->
@@ -988,10 +1017,14 @@ stilyagi dump-ir - --stdin-filename notes.mdc < notes.mdc
 The command accepts `.md`, `.markdown`, and `.mdc` files. One input emits one
 IR object; multiple inputs emit an array, and an empty directory emits `[]`.
 The JSON retains Rust's source path, byte spans, line index, content hash,
-frontmatter region, and extraction errors. An input or extraction failure exits
-`2` without writing partial JSON. Use `--config`, `--isolated`, and
-`--no-cache` as with `check`; `dump-ir` does not accept fix or rule-selection
-options. `--no-cache` bypasses persistent reads and writes.
+frontmatter region, and extraction errors. Standard input is accepted only with
+`--stdin-filename` naming a Markdown file: the supplied name is recorded as the
+IR document's `path` and `uri` is `null`. An unnamed stream is rejected, unlike
+`check`, where it records `path` as `null`; see
+[Standard input](#standard-input). An input or extraction failure exits `2`
+without writing partial JSON. Use `--config`, `--isolated`, and `--no-cache` as
+with `check`; `dump-ir` does not accept fix or rule-selection options.
+`--no-cache` bypasses persistent reads and writes.
 
 `--verbose` writes the extraction cache counters — hits, misses, invalid
 entries, bypasses, and write failures — to standard error. They are the same

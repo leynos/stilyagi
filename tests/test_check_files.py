@@ -94,6 +94,7 @@ def test_cli_main_preserves_crlf_source_for_extraction(
         """Record the source passed through the command-line pipeline."""
         extracted_sources.append(text)
         extracted_paths.append(path)
+        assert uri is None, "expected the check pipeline to supply no source URI"
         return engine.ExtractionResult(
             model.Document(syntax=model.Syntax.MARKDOWN),
             canonical_json=None,

@@ -250,3 +250,34 @@ def test_an_unnamed_stream_records_anonymous_ir_identity(
     document = typ.cast("dict[str, object]", result.document.ir["document"])
     assert document["path"] is None, "an unnamed stream must record an absent IR path"
     service.close()
+
+
+def test_a_named_placeholder_stream_records_that_path(
+    cache_invocation: tuple[CacheExtractionService, list[str]],
+    tmp_path: pathlib.Path,
+) -> None:
+    """A supplied name spelled `<stdin>` reaches IR identity verbatim.
+
+    This is the cache-path twin of the `stream_has_name` unit case: the
+    request is keyed and extracted under the supplied name, and nothing in the
+    cache compares the name against `STDIN_PLACEHOLDER`.
+    """
+    service, _calls = cache_invocation
+    config = StilyagiConfig(cache_dir=tmp_path / "cache")
+
+    result = extract_cached_document(
+        service,
+        config,
+        CacheTestRequest(
+            identity="<stdin>",
+            ir_source_path="<stdin>",
+            from_stdin=True,
+        ),
+    )
+
+    assert result.document.ir is not None, "expected canonical IR from the bridge"
+    document = typ.cast("dict[str, object]", result.document.ir["document"])
+    assert document["path"] == "<stdin>", (
+        "a supplied placeholder-spelled name must reach IR identity"
+    )
+    service.close()

@@ -65,10 +65,13 @@ class CheckInput:
     stream_has_name:
         Whether ``--stdin-filename`` supplied the stream's name. It records
         that the user named the stream, which :attr:`reported_path` cannot:
-        a user may legitimately pass ``--stdin-filename <stdin>``, and the
-        resulting spelling is then indistinguishable from the placeholder a
-        nameless stream gets. Canonical IR records a name only when one was
-        supplied, so the decision reads this flag rather than the spelling.
+        a supplied name may itself be spelled ``<stdin>``, and the resulting
+        spelling is then indistinguishable from the placeholder a nameless
+        stream gets. The CLI currently skips or rejects such a suffix-less
+        filename before extraction, but the flag keeps the decision independent
+        of that validation. Canonical IR records a name only when one was supplied, so
+        the decision reads this flag rather than the spelling. An empty string
+        supplies no name and matches the placeholder fallback.
 
     Examples
     --------

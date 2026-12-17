@@ -21,6 +21,25 @@ const fn source_for_syntax(syntax: ExtractSyntax) -> &'static str {
     }
 }
 
+/// Generate an optional identity component biased toward awkward spellings.
+fn identity_component() -> impl Strategy<Value = Option<String>> {
+    let fixed = prop_oneof![
+        Just(None),
+        Just(Some(String::new())),
+        Just(Some("..".to_owned())),
+        Just(Some("docs\\guide.md".to_owned())),
+        Just(Some("café/文档.md".to_owned())),
+        Just(Some("file:///repo/docs/guide.md".to_owned())),
+        Just(Some("urn:stilyagi:example".to_owned())),
+        Just(Some("<stdin>".to_owned())),
+    ];
+    prop_oneof![
+        fixed,
+        prop::collection::vec(any::<char>(), 0..24)
+            .prop_map(|chars| Some(chars.into_iter().collect::<String>())),
+    ]
+}
+
 #[rstest]
 #[case::markdown(ExtractSyntax::Markdown)]
 #[case::python_docstring(ExtractSyntax::PythonDocstring)]
@@ -163,5 +182,111 @@ proptest! {
             &anonymous_ir.document.content_hash
         );
         prop_assert_ne!(&normalized_ir.line_index, &anonymous_ir.line_index);
+    }
+
+    #[test]
+    fn identity_changes_preserve_ir_for_generated_sources_in_every_syntax(
+        generated in prop::collection::vec(
+            prop_oneof![Just('a'), Just('Z'), Just('é'), Just(' '), Just('.'), Just('-')],
+            0..32,
+        )
+    ) {
+        let body: String = generated.into_iter().collect();
+        let sources = [
+            (
+                ExtractSyntax::Markdown,
+                format!("# Café {body}\r\n\r\nBody {body}\r\n"),
+            ),
+            (
+                ExtractSyntax::PythonDocstring,
+                format!("\"\"\"Module {body}.\"\"\"\n"),
+            ),
+            (
+                ExtractSyntax::RustDocComment,
+                format!("/// Doc comment {body}\npub fn example() {{}}\n"),
+            ),
+        ];
+        for (syntax, source) in &sources {
+            let anonymous = extract_document(source, *syntax)
+                .expect("generated source should extract anonymously");
+            let identified = extract_document_with_source_identity(
+                source,
+                *syntax,
+                SourceIdentity::new(
+                    Some("docs/generated.mdc".to_owned()),
+                    Some("urn:stilyagi:generated".to_owned()),
+                ),
+            )
+            .expect("generated source should extract with identity");
+            let anonymous_ir = anonymous.ir().expect("expected anonymous IR");
+            let identified_ir = identified.ir().expect("expected identified IR");
+
+            prop_assert_eq!(&identified_ir.schema_version, &anonymous_ir.schema_version);
+            prop_assert_eq!(
+                &identified_ir.document.content_hash,
+                &anonymous_ir.document.content_hash
+            );
+            prop_assert_eq!(
+                &identified_ir.document.syntax,
+                &anonymous_ir.document.syntax
+            );
+            prop_assert_eq!(
+                &identified_ir.document.encoding,
+                &anonymous_ir.document.encoding
+            );
+            prop_assert_eq!(
+                &identified_ir.document.natural_language,
+                &anonymous_ir.document.natural_language
+            );
+            prop_assert_eq!(&identified_ir.line_index, &anonymous_ir.line_index);
+            prop_assert_eq!(&identified_ir.regions, &anonymous_ir.regions);
+            prop_assert_eq!(&identified_ir.trees, &anonymous_ir.trees);
+            prop_assert_eq!(&identified_ir.nodes, &anonymous_ir.nodes);
+            prop_assert_eq!(
+                &identified_ir.suppressions,
+                &anonymous_ir.suppressions
+            );
+            prop_assert_eq!(&identified_ir.errors, &anonymous_ir.errors);
+            prop_assert_eq!(&identified_ir.producers, &anonymous_ir.producers);
+            prop_assert_eq!(&identified_ir.metadata, &anonymous_ir.metadata);
+            prop_assert_eq!(
+                identified_ir.document.path.as_deref(),
+                Some("docs/generated.mdc")
+            );
+            prop_assert_eq!(
+                identified_ir.document.uri.as_deref(),
+                Some("urn:stilyagi:generated")
+            );
+        }
+    }
+
+    #[test]
+    fn every_syntax_records_arbitrary_identity_verbatim(
+        path in identity_component(),
+        uri in identity_component(),
+    ) {
+        for syntax in ExtractSyntax::ALL {
+            let identity = SourceIdentity::new(path.clone(), uri.clone());
+            let document = extract_document_with_source_identity(
+                source_for_syntax(syntax),
+                syntax,
+                identity,
+            )
+            .expect("arbitrary identity extraction should succeed for a v1 syntax");
+            let ir = document.ir().expect("expected IR payload for a v1 syntax");
+
+            prop_assert_eq!(
+                ir.document.path.as_deref(),
+                path.as_deref(),
+                "{} extraction must record the generated path verbatim",
+                syntax.as_str()
+            );
+            prop_assert_eq!(
+                ir.document.uri.as_deref(),
+                uri.as_deref(),
+                "{} extraction must record the generated URI verbatim",
+                syntax.as_str()
+            );
+        }
     }
 }

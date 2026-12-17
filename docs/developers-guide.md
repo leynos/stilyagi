@@ -1927,14 +1927,16 @@ a stream named by `--stdin-filename` records that name; an unnamed stream
 records `None` rather than the `<stdin>` diagnostic label, which is exported as
 `cli_io.STDIN_PLACEHOLDER`. The decision reads `CheckInput.stream_has_name`,
 which records whether a name was supplied, rather than comparing the reported
-spelling against the placeholder: the two spellings coincide, so a comparison
-would treat an explicit `--stdin-filename <stdin>` as unnamed. The resolved
-absolute path is never used, and no URI is generated. `CacheExtractionInput`
-carries the value in its own `ir_source_path` field, separate from the
-`reported_identity` that keys the cache, so an unnamed stream can key a request
-while recording no source identity. This mapping is reporting metadata only:
-write authority stays in `fix_execution`, which decides from `resolved_path`,
-`from_stdin`, and the original bytes, never from IR identity.
+spelling against the placeholder: a supplied name may itself be spelled
+`<stdin>`, and a comparison would then treat it as unnamed. The CLI currently
+skips or rejects a suffix-less `--stdin-filename` before extraction, so the two
+spellings only coincide in a unit test of this mapping. The resolved absolute
+path is never used, and no URI is generated. `CacheExtractionInput` carries the
+value in its own `ir_source_path` field, separate from the `reported_identity`
+that keys the cache, so an unnamed stream can key a request while recording no
+source identity. This mapping is reporting metadata only: write authority stays
+in `fix_execution`, which decides from `resolved_path`, `from_stdin`, and the
+original bytes, never from IR identity.
 
 `cache/extraction.py` owns invocation-scoped cache selection. It receives the
 already-resolved per-file configuration, source text, syntax and reported
