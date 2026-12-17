@@ -5,7 +5,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: IN PROGRESS
+Status: COMPLETE (delivered; pull request for review)
 
 Branch:
 `issue-24-add-markdown-extraction-observability-and-ir-consistency-diagnostics`
@@ -211,8 +211,41 @@ force the directory-module decision.
 
 ## Outcomes & retrospective
 
-Pending. To be completed at `EP-M4`, reconciling the deliveries against the
-issue, the coding plan, and the 2.1.1 ExecPlan.
+Delivered. Gate evidence on tip `ada39d44`, run in this worktree:
+
+- `make check-fmt` passed.
+- `make lint` passed in full: ruff, interrogate at 100%, both pylint stages,
+  ambrleaks, the skylos dead-code scan, the duplication gate, `cargo doc` with
+  warnings denied, `cargo clippy` with every restriction lint, and the Whitaker
+  Dylint suite.
+- `make markdownlint` passed with zero issues, including the spelling gate.
+- `make nixie` validated every diagram.
+- `make typecheck` passed.
+- The focused `cargo nextest` run over the three touched crates passed
+  407/409 with every new case green.
+
+One failure is environmental and pre-existing: `stilyagi-extract`'s
+`snapshot_update_e2e::make_update_snapshots_regenerates_stale_snapshots_for_`
+`both_crates` drives `make update-snapshots`, runs a nested Cargo build, and
+exceeds nextest's 180-second per-test budget while the shared compile pool is
+saturated. Running that exact test in a clean worktree at the untouched
+`origin/main` tip (`7aeb6106`) reproduces the same 180-second timeout, so the
+failure is neither caused nor affected by this branch. The recipe aborts the
+Rust suite before the pytest lanes run, so the Python suites were exercised
+through `make lint`'s interrogate and pylint stages and through the focused
+runs rather than a completed `make test`. Hosted pull-request CI, which runs on
+an uncontended runner, is the authority for that test.
+
+Lessons:
+
+- `cargo check` does not exercise Clippy's restriction lints, so a clean
+  check says nothing about `make lint`. Four findings (`single_match_else`,
+  `shadow_reuse`, `too_many_arguments`, `map_unwrap_or`) surfaced only in the
+  real gate.
+- The spelling gate runs inside `markdownlint`, so a single `-ise` spelling
+  fails that target before markdownlint itself starts. `mdtablefix` can
+  re-introduce a Markdown-lint failure by re-wrapping a line that begins with
+  `#`, so any issue reference must be reworded rather than re-wrapped.
 
 ## Context and orientation
 
