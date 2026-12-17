@@ -340,6 +340,20 @@ the ~700-line working estimate.
 - [x] (2026-12-17) `hydrate_ir_json`'s `# Errors` section updated to describe the
       major-scoped schema check and to name `AmbiguousFormat`; it still claimed
       the schema had to "differ from the current version".
+- [x] (2026-12-17) Coverage re-measured over the three crates that own the new
+      code (`cargo llvm-cov nextest -p stilyagi-ir -p stilyagi-markdown
+      -p stilyagi-tree-sitter --all-features --no-fail-fast`; 271/271 pass).
+      Line coverage for the two modules that carried the deficit:
+      `stilyagi-markdown/src/validation.rs` 54.96% → 92.37%,
+      `stilyagi-ir/src/validation/graph.rs` 95.60% → 98.35%. The remaining
+      misses are the `_ =>` arms that route a misrouted finding to
+      `render_unexpected`; they are reachable only from a logic error in the
+      family dispatch, so covering them would mean asserting a bug.
+- [x] (2026-12-17) Clippy's `too-many-lines-threshold = 70` rejected the
+      186-line vocabulary table; splitting it by family
+      (`metadata_/graph_/region_/suppression_findings`) brings every builder
+      under the limit, verified by `cargo clippy ... --all-targets
+      --all-features` with `REAL_EXIT=0` on all four changed crates.
 - [ ] `EP-M4` Remaining gate sequence, in this order, captured with `tee` under
       `/tmp/<action>-stilyagi-<branch>.out`: `make check-fmt`, `make
       typecheck`, `make lint`, `make test`, `make markdownlint`, `make nixie`.
