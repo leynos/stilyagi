@@ -10,7 +10,7 @@ mod node_attrs;
 use std::collections::BTreeMap;
 
 use markdown::mdast::Node;
-use stilyagi_ir::{IrRegion, IrSegment, RegionKind, SegmentOrigin, SyntheticReason};
+use stilyagi_ir::{IrRegion, IrSegment, RegionKind, SegmentOrigin, SourceSpan, SyntheticReason};
 
 use self::node_attrs::{
     blockquote_attrs,
@@ -209,12 +209,7 @@ impl MarkdownIrBuilder<'_> {
             return None;
         };
         let Some(frontmatter_text) = self.source.get(span.byte_start..span.byte_end) else {
-            tracing::debug!(
-                node_kind = node_kind(node),
-                byte_start = span.byte_start,
-                byte_end = span.byte_end,
-                "frontmatter span falls outside the source; skipping region"
-            );
+            report_out_of_source_frontmatter_span(node, span);
             return None;
         };
         let text = frontmatter_text.to_owned();
@@ -341,6 +336,16 @@ fn report_unusable_frontmatter_span(node: &Node) {
             "frontmatter node has no source position; skipping region"
         );
     }
+}
+
+/// Emits a debug event for a frontmatter span that lies outside the source.
+fn report_out_of_source_frontmatter_span(node: &Node, span: SourceSpan) {
+    tracing::debug!(
+        node_kind = node_kind(node),
+        byte_start = span.byte_start,
+        byte_end = span.byte_end,
+        "frontmatter span falls outside the source; skipping region"
+    );
 }
 
 #[cfg(test)]

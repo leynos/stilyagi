@@ -5,7 +5,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: COMPLETE (delivered; pull request for review)
+Status: IN PROGRESS (delivered; pull request in review)
 
 Branch:
 `issue-24-add-markdown-extraction-observability-and-ir-consistency-diagnostics`
@@ -146,10 +146,13 @@ force the directory-module decision.
   skip diagnostics. Committed in `af102377`.
 - [x] (2026-12-16 03:30Z) `EP-M3` boundary verification tests at IR,
   extraction, and extension levels. Committed in `af102377`.
-- [ ] `EP-M4` documentation, ExecPlan updates, gates, and draft pull request.
-  Documentation is written and committed in `af102377`; the full gate run and
-  the pull request remain.
-- [ ] CodeRabbit review clean and pull request merged.
+- [x] (2026-12-17 03:00Z) `EP-M4` documentation, ExecPlan updates, and local
+  gates. Documentation is committed in `af102377`; the gate evidence is
+  recorded above. Draft pull request
+  [#362](https://github.com/leynos/stilyagi/pull/362) is open.
+- [ ] CodeRabbit findings addressed and the pull request merged. The first
+  review pass returned twelve findings across two rounds; the fixes are in
+  progress.
 
 ## Surprises & discoveries
 

@@ -150,8 +150,9 @@ fn parser_panic_message(
 /// written into the IR document.
 ///
 /// This is the public Markdown document boundary. It emits a
-/// `markdown_extraction` span, increments the documents counter, reports any
-/// fatal failure once, and records the outcome of a successful build.
+/// `markdown_extraction` span and delegates to the single reporting point
+/// that counts the attempt, reports any fatal failure once, and records the
+/// outcome of a successful build.
 ///
 /// # Errors
 ///
@@ -164,7 +165,6 @@ fn parser_panic_message(
     fields(syntax = "markdown", source_len = source.len())
 )]
 pub fn markdown_ir_document(source: &str, identity: SourceIdentity) -> Result<IrDocument, Message> {
-    record_document_attempt();
     markdown_ir_document_with_parser(source, identity, |value| {
         to_mdast(value, &markdown_parse_options())
     })
@@ -173,15 +173,17 @@ pub fn markdown_ir_document(source: &str, identity: SourceIdentity) -> Result<Ir
 /// Builds and validates an IR document with an injectable parser.
 ///
 /// The parser seam keeps panic and malformed-AST behaviour testable without
-/// exposing it through the public extraction boundary. Every fatal failure in
-/// the pipeline is reported here, so parse, build, and validation failures
-/// share one reporting point, and a successful build is recorded only after
+/// exposing it through the public extraction boundary. Attempts, fatal
+/// failures, and completed outcomes all report from here, so a failure rate
+/// computed as fatal errors over documents agrees whether the seam or the
+/// public boundary is used. A successful build is recorded only after
 /// validation has passed.
 fn markdown_ir_document_with_parser(
     source: &str,
     identity: SourceIdentity,
     parser: impl FnOnce(&str) -> Result<Node, Message>,
 ) -> Result<IrDocument, Message> {
+    record_document_attempt();
     let source_path = identity
         .path
         .clone()

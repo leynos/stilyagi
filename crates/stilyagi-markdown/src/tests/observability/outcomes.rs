@@ -44,11 +44,14 @@ fn successful_extraction_records_documents_and_outcome() {
         "expected the region count in {events:?}"
     );
     assert!(
-        events.contains("suppression_count=0"),
+        events.contains(&format!(
+            "suppression_count={}",
+            document.suppressions.len()
+        )),
         "expected the suppression count in {events:?}"
     );
     assert!(
-        events.contains("directive_error_count=0"),
+        events.contains(&format!("directive_error_count={}", document.errors.len())),
         "expected the directive error count in {events:?}"
     );
 }

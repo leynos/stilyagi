@@ -82,6 +82,12 @@ impl Recorder for RecordingMetrics {
     }
 }
 
+/// Return the metric name portion of a rendered key.
+fn metric_name(key: &str) -> &str { key.split_once('[').map_or(key, |(name, _labels)| name) }
+
+/// Return the rendered labels of a key as `[a=b,c=d]`, or an empty string.
+fn rendered_labels(key: &str) -> &str { key.split_once('[').map_or("", |(_name, labels)| labels) }
+
 /// Render a metric key and its labels into one lookup string.
 fn metric_key(key: &Key) -> String {
     let labels = key
@@ -146,15 +152,18 @@ impl<T> Observation<T> {
         self.counters.get(name).copied().unwrap_or(0)
     }
 
-    /// Return the total for counters whose key contains every supplied label.
+    /// Return the total for counters that carry exactly the supplied labels.
+    ///
+    /// Values compare for equality rather than as substrings, so `phase=parse`
+    /// cannot match a hypothetical `phase=parse_extra` label.
     pub(super) fn labelled_counter(&self, name: &str, labels: &[(&str, &str)]) -> u64 {
         self.counters
             .iter()
             .filter(|(key, _value)| {
-                key.starts_with(name)
-                    && labels
-                        .iter()
-                        .all(|(label, value)| key.contains(&format!("{label}={value}")))
+                metric_name(key) == name
+                    && labels.iter().all(|(label, value)| {
+                        rendered_labels(key).contains(&format!("{label}={value}"))
+                    })
             })
             .map(|(_key, value)| *value)
             .sum()

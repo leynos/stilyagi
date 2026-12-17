@@ -95,6 +95,11 @@ impl MarkdownIrFailure {
     /// still read `phase=parse`, while their structured phase is
     /// [`MarkdownIrPhase::Build`].
     ///
+    /// # Returns
+    ///
+    /// The `MarkdownIrPhase` that owns the failure's rule identifier, or
+    /// `MarkdownIrPhase::Other` when the identifier is outside the catalogue.
+    ///
     /// # Examples
     ///
     /// ```
@@ -107,12 +112,21 @@ impl MarkdownIrFailure {
     ///     "line index mismatch",
     /// );
     ///
-    /// assert_eq!(failure.phase(), MarkdownIrPhase::Validate);
+    /// assert_eq!(
+    ///     failure.phase(),
+    ///     MarkdownIrPhase::Validate,
+    ///     "an IR metadata rule must classify as the validate phase"
+    /// );
     /// ```
     #[must_use]
     pub fn phase(&self) -> MarkdownIrPhase { MarkdownIrPhase::from_rule_id(&self.rule_id) }
 
     /// Return the stable catalogue category, or `"other"` for an unknown id.
+    ///
+    /// # Returns
+    ///
+    /// The catalogue identifier, which is bounded by construction, or
+    /// `"other"` when the identifier is outside the catalogue.
     ///
     /// # Examples
     ///
@@ -121,7 +135,11 @@ impl MarkdownIrFailure {
     ///
     /// let failure = MarkdownIrFailure::new("stilyagi-markdown", "parser-panic", "panic");
     ///
-    /// assert_eq!(failure.category(), "parser-panic");
+    /// assert_eq!(
+    ///     failure.category(),
+    ///     "parser-panic",
+    ///     "a catalogue rule must be its own category"
+    /// );
     /// ```
     #[must_use]
     pub fn category(&self) -> &'static str { rule_category(&self.rule_id) }

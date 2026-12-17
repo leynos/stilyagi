@@ -15,6 +15,7 @@ use crate::{
     markdown_ir_document,
     markdown_ir_document_with_parser,
     observe::record_fatal_error,
+    parse_markdown_ast,
     validate_ir_consistency,
 };
 
@@ -48,6 +49,19 @@ fn parser_panic_records_parse_phase_and_category() {
         "expected the parser-panic rule id in {:?}",
         observation.events()
     );
+    assert_eq!(
+        fatal_event_count(observation.events()),
+        1,
+        "a single fatal failure must emit exactly one error event, got {:?}",
+        observation.events()
+    );
+}
+
+/// Count the fatal-error events in captured output.
+fn fatal_event_count(events: &str) -> usize {
+    events
+        .matches("markdown extraction failed before IR construction")
+        .count()
 }
 
 #[rstest]
@@ -176,4 +190,34 @@ fn validation_failure_records_validate_phase() {
         "expected the content-hash rule id in {:?}",
         observation.events()
     );
+}
+
+/// A validation failure cannot be provoked through the parser seam.
+///
+/// `IrDocument::empty` derives both `line_index` and `content_hash` from the
+/// same `source` the validator compares against, and the builder can only
+/// return build-phase rules, so every document the seam can construct is
+/// already consistent. This pins that reachability fact: if the seam ever
+/// gains a path to an inconsistent document, the assertion flips and the
+/// caller must route it through the single reporting point instead.
+#[rstest]
+fn the_parser_seam_cannot_reach_a_validation_failure() {
+    let injected = injected_document_ast("# Heading\n\nBody");
+
+    let result = markdown_ir_document_with_parser(
+        "# Heading\n\nBody",
+        SourceIdentity::anonymous(),
+        move |_| Ok(injected),
+    );
+
+    assert!(
+        result.is_ok(),
+        "an injected consistent AST must not reach validation, got {:?}",
+        result.err()
+    );
+}
+
+/// Build an AST for `source` that the builder accepts unchanged.
+fn injected_document_ast(source: &str) -> Node {
+    parse_markdown_ast(source).expect("expected a parseable source")
 }

@@ -12,41 +12,21 @@ import typing as typ
 import pytest
 from stilyagi import engine, model
 
+from tests.support.assertions import assert_with_context
+
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
 
 def _canonical_metadata(document: model.Document) -> cabc.Mapping[str, object]:
-    """Return the canonical IR mapping from one extracted document.
-
-    Parameters
-    ----------
-    document:
-        Extracted document that carries an IR payload.
-
-    Returns
-    -------
-    collections.abc.Mapping[str, object]
-        Decoded canonical IR envelope.
-    """
+    """Return the canonical IR mapping from one extracted document."""
     ir = document.ir
-    assert ir is not None, "expected Markdown IR payload"
-    return ir
+    assert_with_context(ir is not None, "expected Markdown IR payload")
+    return typ.cast("cabc.Mapping[str, object]", ir)
 
 
 def _expected_line_index(source: str) -> list[int]:
-    """Return byte offsets for each line start plus the document end.
-
-    Parameters
-    ----------
-    source:
-        Source text whose UTF-8 bytes are indexed.
-
-    Returns
-    -------
-    list[int]
-        Byte offsets for every line start and the end-of-document offset.
-    """
+    """Return byte offsets for each line start plus the document end."""
     encoded = source.encode("utf-8")
     offsets = [0]
     for offset, byte in enumerate(encoded):
@@ -73,10 +53,16 @@ def test_markdown_ir_metadata_matches_source_bytes(source: str) -> None:
 
     expected_hash = "sha256:" + hashlib.sha256(source.encode("utf-8")).hexdigest()
     document_metadata = metadata.get("document")
-    assert isinstance(document_metadata, dict), "expected document metadata object"
-    assert document_metadata.get("content_hash") == expected_hash, (
-        "content hash mismatch"
+    assert_with_context(
+        isinstance(document_metadata, dict),
+        "expected document metadata object",
     )
-    assert metadata.get("line_index") == _expected_line_index(source), (
-        "line index mismatch"
+    document_metadata = typ.cast("dict[str, object]", document_metadata)
+    assert_with_context(
+        document_metadata.get("content_hash") == expected_hash,
+        "content hash does not match the recomputed source digest",
+    )
+    assert_with_context(
+        metadata.get("line_index") == _expected_line_index(source),
+        "line index does not match the recomputed source line boundaries",
     )

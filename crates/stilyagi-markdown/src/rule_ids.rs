@@ -200,6 +200,35 @@ mod tests {
         }
     }
 
+    /// Guards the direction `every_catalogue_rule_has_a_known_category_and_phase`
+    /// cannot see: an identifier given a phase arm but omitted from `ALL`.
+    ///
+    /// `rule_category` looks an identifier up in `ALL`, so such an identifier
+    /// would classify with a real phase yet collapse to `"other"` as a
+    /// category. The fixed expected length is the drift detector: adding a
+    /// phase arm without adding the identifier to `ALL` leaves the classified
+    /// count above the expected length.
+    #[rstest]
+    fn the_phase_arms_cover_exactly_the_catalogue() {
+        const EXPECTED_CATALOGUE_LEN: usize = 14;
+        const PHASE_PROBES: [&str; EXPECTED_CATALOGUE_LEN] = ALL;
+
+        let classified = PHASE_PROBES
+            .iter()
+            .filter(|rule_id| MarkdownIrPhase::from_rule_id(rule_id) != MarkdownIrPhase::Other)
+            .count();
+
+        assert_eq!(
+            ALL.len(),
+            EXPECTED_CATALOGUE_LEN,
+            "update the probe list and the expected length together"
+        );
+        assert_eq!(
+            classified, EXPECTED_CATALOGUE_LEN,
+            "every catalogue identifier must own exactly one phase arm"
+        );
+    }
+
     #[rstest]
     fn the_catalogue_has_no_duplicate_identifiers() {
         let mut sorted = ALL.to_vec();
