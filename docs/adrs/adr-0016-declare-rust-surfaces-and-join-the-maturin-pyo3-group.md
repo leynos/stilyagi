@@ -10,10 +10,10 @@ Accepted.
 
 ## Context and problem statement
 
-The estate's `dependency-family-contracts` rule (DF-001 to DF-003 and DF-006)
-checks that a repository's recorded dependency relationships are protected by
-its Dependabot configuration. It can only judge a manifest it has been told
-about: a repository that has not declared `language.rust.surfaces` in
+The estate's `dependency-family-contracts` rule[^1] (DF-001 to DF-003 and
+DF-006) checks that a repository's recorded dependency relationships are
+protected by its Dependabot configuration. It can only judge a manifest it has
+been told about: a repository that has not declared `language.rust.surfaces` in
 `.concordat` is read at its root only, and a nested `Cargo.toml` that declares
 a package some relationship names is reported as DF-006 indeterminate — a
 failure, because the rule fails closed rather than reading missing evidence as
@@ -41,7 +41,7 @@ neither is answered by copying another repository's file:
   declaration the audit ignores is worse than none.
 - Declaring surfaces must not silently widen other rules.
   `rust-makefile-baseline`, `rust-build-defaults` and
-  `rust-dev-build-footprint` judge a surface as a build root, and a member
+  `rust-dev-build-footprint` judge a surface as a build root[^3], and a member
   crate is not one.
 - A dependency relationship that applies and is unprotected is a real finding.
   Suppressing it with an exception, or writing a speculative ceiling, would
@@ -63,7 +63,7 @@ leaves the declaration and the workspace free to diverge.
 the build produces, and a contract test can hold it to the workspace's
 `members` globs. Declaring a member whose manifest carries no `[profile]` table
 is a scope decision rather than a finding: Concordat stamps each surface with
-`build_root` and the development-build and Makefile rules judge only build
+`build_root`[^2] and the development-build and Makefile rules judge only build
 roots, so no gate is demanded of a nested crate.
 
 **Record a reviewed exception for `maturin-pyo3`.** The schema supports it, and
@@ -96,9 +96,9 @@ needed the older Concordat the audit actually ran: at `2a10f37` this checkout
 reports DF-006 for `sha2` and for `pyo3`, and declaring the root surface alone
 clears both.
 
-The tuple is repaired by joining both members to one `maturin-pyo3` group, with
-the plain entry for each ecosystem ignoring its group member so the pair is
-handled once. `pytest` and `pytest-bdd` also form a recorded tuple and apply
+The tuple is repaired by joining both members to one `maturin-pyo3` group[^4],
+with the plain entry for each ecosystem ignoring its group member so the pair
+is handled once. `pytest` and `pytest-bdd` also form a recorded tuple and apply
 here, but `pytest-bdd>=9.0.0,<10.0.0` is an explicit ceiling, which the rule
 accepts, so no change was needed. The locked `pytest-bdd` is `9.0.0`, which is
 below the `9.0.1` the relationship records as ending its incompatibility, so
@@ -178,14 +178,14 @@ the mechanism named above — the `maturin-pyo3` group for the first, and the
 
 ## References
 
-- The Concordat
-  [`dependency-family-contracts`](https://github.com/leynos/concordat/tree/main/platform-standards/canon/lint-rules/dependency-family-contracts)
-  rule package records the checks, the exception schema, and the relationship
-  data.
-- The
-  [Concordat design](https://github.com/leynos/concordat/blob/main/docs/concordat-design.md)
-  document gives the `.concordat` schema and the `build_root` distinction.
-- [ADR 0011](adr-0011-pinned-nightly-and-build-standard.md) records the build
-  standard that a declared nested surface does not acquire.
-- [ADR 0002](adr-0002-ratify-the-packaging-boundary.md) records the in-process
-  PyO3 plus maturin packaging boundary the tuple serves.
+[^1]: The Concordat
+    [`dependency-family-contracts`](https://github.com/leynos/concordat/tree/main/platform-standards/canon/lint-rules/dependency-family-contracts)
+    rule package records the checks, the exception schema, and the relationship
+    data.
+[^2]: The
+    [Concordat design](https://github.com/leynos/concordat/blob/main/docs/concordat-design.md)
+    document gives the `.concordat` schema and the `build_root` distinction.
+[^3]: [ADR 0011](adr-0011-pinned-nightly-and-build-standard.md) records the
+    build standard that a declared nested surface does not acquire.
+[^4]: [ADR 0002](adr-0002-ratify-the-packaging-boundary.md) records the
+    in-process PyO3 plus maturin packaging boundary the tuple serves.

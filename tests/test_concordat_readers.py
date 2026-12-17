@@ -25,6 +25,7 @@ from tests.support.concordat_manifest import (
     read_declared_surfaces,
 )
 from tests.support.concordat_workspace import (
+    declares,
     workspace_member_manifests,
 )
 from tests.support.errors import ReadingError
@@ -213,7 +214,7 @@ def test_a_chained_path_dependency_is_included(tmp_path: Path) -> None:
     ):
         directory = tmp_path / name
         directory.mkdir(parents=True)
-        package = name.rsplit("/", maxsplit=1)[-1]
+        package = directory.name
         (directory / "Cargo.toml").write_text(
             f'[package]\nname = "{package}"\nversion = "0.0.0"\n\n{body}',
             encoding="utf-8",
@@ -245,3 +246,90 @@ def test_an_unreadable_member_names_its_file(tmp_path: Path) -> None:
     with pytest.raises(ReadingError) as raised:
         workspace_member_manifests(tmp_path)
     assert raised.value.path == str(alpha / "Cargo.toml"), raised.value
+
+
+def test_an_inherited_path_dependency_is_included(tmp_path: Path) -> None:
+    """A path declared through `[workspace.dependencies]` is followed.
+
+    A member may borrow the root's dependency definition with
+    `extra.workspace = true`. Cargo still builds the crate that entry names, so
+    the reading has to resolve the inherited definition before reading its
+    path; a member-only reading would discard it.
+    """
+    alpha = tmp_path / "crates" / "alpha"
+    alpha.mkdir(parents=True)
+    (alpha / "Cargo.toml").write_text(
+        '[package]\nname = "alpha"\nversion = "0.0.0"\n\n'
+        "[dependencies]\nextra = { workspace = true }\n",
+        encoding="utf-8",
+    )
+    extra = tmp_path / "extra"
+    extra.mkdir()
+    (extra / "Cargo.toml").write_text(
+        '[package]\nname = "extra"\nversion = "0.0.0"\n', encoding="utf-8"
+    )
+    (tmp_path / "Cargo.toml").write_text(
+        '[workspace]\nmembers = ["crates/*"]\n\n'
+        '[workspace.dependencies]\nextra = { path = "extra" }\n',
+        encoding="utf-8",
+    )
+
+    assert workspace_member_manifests(tmp_path) == (
+        "crates/alpha/Cargo.toml",
+        "extra/Cargo.toml",
+    ), "an inherited path dependency names a crate Cargo builds"
+
+
+def test_a_target_specific_path_dependency_is_included(tmp_path: Path) -> None:
+    """A path declared under `[target.<cfg>]` is followed.
+
+    Cargo reads dependency tables beneath `target` as well as at the manifest
+    root, so a crate reached only through a target-specific table is still
+    built and still needs declaring.
+    """
+    alpha = tmp_path / "crates" / "alpha"
+    alpha.mkdir(parents=True)
+    (alpha / "Cargo.toml").write_text(
+        '[package]\nname = "alpha"\nversion = "0.0.0"\n\n'
+        "[target.'cfg(unix)'.dependencies]\nextra = { path = \"../../extra\" }\n",
+        encoding="utf-8",
+    )
+    extra = tmp_path / "extra"
+    extra.mkdir()
+    (extra / "Cargo.toml").write_text(
+        '[package]\nname = "extra"\nversion = "0.0.0"\n', encoding="utf-8"
+    )
+    (tmp_path / "Cargo.toml").write_text(
+        '[workspace]\nmembers = ["crates/*"]\n', encoding="utf-8"
+    )
+
+    assert workspace_member_manifests(tmp_path) == (
+        "crates/alpha/Cargo.toml",
+        "extra/Cargo.toml",
+    ), "a target-specific path dependency is still a member"
+
+
+def test_declares_resolves_a_renamed_package(tmp_path: Path) -> None:
+    """A `package =` rename is reported by its published name.
+
+    The relationship data names published packages, so a dependency keyed
+    `bindings` but published as `pyo3` has to answer to `pyo3`; otherwise a
+    contract would report the crate as not declaring a member it does declare.
+    """
+    crates = tmp_path / "crates" / "alpha"
+    crates.mkdir(parents=True)
+    (crates / "Cargo.toml").write_text(
+        '[package]\nname = "alpha"\nversion = "0.0.0"\n\n'
+        '[dependencies]\nbindings = { package = "pyo3", version = "0.30" }\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "Cargo.toml").write_text(
+        "[workspace]\nmembers = []\n", encoding="utf-8"
+    )
+
+    assert declares(tmp_path, "crates/alpha/Cargo.toml", "pyo3") is True, (
+        "a renamed dependency is still a declaration of its published package"
+    )
+    assert declares(tmp_path, "crates/alpha/Cargo.toml", "bindings") is False, (
+        "the dependency key is not the published package name"
+    )

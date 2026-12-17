@@ -33,6 +33,7 @@ from tests.support.dependabot_config import (
     entry_takes_member,
     glob_match,
     group_names,
+    group_patterns,
     ignored_names,
     joined_multi_group,
     multi_group_names,
@@ -192,24 +193,29 @@ def test_the_plain_entry_ignores_the_group_member(member: str) -> None:
 
 @pytest.mark.parametrize("member", PAIR)
 def test_the_ignore_covers_every_update(member: str) -> None:
-    """An `ignore` limited to `update-types` leaves the rest reaching the catch-all.
+    """An `ignore` qualified by `update-types` or `versions` leaves the rest loose.
 
-    The rule must be unqualified so no update type slips past it and raises a
-    second pull request for a member the group already handles.
+    The rule must be unqualified so no update slips past it and raises a second
+    pull request for a member the group already handles. Only rules naming the
+    member are judged: a qualified rule for some other dependency says nothing
+    about this one, and counting it would fail the contract for an innocent
+    entry.
     """
     holder = _group_entry_for(member)
-    limited = [
+    qualified = [
         rule
         for entry in _plain_entries_covering(holder, member)
         if member in ignored_names(entry)
         for rule in _ignore_rules(entry)
-        if "update-types" in rule
+        if rule.get("dependency-name") == member
+        and ("update-types" in rule or "versions" in rule)
     ]
-    assert not limited, (
+    assert not qualified, (
         f"the {holder.get('package-ecosystem')} entry's ignore rule for "
-        f"{member!r} is limited to update-types "
-        f"{[rule['update-types'] for rule in limited]}; an unqualified ignore is "
-        f"needed so the catch-all never takes the member again"
+        f"{member!r} is qualified by "
+        f"{[sorted(set(rule) - {'dependency-name'}) for rule in qualified]}; an "
+        f"unqualified ignore is needed so the catch-all never takes the member "
+        f"again"
     )
 
 
@@ -282,15 +288,25 @@ def test_the_rstest_bdd_family_precedes_the_catch_all() -> None:
     leaves ungrouped, so the family needs its own narrow group ahead of it —
     DF-001 for a family, whose repair is exactly this.
     """
-    names = [
-        list(group_names(entry)) for entry in ecosystem_entries(_entries(), "cargo")
+    entries = [
+        entry
+        for entry in ecosystem_entries(_entries(), "cargo")
+        if "rstest-bdd" in group_names(entry)
     ]
-    holding = [entry for entry in names if "rstest-bdd" in entry]
-    assert holding, "no cargo entry declares an rstest-bdd group"
-    for entry in holding:
-        assert entry.index("rstest-bdd") < entry.index(CATCH_ALL), (
-            f"rstest-bdd is listed after the catch-all in {entry}, so the "
+    assert entries, "no cargo entry declares an rstest-bdd group"
+    for entry in entries:
+        names = list(group_names(entry))
+        assert names.index("rstest-bdd") < names.index(CATCH_ALL), (
+            f"rstest-bdd is listed after the catch-all in {names}, so the "
             f"catch-all takes the family first"
+        )
+        # The group's name does not select anything: Dependabot matches the
+        # patterns. A group called `rstest-bdd` whose patterns miss the family
+        # would leave it ungrouped, so the selection is asserted too.
+        patterns = group_patterns(entry, "rstest-bdd")
+        assert any(glob_match(pattern, "rstest-bdd-macros") for pattern in patterns), (
+            f"the rstest-bdd group's patterns {patterns} do not select "
+            f"'rstest-bdd-macros', so the name alone groups nothing"
         )
 
 
