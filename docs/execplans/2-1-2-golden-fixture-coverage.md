@@ -1271,6 +1271,13 @@ mirroring `supported_syntaxes`. No new external crate dependency is expected.
     from adjacent string arguments. Explicit construction suffices without
     the unused `From<&str>` conversion.
 
+  Slice 2.1.3 added the `suppression-directives.md.fixture` case in `943f1ad1`.
+  It constructs another `ExpectedText` and calls the existing
+  `read_corpus_fixture` through the round-trip test. Slice 2.1.4 updated that
+  case's snapshot in `b9bcb35a` without adding a reader or another expected
+  value. Both slices exercised the existing Markdown walk. Neither added an
+  emission hook or a second `SourceTextCursor` construction site.
+
   Date/Author: 2026-12-16, Codex.
 
 [^1]: [Issue #32](https://github.com/leynos/stilyagi/issues/32).
