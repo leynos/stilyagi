@@ -36,8 +36,9 @@ from tests.support.dependabot_config import (
 from tests.support.dependabot_groups import (
     entry_patterns,
     entry_takes_member,
+    glob_match,
     grouped_member_entries,
-    ignored_names,
+    ignores_member,
     joined_multi_group,
 )
 
@@ -178,7 +179,7 @@ def test_the_plain_entry_ignores_the_group_member(member: str) -> None:
     ignoring = [
         entry
         for entry in _plain_entries_covering(holder, member)
-        if member in ignored_names(entry)
+        if ignores_member(entry, member)
     ]
     assert ignoring, (
         f"no {holder.get('package-ecosystem')} entry covering "
@@ -202,9 +203,10 @@ def test_the_ignore_covers_every_update(member: str) -> None:
     qualified = [
         rule
         for entry in _plain_entries_covering(holder, member)
-        if member in ignored_names(entry)
+        if ignores_member(entry, member)
         for rule in _ignore_rules(entry)
-        if rule.get("dependency-name") == member
+        if isinstance(rule.get("dependency-name"), str)
+        and glob_match(str(rule["dependency-name"]), member)
         and ("update-types" in rule or "versions" in rule)
     ]
     assert not qualified, (
@@ -334,3 +336,36 @@ def test_a_grouped_member_must_not_also_be_ignored(
     """
     grouped = grouped_member_entries([entry], "pyo3")
     assert (grouped == [entry]) is expected, why
+
+
+@pytest.mark.parametrize(
+    ("rule", "expected", "why"),
+    [
+        pytest.param("pyo3", True, "a literal ignore names the member", id="literal"),
+        pytest.param("pyo3*", True, "a wildcard ignore covers it too", id="wildcard"),
+        pytest.param("PyO3", True, "matching is case-insensitive", id="case"),
+        pytest.param(
+            "pyo3-ffi", False, "another package is not the member", id="other"
+        ),
+        pytest.param(
+            "mat*", False, "an unrelated wildcard does not match", id="unrelated"
+        ),
+    ],
+)
+def test_an_ignore_rule_matches_dependabot_wildcards(
+    *, rule: str, expected: bool, why: str
+) -> None:
+    """`dependency-name` accepts `*`, so a literal comparison under-reports.
+
+    Dependabot's options reference says the `ignore` option's `dependency-name`
+    supports `*`. A grouped entry whose ignore is written `pyo3*` drops every
+    pyo3 update; a contract that compared the string literally would credit
+    that entry as protecting the member, and the pair assertions would pass on
+    a configuration where the member receives no grouped updates at all.
+    """
+    entry: dict[str, object] = {
+        "multi-ecosystem-group": PAIR_GROUP,
+        "patterns": ["pyo3"],
+        "ignore": [{"dependency-name": rule}],
+    }
+    assert (entry not in grouped_member_entries([entry], "pyo3")) is expected, why

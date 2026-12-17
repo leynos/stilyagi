@@ -19,6 +19,9 @@ from tests.support.errors import ReadingError
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
+#: The update types Dependabot admits when a group omits `update-types`.
+_EVERY_UPDATE_TYPE: typ.Final[frozenset[str]] = frozenset({"major", "minor", "patch"})
+
 
 def joined_multi_group(entry: dict[str, object]) -> str | None:
     """Return the multi-ecosystem group an `updates` entry joins.
@@ -233,6 +236,33 @@ def ignored_names(
     )
 
 
+def ignores_member(
+    entry: dict[str, object], member: str, *, path: str = DEPENDABOT_NAME
+) -> bool:
+    """Return whether an entry's `ignore` rules drop *member*.
+
+    Dependabot's `dependency-name` accepts the same `*` wildcard the group
+    patterns do, so a literal comparison would miss a rule written `pyo3*` and
+    credit an entry that never updates the member. The reading is shared with
+    the group patterns so both treat a name the same way.
+
+    Parameters
+    ----------
+    entry:
+        One `updates` entry.
+    member:
+        The published package name to test.
+    path:
+        The file's name, for refusals.
+
+    Returns
+    -------
+    bool
+        Whether any `ignore` rule matches the member.
+    """
+    return any(glob_match(rule, member) for rule in ignored_names(entry, path=path))
+
+
 def _ignored_name(rule: object, *, reader: str, path: str) -> str:
     """Return the `dependency-name` one `ignore` rule names."""
     table = mapping(rule, label="an ignore rule", reader=reader, path=path)
@@ -275,7 +305,7 @@ def grouped_member_entries(
         for entry in entries
         if joined_multi_group(entry) is not None
         and entry_takes_member(entry, member, path=path)
-        and member not in ignored_names(entry, path=path)
+        and not ignores_member(entry, member, path=path)
     ]
 
 
@@ -321,5 +351,6 @@ __all__ = [
     "group_patterns",
     "grouped_member_entries",
     "ignored_names",
+    "ignores_member",
     "joined_multi_group",
 ]

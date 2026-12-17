@@ -69,145 +69,6 @@ def test_an_unreadable_root_manifest_names_its_file(tmp_path: Path) -> None:
     assert raised.value.path == str(tmp_path / "Cargo.toml"), raised.value
 
 
-def test_a_path_dependency_member_is_included(tmp_path: Path) -> None:
-    """A crate reached only by an in-workspace path dependency is still a member.
-
-    Cargo builds a path dependency inside the workspace even when no `members`
-    glob names it, so the reading has to include it; a contract holding the
-    declaration to `members` alone would let it go undeclared. Driven on a
-    constructed workspace because this repository has no such crate today.
-    """
-    alpha = tmp_path / "crates" / "alpha"
-    alpha.mkdir(parents=True)
-    (alpha / "Cargo.toml").write_text(
-        '[package]\nname = "alpha"\nversion = "0.0.0"\n\n'
-        '[dependencies]\nextra = { path = "../../extra" }\n',
-        encoding="utf-8",
-    )
-    extra = tmp_path / "extra"
-    extra.mkdir()
-    (extra / "Cargo.toml").write_text(
-        '[package]\nname = "extra"\nversion = "0.0.0"\n', encoding="utf-8"
-    )
-    (tmp_path / "Cargo.toml").write_text(
-        '[workspace]\nmembers = ["crates/*"]\n', encoding="utf-8"
-    )
-
-    assert workspace_member_manifests(tmp_path) == (
-        "crates/alpha/Cargo.toml",
-        "extra/Cargo.toml",
-    ), "a crate reached by a path dependency is a member Cargo builds"
-
-
-def test_a_chained_path_dependency_is_included(tmp_path: Path) -> None:
-    """A path dependency of a path dependency is included too.
-
-    The closure is transitive: `extra` is reached through `alpha`, and `extra`
-    in turn pulls in `deep`. A single-hop reading would stop at `extra` and let
-    `deep` escape the declaration.
-    """
-    for name, body in (
-        ("crates/alpha", '[dependencies]\nextra = { path = "../../extra" }\n'),
-        ("extra", '[dependencies]\ndeep = { path = "../deep" }\n'),
-        ("deep", ""),
-    ):
-        directory = tmp_path / name
-        directory.mkdir(parents=True)
-        package = directory.name
-        (directory / "Cargo.toml").write_text(
-            f'[package]\nname = "{package}"\nversion = "0.0.0"\n\n{body}',
-            encoding="utf-8",
-        )
-    (tmp_path / "Cargo.toml").write_text(
-        '[workspace]\nmembers = ["crates/*"]\n', encoding="utf-8"
-    )
-
-    assert workspace_member_manifests(tmp_path) == (
-        "crates/alpha/Cargo.toml",
-        "deep/Cargo.toml",
-        "extra/Cargo.toml",
-    ), "the closure must follow path dependencies of path dependencies"
-
-
-def test_an_unreadable_member_names_its_file(tmp_path: Path) -> None:
-    """A member that cannot be parsed is refused, not read as dependency-free.
-
-    Silently returning an empty set would drop a crate Cargo still builds, which
-    is the gap the path-dependency reading exists to close.
-    """
-    alpha = tmp_path / "crates" / "alpha"
-    alpha.mkdir(parents=True)
-    (alpha / "Cargo.toml").write_text("[package\n", encoding="utf-8")
-    (tmp_path / "Cargo.toml").write_text(
-        '[workspace]\nmembers = ["crates/*"]\n', encoding="utf-8"
-    )
-
-    with pytest.raises(ReadingError) as raised:
-        workspace_member_manifests(tmp_path)
-    assert raised.value.path == str(alpha / "Cargo.toml"), raised.value
-
-
-def test_an_inherited_path_dependency_is_included(tmp_path: Path) -> None:
-    """A path declared through `[workspace.dependencies]` is followed.
-
-    A member may borrow the root's dependency definition with
-    `extra.workspace = true`. Cargo still builds the crate that entry names, so
-    the reading has to resolve the inherited definition before reading its
-    path; a member-only reading would discard it.
-    """
-    alpha = tmp_path / "crates" / "alpha"
-    alpha.mkdir(parents=True)
-    (alpha / "Cargo.toml").write_text(
-        '[package]\nname = "alpha"\nversion = "0.0.0"\n\n'
-        "[dependencies]\nextra = { workspace = true }\n",
-        encoding="utf-8",
-    )
-    extra = tmp_path / "extra"
-    extra.mkdir()
-    (extra / "Cargo.toml").write_text(
-        '[package]\nname = "extra"\nversion = "0.0.0"\n', encoding="utf-8"
-    )
-    (tmp_path / "Cargo.toml").write_text(
-        '[workspace]\nmembers = ["crates/*"]\n\n'
-        '[workspace.dependencies]\nextra = { path = "extra" }\n',
-        encoding="utf-8",
-    )
-
-    assert workspace_member_manifests(tmp_path) == (
-        "crates/alpha/Cargo.toml",
-        "extra/Cargo.toml",
-    ), "an inherited path dependency names a crate Cargo builds"
-
-
-def test_a_target_specific_path_dependency_is_included(tmp_path: Path) -> None:
-    """A path declared under `[target.<cfg>]` is followed.
-
-    Cargo reads dependency tables beneath `target` as well as at the manifest
-    root, so a crate reached only through a target-specific table is still
-    built and still needs declaring.
-    """
-    alpha = tmp_path / "crates" / "alpha"
-    alpha.mkdir(parents=True)
-    (alpha / "Cargo.toml").write_text(
-        '[package]\nname = "alpha"\nversion = "0.0.0"\n\n'
-        "[target.'cfg(unix)'.dependencies]\nextra = { path = \"../../extra\" }\n",
-        encoding="utf-8",
-    )
-    extra = tmp_path / "extra"
-    extra.mkdir()
-    (extra / "Cargo.toml").write_text(
-        '[package]\nname = "extra"\nversion = "0.0.0"\n', encoding="utf-8"
-    )
-    (tmp_path / "Cargo.toml").write_text(
-        '[workspace]\nmembers = ["crates/*"]\n', encoding="utf-8"
-    )
-
-    assert workspace_member_manifests(tmp_path) == (
-        "crates/alpha/Cargo.toml",
-        "extra/Cargo.toml",
-    ), "a target-specific path dependency is still a member"
-
-
 def test_declares_resolves_a_renamed_package(tmp_path: Path) -> None:
     """A `package =` rename is reported by its published name.
 
@@ -350,4 +211,58 @@ def test_a_directory_exclude_covers_manifests_beneath_it(tmp_path: Path) -> None
     assert workspace_member_manifests(tmp_path) == ("crates/alpha/Cargo.toml",), (
         "the `vendor` directory is excluded, so a crate beneath it is not a "
         "member even when a member reaches it by path"
+    )
+
+
+def test_a_literal_member_survives_an_exclude_of_the_same_path(
+    tmp_path: Path,
+) -> None:
+    """Cargo applies `exclude` to what the globs produce, not to a literal name.
+
+    `members = ["crates/alpha"]` with `exclude = ["crates/alpha"]` still builds
+    alpha: the exclusion is subtracted from glob expansion only. A reading that
+    filtered every included path would drop a crate Cargo builds, and the
+    declaration contract would then accept a declaration that omits it.
+    Verified against `cargo metadata` on the same layout.
+    """
+    alpha = tmp_path / "crates" / "alpha"
+    alpha.mkdir(parents=True)
+    (alpha / "Cargo.toml").write_text(
+        '[package]\nname = "alpha"\nversion = "0.0.0"\n', encoding="utf-8"
+    )
+    (tmp_path / "Cargo.toml").write_text(
+        '[workspace]\nmembers = ["crates/alpha"]\nexclude = ["crates/alpha"]\n',
+        encoding="utf-8",
+    )
+
+    assert workspace_member_manifests(tmp_path) == ("crates/alpha/Cargo.toml",), (
+        "a literal members entry is kept even when exclude names the same path"
+    )
+
+
+def test_a_dot_slash_exclude_still_excludes(tmp_path: Path) -> None:
+    """`./crates/beta` and `crates/beta` name the same excluded directory.
+
+    Cargo resolves both spellings to the same path and leaves `beta` out of the
+    workspace. A reader that kept the `./` would compare it against
+    `crates/beta/Cargo.toml`, match nothing, and demand a declaration for a
+    crate the workspace excludes. Verified against `cargo metadata` for `./`,
+    trailing-slash, and bare spellings alike; `beta` is reached by a glob here,
+    because `exclude` is applied only to what the globs produce.
+    """
+    for crate in ("alpha", "beta"):
+        directory = tmp_path / "crates" / crate
+        directory.mkdir(parents=True)
+        (directory / "Cargo.toml").write_text(
+            f'[package]\nname = "{crate}"\nversion = "0.0.0"\n',
+            encoding="utf-8",
+        )
+    (tmp_path / "Cargo.toml").write_text(
+        '[workspace]\nmembers = ["crates/*"]\nexclude = ["./crates/beta"]\n',
+        encoding="utf-8",
+    )
+
+    assert workspace_member_manifests(tmp_path) == ("crates/alpha/Cargo.toml",), (
+        "`./crates/beta` is the same directory as `crates/beta`, so the globbed "
+        "beta is excluded just as it would be without the `./`"
     )

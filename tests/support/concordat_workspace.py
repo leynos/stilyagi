@@ -14,12 +14,11 @@ on top of it, so a broken reading must not look like compliance.
 Run via `make test`.
 """
 
-import tomllib
 import typing as typ
+from pathlib import PurePosixPath
 
+from tests.support.concordat_dependencies import _manifest_path_members, parse_manifest
 from tests.support.concordat_documents import mapping, strings
-from tests.support.concordat_manifest import DEPENDENCY_SECTIONS
-from tests.support.errors import ReadingError
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -80,7 +79,7 @@ def workspace_member_manifests(root: Path) -> tuple[str, ...]:
     """
     reader = "workspace_member_manifests"
     manifest_path = root / "Cargo.toml"
-    manifest = _parse_manifest(manifest_path, reader=reader)
+    manifest = parse_manifest(manifest_path, reader=reader)
     workspace = mapping(
         manifest.get("workspace") or {},
         label="workspace",
@@ -103,16 +102,18 @@ def workspace_member_manifests(root: Path) -> tuple[str, ...]:
         root, members, exclude, is_package="package" in manifest
     )
     governed = _close_over_path_dependencies(root, seed, excluded_prefixes)
-    # The root manifest is a declared surface in its own right, not a member,
-    # so it is dropped from the member list after seeding the traversal.
-    # `exclude` is enforced again here because a path dependency may reach a
-    # crate the workspace excludes.
+    # A path dependency may reach a crate whose own directory `exclude` names,
+    # so the boundary is applied once more here. A literal `members` entry is
+    # kept: Cargo applies `exclude` only to what the globs produce.
     return tuple(
         sorted(
             path
             for path in governed
             if path != "Cargo.toml"
-            and not any(_is_excluded(path, prefix) for prefix in excluded_prefixes)
+            and (
+                path in _literal_member_manifests(root, members)
+                or not any(_is_excluded(path, prefix) for prefix in excluded_prefixes)
+            )
         )
     )
 
@@ -147,14 +148,24 @@ def _seed_members(
     tuple[set[str], frozenset[str]]
         The member manifests to traverse from, and the excluded prefixes.
     """
-    included = {path for pattern in members for path in _expand_glob(root, pattern)}
+    # Cargo applies `exclude` to the paths its globs produce, not to a path
+    # the `members` list names literally: `members = ["crates/alpha"]` with
+    # `exclude = ["crates/alpha"]` still builds alpha. The two are therefore
+    # expanded separately, and only the globbed paths are filtered.
+    literal = _literal_member_manifests(root, members)
+    globbed = {
+        path
+        for pattern in members
+        if not _is_literal_pattern(pattern)
+        for path in _expand_glob(root, pattern)
+    }
     # Cargo's `exclude` names directories as well as manifests: `vendor` removes
     # every crate beneath it, and a directory with no `Cargo.toml` of its own
     # would otherwise contribute no exact manifest to subtract.
     prefixes = frozenset(_excluded_prefix(pattern) for pattern in exclude)
-    seed = {
+    seed = set(literal) | {
         path
-        for path in included
+        for path in globbed
         if not any(_is_excluded(path, prefix) for prefix in prefixes)
     }
     # A manifest that is both `[package]` and `[workspace]` is itself a crate
@@ -164,8 +175,60 @@ def _seed_members(
     return seed, prefixes
 
 
+def _is_literal_pattern(pattern: str) -> bool:
+    """Return whether a `members` pattern names one directory, not a glob.
+
+    Cargo treats a `members` entry containing a glob character as a pattern and
+    every other entry as a literal path, and applies `exclude` only to what the
+    patterns produce. The distinction decides whether an exclusion may remove
+    the entry, so it is made on the same rule Cargo uses.
+
+    Returns
+    -------
+    bool
+        Whether the entry is a literal path rather than a glob.
+    """
+    return not any(character in pattern for character in "*?[")
+
+
+def _literal_member_manifests(
+    root: Path, members: cabc.Iterable[str]
+) -> frozenset[str]:
+    """Return the manifests the `members` list names literally.
+
+    Returns
+    -------
+    frozenset[str]
+        The named manifests that exist in the checkout, repository-relative.
+    """
+    repository = root.resolve()
+    found = set()
+    for pattern in members:
+        if not _is_literal_pattern(pattern):
+            continue
+        candidate = root / pattern
+        manifest = (
+            candidate if candidate.name == "Cargo.toml" else candidate / "Cargo.toml"
+        )
+        if manifest.is_file() and manifest.resolve().is_relative_to(repository):
+            found.add(manifest.relative_to(repository).as_posix())
+    return frozenset(found)
+
+
 def _excluded_prefix(pattern: str) -> str:
-    """Return the repository-relative directory prefix one exclude names."""
+    """Return the directory prefix one exclude names, as a comparable path.
+
+    Cargo accepts `./vendor`, `vendor/` and `vendor` as the same directory. The
+    spelling is preserved rather than rewritten, because `_is_excluded` compares
+    the two as paths and `PurePosixPath` normalizes `./` on its own; rewriting it
+    here would be a second implementation of the same rule. An empty result
+    means the pattern names the root, which excludes nothing.
+
+    Returns
+    -------
+    str
+        The prefix; empty when the pattern names the root.
+    """
     trimmed = pattern.strip("/")
     return trimmed if trimmed and trimmed != "." else ""
 
@@ -174,7 +237,7 @@ def _is_excluded(path: str, prefix: str) -> bool:
     """Return whether a manifest path lies at or beneath an excluded prefix."""
     if not prefix:
         return False
-    return path == prefix or path.startswith(prefix + "/")
+    return PurePosixPath(path).is_relative_to(prefix)
 
 
 def _close_over_path_dependencies(
@@ -217,16 +280,6 @@ def _close_over_path_dependencies(
     return _close_over_path_dependencies(root, governed | reached, excluded)
 
 
-def _parse_manifest(manifest_path: Path, *, reader: str) -> dict[str, object]:
-    """Return one manifest parsed as TOML, naming the file on failure."""
-    try:
-        parsed = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
-        message = f"{manifest_path} could not be read as TOML: {error}"
-        raise ReadingError(message, reader=reader, path=str(manifest_path)) from error
-    return parsed
-
-
 def _path_members(root: Path, manifests: cabc.Iterable[str]) -> set[str]:
     """Return manifests reached by an in-workspace path dependency.
 
@@ -252,144 +305,6 @@ def _path_members(root: Path, manifests: cabc.Iterable[str]) -> set[str]:
     for manifest in manifests:
         found.update(_manifest_path_members(repository, root, manifest))
     return found
-
-
-def _section_table(parsed: dict[str, object], section: str) -> dict[str, object]:
-    """Return one dependency table, or an empty mapping when it is absent.
-
-    Parameters
-    ----------
-    parsed:
-        A decoded Cargo manifest.
-    section:
-        The dependency section to read.
-
-    Returns
-    -------
-    dict[str, object]
-        The table; empty when the manifest declares no such section.
-    """
-    table = parsed.get(section)
-    return table if isinstance(table, dict) else {}
-
-
-def _dependency_tables(parsed: dict[str, object]) -> list[dict[str, object]]:
-    """Return every dependency table, including target-specific ones.
-
-    Cargo reads `[dependencies]`, `[dev-dependencies]` and `[build-dependencies]`
-    both at the manifest root and beneath `[target.<cfg>.…]`. A path dependency
-    declared only under a target still makes the crate a member, so a reading
-    that saw only the root tables would let it escape the declaration.
-
-    Parameters
-    ----------
-    parsed:
-        A decoded Cargo manifest.
-
-    Returns
-    -------
-    list[dict[str, object]]
-        Every dependency table that present in the manifest.
-    """
-    tables = [_section_table(parsed, section) for section in DEPENDENCY_SECTIONS]
-    for target in _section_table(parsed, "target").values():
-        tables.extend(
-            _section_table(target, section)
-            for section in DEPENDENCY_SECTIONS
-            if isinstance(target, dict)
-        )
-    return [table for table in tables if table]
-
-
-def _workspace_dependencies(root: Path) -> dict[str, object]:
-    """Return the root's `[workspace.dependencies]` table, or an empty mapping."""
-    parsed = _parse_manifest(root / "Cargo.toml", reader="workspace_member_manifests")
-    return _section_table(_section_table(parsed, "workspace"), "dependencies")
-
-
-def _resolved_dependency(
-    value: object, key: str, inherited: dict[str, object]
-) -> tuple[dict[str, object], bool]:
-    """Return a dependency's definition and whether it came from the workspace.
-
-    A member may write `extra.workspace = true`, which borrows the root's
-    `[workspace.dependencies]` entry. Following that entry is what lets the
-    reading see an inherited dependency's path, and the flag tells the caller
-    that Cargo resolves that path against the workspace root rather than the
-    member's directory.
-
-    Returns
-    -------
-    tuple[dict[str, object], bool]
-        The dependency's definition, and whether it was inherited.
-    """
-    table = value if isinstance(value, dict) else {}
-    if table.get("workspace") is True:
-        inherited_table = inherited.get(key)
-        return (
-            inherited_table if isinstance(inherited_table, dict) else {},
-            True,
-        )
-    return table, False
-
-
-def _manifest_path_members(repository: Path, root: Path, manifest: str) -> set[str]:
-    """Return the in-workspace manifests one member's path dependencies name.
-
-    A member that cannot be read or parsed is refused with its name rather than
-    treated as declaring nothing: silently returning an empty set would drop a
-    crate Cargo still builds, which is the very gap this reading closes.
-
-    Parameters
-    ----------
-    repository:
-        The resolved checkout the paths are relative to.
-    root:
-        The checkout whose member manifests are read.
-    manifest:
-        One member manifest, repository-relative.
-
-    Returns
-    -------
-    set[str]
-        The manifests its path dependencies name.
-    """
-    parsed = _parse_manifest(root / manifest, reader="workspace_member_manifests")
-    inherited = _workspace_dependencies(root)
-    member_directory = (repository / manifest).parent
-    repository_root = repository
-    found: set[str] = set()
-    for table in _dependency_tables(parsed):
-        for key, value in table.items():
-            definition, was_inherited = _resolved_dependency(value, key, inherited)
-            containing = repository_root if was_inherited else member_directory
-            target = _path_dependency_manifest(repository, containing, definition)
-            if target is not None:
-                found.add(target)
-    return found
-
-
-def _path_dependency_manifest(
-    repository: Path, containing: Path, value: dict[str, object]
-) -> str | None:
-    """Return the in-workspace manifest one path dependency names, if any.
-
-    `containing` is the directory the path resolves against: the member's own
-    for a direct dependency, the workspace root for an inherited one.
-
-    Returns
-    -------
-    str | None
-        The manifest's repository-relative path, or `None` when the dependency
-        declares no in-workspace path.
-    """
-    declared = value.get("path")
-    if not isinstance(declared, str):
-        return None
-    candidate = containing / declared / "Cargo.toml"
-    if not candidate.is_file() or not candidate.resolve().is_relative_to(repository):
-        return None
-    return candidate.resolve().relative_to(repository).as_posix()
 
 
 __all__ = [

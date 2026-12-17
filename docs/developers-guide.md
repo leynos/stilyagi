@@ -3671,15 +3671,15 @@ as a test assertion on the SHA string.
 `.concordat` at the repository root declares `language.rust.surfaces`, the
 Cargo manifests the estate's Rust rules may govern. The list holds the
 workspace root and every member crate. It is what the
-`dependency-family-contracts` rule needs before it can read a nested manifest:
-without it, the rule reads the root `Cargo.toml` only and reports DF-006
-indeterminate for a nested manifest that declares a package some recorded
-relationship names. That was the finding a Rust refresh audit raised at
-Concordat `2a10f37`, on `sha2` in `crates/stilyagi-ir` and `pyo3` in
-`crates/stilyagi-pyext`. Newer Concordat reaches a workspace's members through
-the root manifest, so the declaration is what makes the facts readable without
-depending on that fallback — and what a manifest outside the workspace cannot
-slip past.
+`dependency-family-contracts` rule needs before it can read a nested manifest.
+At Concordat `2a10f37`, the revision a Rust refresh audit ran, the rule without
+a declaration read the root `Cargo.toml` only and reported DF-006 indeterminate
+for any nested manifest that declared a package some recorded relationship
+named. That was the finding on `sha2` in `crates/stilyagi-ir` and `pyo3` in
+`crates/stilyagi-pyext`. A later Concordat reaches a workspace's members
+through the root manifest, so the fallback no longer needs the declaration;
+what the declaration still does is make the facts readable without depending on
+that fallback, and leave a manifest outside the workspace unable to slip past.
 
 The schema is Concordat's, and it accepts `path` plus an optional `role` of
 `workspace` or `crate`. There is no `language.python.surfaces`: the rule reads
@@ -3693,14 +3693,22 @@ another only when it declares a profile — and those rules judge build roots
 alone. Every surface stays in the resolution, so the dependency-family
 collector still reads them all.
 
-`tests/test_concordat_surfaces.py` holds the declaration to the workspace's
-`members` globs less `exclude`. Adding a crate under `crates/` therefore means
-adding one declaration entry, and forgetting it fails the suite rather than
-letting the crate escape the audit. The contract also refuses an undeclared
-block, an empty list, a path that does not exist, a path the workspace does not
-build, and a role the schema would reject. `tests/test_concordat_readers.py`
-drives the same readers over constructed text, because this repository
-exercises one path through each and cannot tell it from a broken one.
+`tests/test_concordat_surfaces.py` holds the declaration to the manifests Cargo
+actually builds: the `members` globs less `exclude`, plus every crate reached
+transitively through an in-workspace path dependency. A crate reached only that
+way is built just as a globbed one is, so it needs a declaration too. A literal
+`members` entry survives an `exclude` that names it, because Cargo subtracts
+the exclusions from what the globs produce, and `./vendor` and `vendor/` name
+the same excluded directory.
+
+Adding a crate under `crates/` therefore means adding one declaration entry,
+and forgetting it fails the suite rather than letting the crate escape the
+audit. The contract also refuses an undeclared block, an empty list, a path
+that does not exist, a path the workspace does not build, and a role the schema
+would reject. `tests/test_concordat_readers.py` and
+`tests/test_concordat_workspace.py` drive the same readers over constructed
+text and workspaces, because this repository exercises one path through each
+and cannot tell it from a broken one.
 
 `.github/dependabot.yml` supplies the protection the same rule judges. Two
 recorded relationships apply to this repository:

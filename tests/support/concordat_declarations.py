@@ -11,11 +11,11 @@ Run via `make test`.
 
 import typing as typ
 
-from tests.support.concordat_workspace import (
+from tests.support.concordat_dependencies import (
     _dependency_tables,
-    _parse_manifest,
     _resolved_dependency,
     _workspace_dependencies,
+    parse_manifest,
 )
 
 if typ.TYPE_CHECKING:
@@ -62,7 +62,7 @@ def declares(root: Path, manifest: str, package: str) -> bool:
     bool
         Whether the manifest declares the package directly.
     """
-    parsed = _parse_manifest(root / manifest, reader="declares")
+    parsed = parse_manifest(root / manifest, reader="declares")
     inherited = _workspace_dependencies(root)
     return any(
         _published_name(key, value, inherited) == package

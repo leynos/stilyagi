@@ -19,6 +19,10 @@ from tests.support.dependabot_config import (
     ecosystem_entries,
     read_update_entries,
 )
+from tests.support.dependabot_group_admission import (
+    group_applies_to,
+    group_update_types,
+)
 from tests.support.dependabot_groups import first_matching_group, group_names
 
 #: The catch-all a narrow group must precede.
@@ -87,4 +91,20 @@ def test_the_rstest_bdd_family_precedes_the_catch_all() -> None:
         assert set(first.values()) == {"rstest-bdd"}, (
             f"the family members are taken first by {first}; one group must "
             f"take every member for the family to move together"
+        )
+        # Membership is not enough: a group that admits only minor and patch
+        # updates leaves the family's majors outside it, and the catch-all does
+        # too, so the family splits on exactly the release that most needs to
+        # move together. An omitted `update-types` admits every type, which the
+        # reader reports as all three; `applies-to` defaults to version updates.
+        admitted = group_update_types(entry, "rstest-bdd")
+        assert admitted == {"major", "minor", "patch"}, (
+            f"the rstest-bdd group admits {sorted(admitted)}; a family group "
+            f"must admit every update type or the excluded ones fall outside "
+            f"every group"
+        )
+        applies = group_applies_to(entry, "rstest-bdd")
+        assert "version" in applies, (
+            f"the rstest-bdd group applies to {sorted(applies)}; version "
+            f"updates are what the family is grouped for"
         )
