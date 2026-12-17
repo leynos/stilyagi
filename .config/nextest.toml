@@ -33,6 +33,9 @@ setup = "fetch-locked"
 slow-timeout = { period = "180s", terminate-after = 1, grace-period = "5s" }
 global-timeout = "56m"
 
+# ci inherits slow-timeout, global-timeout and the trybuild override from default.
+[profile.ci]
+
 # The two UI binaries use the same trybuild target-directory build lock.
 [test-groups]
 trybuild = { max-threads = 1 }

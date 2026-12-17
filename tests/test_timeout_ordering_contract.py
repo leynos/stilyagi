@@ -1,21 +1,13 @@
-"""Contract for the timers that can end a test run.
+"""Check the four coverage timeout tiers against the repository files.
 
-Four independent budgets can end a coverage lane, each set at a different
-level, and they only work if each sits above the one inside it. The coverage
-action sets the wall-clock watchdog on its ``cargo`` invocation; the workflows
-set the job's ``timeout-minutes``; and `.config/nextest.toml` sets both the
-per-test ``slow-timeout`` and whole-run ``global-timeout``. This contract reads
-the declared values and checks their ordering rather than assuming them.
+Nextest allows 180 s per test and 1,500 s for each trybuild binary. The
+56-minute run must outlast the largest allowance (1500 < 3360). The Cargo
+watchdog must also cover a cold build and the largest configured grace period
+plus a 60 s termination safety margin (3360 + (5 + 60) + 600 = 4025 ≤ 4080).
+The 100-minute job ceiling includes work outside the watchdog.
 
-The job ceilings and both nextest tiers were absent when this contract was
-introduced. Their absence let a hung process inherit GitHub's six-hour hosted
-job default and left the nested UI builds without a per-test or whole-run
-budget. The current values are documented in
-``docs/developers-guide.md``.
-
-See "Test timeouts: one tier of four" in ``docs/developers-guide.md``,
-and the canonical wording in `leynos/shared-actions`' `generate-coverage`
-README.
+Section 12 of the developers' guide records the sizing evidence. These
+checks read the configured budgets so changes must preserve their ordering.
 """
 
 import typing as typ
@@ -104,7 +96,7 @@ CEILING_MARGIN_SECONDS: typ.Final[float] = 15 * 60.0
 REQUIRED_JOB_CEILING_SECONDS: typ.Final[float] = 100 * 60.0
 
 #: Build time inside a `cargo` invocation before nextest starts its own
-#: clock. Only used if a `global-timeout` appears.
+#: clock.
 COLD_BUILD_ALLOWANCE_SECONDS: typ.Final[float] = 10 * 60.0
 
 
@@ -126,18 +118,15 @@ def coverage_jobs() -> tuple[CoverageJob, ...]:
 
 @pytest.fixture(scope="module")
 def nextest_config() -> str:
-    """Return the nextest configuration file's text, or an empty string.
-
-    Keeping absence representable lets the contract exercise repositories or
-    controlled fixtures that have not configured nextest budgets yet.
+    """Read the required nextest budgets for the coverage lanes.
 
     Returns
     -------
     str
-        The file's contents, or an empty string when it does not exist.
+        The contents of `.config/nextest.toml`.
     """
     if not NEXTEST_CONFIG.is_file():
-        return ""
+        pytest.fail(f"Missing required nextest configuration: {NEXTEST_CONFIG}")
     return NEXTEST_CONFIG.read_text(encoding="utf-8")
 
 
@@ -260,14 +249,10 @@ def test_each_coverage_job_carries_the_documented_ceiling(
 def test_a_whole_run_budget_would_sit_inside_each_watchdog(
     coverage_jobs: tuple[CoverageJob, ...], nextest_config: str
 ) -> None:
-    """Keep the whole-run budget inside every Cargo watchdog.
-
-    Repositories without a nextest whole-run budget skip this ordering check;
-    once the tier is present, it must exceed the largest per-test allowance
-    and leave room for cold compilation and termination before the watchdog.
-    """
-    if global_timeout(nextest_config) is None:
-        pytest.skip("no global-timeout is configured")
+    """Require a run longer than any test and short enough for each watchdog."""
+    assert global_timeout(nextest_config) is not None, (
+        ".config/nextest.toml must declare global-timeout in [profile.default]"
+    )
     wrong = whole_run_violations(
         coverage_jobs, nextest_config, COLD_BUILD_ALLOWANCE_SECONDS
     )
