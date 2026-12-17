@@ -190,9 +190,10 @@ informs the budgets below. No comparable plan shows repeated budget increases.
       in a new test.
 - [x] (2026-12-17) `make lint` passed with `MAKE_EXIT=0`: clippy, rustdoc,
       Whitaker, Skylos, duplication, ruff, interrogate, both Pylint stages,
-      yamllint and actionlint. Two real failures were fixed on the way: four
-      clippy findings in the new test code, and the duplication family recorded
-      in D6.
+      yamllint and actionlint. Three real failures were fixed on the way: four
+      clippy findings in the new test code, the duplication family recorded in
+      D6, and two `no_unwrap_or_else_panic` sites after the rebase, which
+      brought a Whitaker lint this branch predated.
 - [x] (2026-12-17) `make test` on the sixth attempt: 395 of 396 tests passed,
       including `stilyagi-ir::ui` (208 s) and `snapshot_update_e2e` (615 s)
       under the since-reverted budgets described in D7. The single failure is
