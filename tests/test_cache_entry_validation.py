@@ -3,6 +3,7 @@
 import dataclasses as dc
 import hashlib
 import json
+import sys
 import typing as typ
 
 import pytest
@@ -251,6 +252,69 @@ def test_decode_cache_entry_accepts_a_matching_source_identity(
     assert _decode(_envelope()) is hydrated, (
         "a self-consistent cached entry must hydrate unchanged"
     )
+
+
+def _integer_limited_document() -> bytes:
+    """Build an envelope whose integer exceeds CPython's conversion limit."""
+    # `get_int_max_str_digits()` returns 0 when the limit is disabled, and then
+    # no integer is refused however long it is. This runs from a test body
+    # rather than a parameter list, because a skip there would abort
+    # collection of the whole module instead of skipping one case.
+    digits = sys.get_int_max_str_digits()
+    if digits == 0:
+        pytest.skip("integer string conversion limit is disabled")
+    payload = (
+        b'{"format": 1, "ir_json": "{}", "ir_sha256": "'
+        + b"0" * 64
+        + b'", "key": "'
+        + b"0" * 64
+        + b'", "n": '
+        + b"9" * (digits + 1)
+        + b"}"
+    )
+    with pytest.raises(ValueError, match="Exceeds the limit"):
+        json.loads(payload)
+    return payload
+
+
+def test_decode_cache_entry_classifies_an_integer_limit_refusal() -> None:
+    """Classify CPython's integer-conversion refusal as a bad cache entry.
+
+    The decoder raises a plain `ValueError` here rather than the
+    `JSONDecodeError` a malformed document raises. That is not the
+    `InvalidCacheEntryError` the hydration path recovers from, so without a
+    translation it would escape every handler and fail the command. A corrupt
+    or hostile entry must still be a cache miss.
+    """
+    from stilyagi.cache.ir import InvalidCacheEntryError
+
+    with pytest.raises(InvalidCacheEntryError, match="not valid JSON"):
+        _decode(_integer_limited_document())
+
+
+def test_decode_cache_entry_classifies_a_recursion_refusal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Classify a decoder recursion refusal as a bad cache entry.
+
+    Deep nesting can exhaust the decoder's recursion budget, and the result is
+    a `RecursionError` — neither a `UnicodeDecodeError` nor a
+    `JSONDecodeError`. Whether a given document is deep enough depends on the
+    running interpreter's stack budget and limit, so the refusal is injected
+    rather than provoked: a document large enough to overflow one interpreter
+    can decode cleanly on another and turn the case into a tautology.
+    """
+    from stilyagi.cache import ir
+    from stilyagi.cache.ir import InvalidCacheEntryError
+
+    def refuse(_content: bytes) -> typ.NoReturn:
+        """Stand in for a decoder that ran out of recursion budget."""
+        raise RecursionError
+
+    monkeypatch.setattr(ir.json, "loads", refuse)
+
+    with pytest.raises(InvalidCacheEntryError, match="not valid JSON"):
+        _decode(_envelope())
 
 
 def test_storage_error_carries_its_original_cause(tmp_path: pathlib.Path) -> None:

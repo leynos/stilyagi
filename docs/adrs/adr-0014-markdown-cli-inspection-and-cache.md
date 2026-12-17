@@ -5,6 +5,9 @@
 Accepted on 2026-10-25. The approved implementation and its acceptance evidence
 are recorded in the associated ExecPlan.
 
+Amended by ADR-0014 (2026-12-16): cache-entry and ownership-marker reads are
+bounded, and a decoder refusal is a cache miss. See [Amendments](#amendments).
+
 ## Date
 
 2026-10-24.
@@ -125,3 +128,55 @@ identity and canonical serializer. Add only the application boundary and
 filesystem adapter needed to reuse extraction. Keep output inspection
 independent of rule activation, and keep cache cleanup independent of valid
 project configuration.
+
+## Amendments
+
+### 2026-12-16: bounded reads and decoder refusals
+
+The original decision required a cache miss to be recoverable, and the
+implementation delivered that for the malformations it anticipated: a malformed
+document and an unsupported format were both classified as
+`InvalidCacheEntryError`, which the extraction service turns into a fresh
+extraction. Two classes of refusals fell outside that set, and both were
+reachable from an entry any process able to write the cache directory could
+plant.
+
+The first is a refusal made by the JSON decoder rather than by the document.
+CPython 3.14 caps integer string conversion at 4,300 digits and raises a plain
+`ValueError` past it; a deeply nested document exhausts the decoder's recursion
+budget with `RecursionError`. Neither is the `JSONDecodeError` the original
+handler caught, so both escaped the recovery path and failed the whole command
+instead of missing. `cache/ir.py` now classifies the decoder's `ValueError`
+family and `RecursionError` as `InvalidCacheEntryError`.
+
+The second is the size of a read. `_READ_SIZE` bounded one `os.read` and
+nothing bounded the total, so an oversized entry was accumulated in full and
+duplicated by the join, on the deletion path as well as the read path. Reads of
+cache-owned files are now bounded by a total, checked against `fstat` before
+the first read and enforced again on the accumulated total, because the
+metadata is a snapshot of a file other processes may write. The bounds live in
+`cache/model.py` as `MAX_CACHE_ENTRY_BYTES` (64 MiB) and
+`MAX_OWNER_MARKER_BYTES` (4 KiB).
+
+The entry bound is not a round number chosen for comfort. A canonical IR is
+around twenty times the size of the Markdown it describes: this repository's
+own 288 KiB developer's guide produces a 6.4 MiB IR. A bound set from the
+source size rather than the IR size would have refused the entries a healthy
+run of this very repository produces, and turned every cache write into a
+silent miss. 64 MiB leaves room for that expansion — about ten times the
+largest measured IR — while still refusing a planted file before it can exhaust
+the process.
+
+The failure class stays the caller's. An oversized entry is `ENTRY_INVALID`,
+which the extraction service already handles as a miss; an oversized marker is
+`MARKER_UNTRUSTED`, which cleanup already records while keeping the namespace.
+No cache format version changes and no new failure category is introduced: both
+bounds produce outcomes the surrounding recovery paths already define.
+
+_Table 1: The recovery each bounded-read fault keeps._
+
+| Fault                    | Category           | Outcome                                   |
+| ------------------------ | ------------------ | ----------------------------------------- |
+| Entry above its bound    | `ENTRY_INVALID`    | Store discarded; fresh extraction         |
+| Marker above its bound   | `MARKER_UNTRUSTED` | Namespace kept; fault reported            |
+| Decoder refusal of entry | `ENTRY_INVALID`    | Recorded as an invalid miss; re-extracted |

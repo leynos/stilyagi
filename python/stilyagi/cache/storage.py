@@ -6,7 +6,12 @@ import secrets
 import stat
 import typing as typ
 
-from .model import CACHE_NAMESPACE_NAME, OWNER_MARKER_BYTES, cache_entry_name
+from .model import (
+    CACHE_NAMESPACE_NAME,
+    MAX_CACHE_ENTRY_BYTES,
+    OWNER_MARKER_BYTES,
+    cache_entry_name,
+)
 from .storage_failure import StorageFailureCategory, storage_outcome
 from .storage_primitives import (
     _FILE_FLAGS,
@@ -19,12 +24,11 @@ from .storage_primitives import (
     _open_directory_chain,
     _open_existing_child_directory,
     _raise_storage_error,
-    _read_marker,
-    _read_regular_file,
     _require_descriptor_support,
     _write_all,
     _write_marker,
 )
+from .storage_reads import _read_marker, _read_regular_file
 
 if typ.TYPE_CHECKING:
     import pathlib
@@ -266,7 +270,12 @@ class CacheStore:
                 category=StorageFailureCategory.ENTRY_INVALID,
             )
         try:
-            content = _read_regular_file(descriptor, subject="cache entry")
+            content = _read_regular_file(
+                descriptor,
+                subject="cache entry",
+                maximum_bytes=MAX_CACHE_ENTRY_BYTES,
+                category=StorageFailureCategory.ENTRY_INVALID,
+            )
             if content is None:
                 _raise_storage_error(
                     "cache entry is not a regular file",

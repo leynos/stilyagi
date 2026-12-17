@@ -66,9 +66,17 @@ def _validate_ir_identity(
 
 def _parse_envelope(content: bytes, key: str) -> cabc.Mapping[str, object]:
     """Decode outer JSON and validate its version and key before IR parsing."""
+    # `json.loads` refuses input a caller did not compose in more ways than
+    # `JSONDecodeError`: CPython's integer conversion limit makes a long
+    # integer a plain `ValueError`, and deep nesting exhausts the decoder's
+    # recursion budget with `RecursionError`. Both describe a spoilt entry
+    # exactly as a syntax error does, and both would escape the caller's
+    # `InvalidCacheEntryError` recovery and fail the command. Catching the
+    # whole `ValueError` family covers the two observed refusals and any
+    # future one.
     try:
         envelope = json.loads(content)
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+    except (RecursionError, ValueError) as error:
         _reject_cache_entry("cache envelope is not valid JSON", error)
     if not isinstance(envelope, dict) or set(envelope) != _ENVELOPE_FIELDS:
         _reject_cache_entry("cache envelope has unexpected fields")

@@ -2,7 +2,9 @@
 
 These helpers enforce no-follow traversal and classify operating-system faults.
 Keep them limited to anchored cache storage operations shared by storage and
-cleanup; policy for individual cache requests belongs in those adapters.
+cleanup; policy for individual cache requests belongs in those adapters. The
+bounded read of a file behind a descriptor lives in `storage_reads`, which
+reuses the flags and fault vocabulary defined here.
 """
 
 import contextlib
@@ -11,10 +13,7 @@ import pathlib
 import stat
 import typing as typ
 
-from .model import (
-    OWNER_MARKER_BYTES,
-    OWNER_MARKER_NAME,
-)
+from .model import OWNER_MARKER_BYTES, OWNER_MARKER_NAME
 from .storage_failure import StorageFailureCategory
 
 __all__ = ["CacheStorageError"]
@@ -26,7 +25,6 @@ _O_NONBLOCK = getattr(os, "O_NONBLOCK", 0)
 _DIRECTORY_FLAGS = os.O_RDONLY | _O_DIRECTORY | _O_NOFOLLOW | _O_CLOEXEC
 _FILE_FLAGS = os.O_RDONLY | _O_NOFOLLOW | _O_CLOEXEC | _O_NONBLOCK
 _WRITE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | _O_NOFOLLOW | _O_CLOEXEC
-_READ_SIZE = 1024 * 1024
 
 
 class CacheStorageError(OSError):
@@ -255,36 +253,6 @@ def _directory_identity(descriptor: int) -> tuple[int, int]:
     return metadata.st_dev, metadata.st_ino
 
 
-def _read_all(descriptor: int) -> bytes:
-    """Read an already-open regular file without following another path."""
-    chunks: list[bytes] = []
-    try:
-        while chunk := os.read(descriptor, _READ_SIZE):
-            chunks.append(chunk)
-    except OSError as error:
-        _raise_storage_error(
-            f"cannot read cache file: {error}",
-            error,
-            category=StorageFailureCategory.ENTRY_INVALID,
-        )
-    return b"".join(chunks)
-
-
-def _read_regular_file(descriptor: int, *, subject: str) -> bytes | None:
-    """Read a regular file descriptor, returning None for other file types."""
-    try:
-        metadata = os.fstat(descriptor)
-    except OSError as error:
-        _raise_storage_error(
-            f"cannot inspect {subject}: {error}",
-            error,
-            category=StorageFailureCategory.ENTRY_INVALID,
-        )
-    if not stat.S_ISREG(metadata.st_mode):
-        return None
-    return _read_all(descriptor)
-
-
 def _write_all(descriptor: int, content: bytes) -> None:
     """Write every byte, handling short writes explicitly."""
     pending = memoryview(content)
@@ -303,24 +271,6 @@ def _write_all(descriptor: int, content: bytes) -> None:
             error,
             category=StorageFailureCategory.RESTORE_FAILED,
         )
-
-
-def _read_marker(namespace_fd: int) -> bytes | None:
-    """Read the exact ownership marker when it is a regular file."""
-    try:
-        descriptor = os.open(OWNER_MARKER_NAME, _FILE_FLAGS, dir_fd=namespace_fd)
-    except FileNotFoundError:
-        return None
-    except OSError as error:
-        _raise_storage_error(
-            f"cannot safely read cache owner marker: {error}",
-            error,
-            category=StorageFailureCategory.MARKER_UNTRUSTED,
-        )
-    try:
-        return _read_regular_file(descriptor, subject="cache owner marker")
-    finally:
-        _close_descriptor(descriptor)
 
 
 def _write_marker(namespace_fd: int) -> None:

@@ -13,6 +13,8 @@ from stilyagi.cache.model import (
     cache_entry_name,
 )
 
+from tests.support.assertions import assert_with_context
+
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
     import pathlib
@@ -154,6 +156,42 @@ def test_clean_reports_a_non_regular_marker(
         "a marker that is no longer a regular file must be reported"
     )
     assert namespace.is_dir(), "a namespace with a FIFO marker must survive cleanup"
+
+
+def test_clean_refuses_an_oversized_marker_and_keeps_the_namespace(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Report an oversized ownership marker and delete nothing.
+
+    Reading the marker is how cleanup decides a namespace is safe to empty, so
+    an unbounded marker read is an unbounded read on the deletion path. A
+    marker larger than the bound cannot prove ownership, so cleanup must
+    record the fault, keep the namespace, and refuse to delete its entries.
+    """
+    namespace = _marked_cache(tmp_path / "cache")
+    owned_entry = namespace / cache_entry_name("a" * 64)
+    owned_entry.write_bytes(b"owned")
+    marker = namespace / OWNER_MARKER_NAME
+    marker.write_bytes(OWNER_MARKER_BYTES + b" " * (2 * 1024 * 1024))
+
+    result = clean.clean_cache_tree(tmp_path)
+
+    assert result.removed_files == 0, "an unverifiable namespace must lose no files"
+    assert_with_context(
+        result.removed_namespaces == 0,
+        "an unverifiable namespace must not be removed",
+    )
+    assert any(
+        OWNER_MARKER_NAME in error
+        and "exceeds the" in error
+        and "storage_read_marker_untrusted" in error
+        for error in result.errors
+    ), f"the oversized marker must be reported as a marker fault, got {result.errors}"
+    assert_with_context(
+        owned_entry.read_bytes() == b"owned",
+        "an entry in an unverifiable namespace must survive cleanup",
+    )
+    assert namespace.is_dir(), "the unverifiable namespace itself must survive"
 
 
 def test_clean_skips_a_directory_named_like_a_cache_entry(

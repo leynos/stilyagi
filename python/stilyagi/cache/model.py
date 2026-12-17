@@ -13,6 +13,8 @@ if typ.TYPE_CHECKING:
 __all__ = [
     "CACHE_FORMAT_VERSION",
     "CACHE_NAMESPACE_NAME",
+    "MAX_CACHE_ENTRY_BYTES",
+    "MAX_OWNER_MARKER_BYTES",
     "OWNER_MARKER_BYTES",
     "OWNER_MARKER_NAME",
     "CacheFileKind",
@@ -26,6 +28,28 @@ CACHE_FORMAT_VERSION = 1
 CACHE_NAMESPACE_NAME = "stilyagi-v1"
 OWNER_MARKER_NAME = "owner.json"
 OWNER_MARKER_BYTES = b'{"owner":"stilyagi","format":1}\n'
+
+#: The largest envelope a cache entry may occupy.
+#:
+#: Measured against this repository's own documentation, a canonical IR is
+#: around twenty times the size of the Markdown it describes: a 288 KiB
+#: document here produces a 6.4 MiB IR. The bound therefore has to leave room
+#: for that expansion or it would refuse the entries a healthy run produces,
+#: so it is set at 64 MiB — roughly ten times the largest IR measured here,
+#: and still small enough that a planted file cannot exhaust the process.
+#:
+#: An entry above it is treated as a spoiled entry: the request misses and
+#: extracts afresh, which is a cost, never a wrong answer.
+MAX_CACHE_ENTRY_BYTES = 64 * 1024 * 1024
+
+#: The largest ownership marker that may be read.
+#:
+#: The exact marker is 32 bytes. The bound only has to be small enough that a
+#: marker cannot be used to make `clean` or a store construction read an
+#: arbitrary amount of memory, and roomy enough that the owned bytes always
+#: fit with the trailing newline this package writes.
+MAX_OWNER_MARKER_BYTES = 4 * 1024
+
 _ENTRY_PATTERN = re.compile(r"[0-9a-f]{64}\.json\Z")
 _TEMP_PATTERN = re.compile(r"\.tmp-[0-9a-f]{32}\Z")
 _FRONTMATTER_POLICY = "included-v1"

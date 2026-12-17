@@ -6,9 +6,10 @@ import typing as typ
 
 import pytest
 from stilyagi.cache.extraction import CacheExtractionService, CacheServiceConfig
-from stilyagi.cache.model import CACHE_NAMESPACE_NAME
+from stilyagi.cache.model import CACHE_NAMESPACE_NAME, MAX_CACHE_ENTRY_BYTES
 from stilyagi.config import StilyagiConfig
 
+from tests.support.assertions import assert_with_context
 from tests.support.cache_extraction import (
     CacheServiceRegistrar,
     CacheTestRequest,
@@ -18,6 +19,12 @@ from tests.support.cache_extraction import (
 
 if typ.TYPE_CHECKING:
     import pathlib
+
+#: Padding that takes any stored entry past the cache-entry read bound. It is
+#: written from the bound itself rather than a remembered figure, so the case
+#: keeps meaning what it says if the bound is ever retuned. It is a zero-filled
+#: write, so the file is cheap to create and the test does not measure I/O.
+_OVERSIZED_ENTRY_BYTES = MAX_CACHE_ENTRY_BYTES + 1024 * 1024
 
 
 def test_cold_and_warm_extraction_have_equal_ir_and_only_cold_parses(
@@ -197,5 +204,83 @@ def test_corrupt_entry_is_an_invalid_miss_then_replaced(
     )
     assert service.counters.hits == 1, (
         "the repaired entry must serve the following request"
+    )
+    service.close()
+
+
+def test_the_entry_bound_admits_a_large_document(
+    cache_invocation: tuple[CacheExtractionService, list[str]],
+    tmp_path: pathlib.Path,
+) -> None:
+    """Prove the bound does not refuse the entries a real run produces.
+
+    The bound exists to refuse a planted file, and an over-tight one would do
+    that by refusing genuine entries instead — turning every warm run into a
+    fresh extraction and never failing a test that only measured the refusal.
+    The source here is far larger than any document in this repository, so a
+    bound that admits it has room for the canonical IR's own expansion.
+    """
+    service, calls = cache_invocation
+    config = StilyagiConfig(cache_dir=tmp_path / "cache")
+    request = CacheTestRequest(source="# Heading\n\n" + "Prose. " * 60_000)
+
+    extract_cached_document(service, config, request)
+    entry = next((config.cache_dir / CACHE_NAMESPACE_NAME).glob("[0-9a-f]*.json"))
+
+    assert_with_context(
+        entry.stat().st_size < MAX_CACHE_ENTRY_BYTES,
+        "the fixture's own IR must sit inside the bound for this case to mean "
+        f"anything: {entry.stat().st_size} bytes",
+    )
+    warm = extract_cached_document(service, config, request)
+
+    assert warm.canonical_json is not None, "a large document must still hydrate"
+    assert_with_context(
+        calls == [request.source],
+        "a document inside the bound must be served from cache on the second run, "
+        f"got {len(calls)} extraction(s)",
+    )
+    assert service.counters.hits == 1, "the large entry must count as a hit"
+    service.close()
+
+
+def test_an_oversized_entry_degrades_to_a_fresh_extraction(
+    cache_invocation: tuple[CacheExtractionService, list[str]],
+    tmp_path: pathlib.Path,
+) -> None:
+    """Refuse an oversized entry as a storage fault and extract afresh.
+
+    A cache entry is a disposable artefact at a path another process can
+    write, so its length is not a property this process controls. Reading it
+    into memory to find out whether it is valid lets a file exhaust the
+    process before any validation runs. The read is bounded instead: the
+    oversized entry is reported as a storage fault, the store is discarded,
+    and the request is served by a fresh extraction.
+    """
+    service, calls = cache_invocation
+    config = StilyagiConfig(cache_dir=tmp_path / "cache")
+    request = CacheTestRequest()
+    extract_cached_document(service, config, request)
+    entry = next((config.cache_dir / CACHE_NAMESPACE_NAME).glob("[0-9a-f]*.json"))
+    entry.write_bytes(entry.read_bytes() + b" " * (_OVERSIZED_ENTRY_BYTES))
+
+    oversized = extract_cached_document(service, config, request)
+
+    assert_with_context(
+        oversized.canonical_json is not None,
+        "an oversized entry must still yield canonical IR",
+    )
+    assert_with_context(
+        calls == [request.source, request.source],
+        "an oversized entry must fall back to one fresh extraction, got "
+        f"{len(calls)} extraction(s)",
+    )
+    assert_with_context(
+        service.counters.bypasses >= 1,
+        "the refused read must be counted as a bypass",
+    )
+    assert_with_context(
+        service.counters.hits == 0,
+        "an oversized entry must never be served as a hit",
     )
     service.close()

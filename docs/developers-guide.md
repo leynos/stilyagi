@@ -1922,16 +1922,37 @@ normalizes filesystem faults as `CacheStorageError`. Its scope is limited to
 operations shared by cache storage and cleanup; request policy belongs in the
 adapters. `cache/storage.py` owns reads and atomic writes beneath a marked
 `stilyagi-v1` namespace. `cache/model.py` owns the exact filename classifier
-shared with `cache/clean.py`. Cleanup traverses from the invocation directory,
-prunes `.git`, skips directory symlinks, and removes only marked namespaces and
-recognized disposable files. It never owns the configured parent directory.
-Unknown entries keep their namespace in place. If a platform lacks the
-no-follow or non-blocking descriptor operations, cleanup refuses the operation
-rather than falling back to resolved-path checks. Regular-file candidates are
-opened non-blocking before their type is checked, so a FIFO cannot stall a
-cache read. If a concurrent writer repopulates a namespace after its marker is
-removed, cleanup restores the exact marker only while the same namespace
-identity remains.
+shared with `cache/clean.py`.
+
+`cache/storage_reads.py` owns reading a file behind a descriptor: the
+regular-file check, the two size checks, and the marker read that applies them.
+It is separate from the descriptor walk because the bound belongs to reading,
+not to traversal.
+
+Every read of a cache-owned file is bounded, because a timeout or a per-read
+size does not bound the bytes accumulated. `cache/model.py` owns the two bounds:
+`MAX_CACHE_ENTRY_BYTES` (64 MiB) for an entry envelope and
+`MAX_OWNER_MARKER_BYTES` (4 KiB) for an ownership marker. `_read_all` checks
+the accumulated total and `_read_regular_file` checks `fstat` before the first
+read, so an oversized file is refused without allocating a buffer sized by its
+own length, and a file that grows after the check is still bounded. The
+category is the caller's: an oversized entry is `ENTRY_INVALID` and an
+oversized marker is `MARKER_UNTRUSTED`, so cleanup and extraction each report
+the fault class their recovery path acts on. A decoder refusal is bounded too:
+`cache/ir.py` classifies the `ValueError` CPython's integer-limit check raises
+and the `RecursionError` a deeply nested document raises as
+`InvalidCacheEntryError`, so a hostile envelope is a cache miss rather than a
+failed command.
+
+Cleanup traverses from the invocation directory, prunes `.git`, skips directory
+symlinks, and removes only marked namespaces and recognized disposable files.
+It never owns the configured parent directory. Unknown entries keep their
+namespace in place. If a platform lacks the no-follow or non-blocking
+descriptor operations, cleanup refuses the operation rather than falling back
+to resolved-path checks. Regular-file candidates are opened non-blocking before
+their type is checked, so a FIFO cannot stall a cache read. If a concurrent
+writer repopulates a namespace after its marker is removed, cleanup restores
+the exact marker only while the same namespace identity remains.
 
 Extraction-cache tests use `tests/support/cache_extraction.py` for independent
 parser-call counters and forbidden cache callbacks. Keep fault adapters,

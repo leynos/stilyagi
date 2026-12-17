@@ -42,6 +42,14 @@ The cache is opt-out rather than opt-in:
 - A cache write failure warns and falls back to fresh extraction; it does not
   fail the run. A cache read failure is treated the same way.
 
+A cache entry is untrusted input: any process that can write the cache
+directory can rewrite one. An entry that is larger than the cache-entry read
+limit, or whose JSON the decoder refuses outright, is therefore discarded
+exactly as a corrupt entry is, and the source is extracted afresh. Neither
+costs a run: they cost one extraction. The ownership marker is bounded as well,
+and a marker above its limit is reported by `stilyagi clean` as a marker fault
+while the namespace it sits in is left in place.
+
 Cache entries do not expire automatically.
 
 ## Cache cleanup

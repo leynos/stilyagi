@@ -97,6 +97,10 @@
     execplans/2-3-2-stilyagi-rule-code-and-stilyagi-rules.md)
     plans the approval-gated rule catalogue, command output, typed options,
     and discovery verification.
+  - [Harden cache entry and ownership-marker reads](
+    execplans/issue-295-harden-cache-entry-and-ownership-marker-reads.md)
+    records bounding cache-owned reads and classifying JSON decoder refusals
+    as recoverable cache misses.
   - [Issue 157 Python coverage scope](
     execplans/issue-157-measure-python-coverage-over-the-package-not-the-tests.md)
     confines the coverage ratchet to the shipped package so test-only pull

@@ -296,59 +296,6 @@ def test_directory_identity_refuses_a_non_directory_descriptor(
         os.close(descriptor)
 
 
-def test_directory_identity_returns_the_device_and_inode(
-    tmp_path: pathlib.Path,
-) -> None:
-    """Return the stable identity pair for an opened directory."""
-    descriptor = os.open(tmp_path, primitives._DIRECTORY_FLAGS)
-    metadata = os.fstat(descriptor)
-    try:
-        identity = primitives._directory_identity(descriptor)
-    finally:
-        os.close(descriptor)
-
-    assert identity == (metadata.st_dev, metadata.st_ino), (
-        "identity must be the descriptor's device and inode"
-    )
-
-
-def test_read_all_classifies_a_read_fault(
-    tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Report a read that fails after the descriptor was opened."""
-    regular = tmp_path / "file"
-    regular.write_bytes(b"contents")
-    monkeypatch.setattr(primitives.os, "read", _raise_oserror)
-
-    _expect_storage_error(
-        regular, os.O_RDONLY, primitives._read_all, "cannot read cache file"
-    )
-
-
-def test_read_regular_file_returns_none_for_a_fifo(tmp_path: pathlib.Path) -> None:
-    """Refuse to read a FIFO as though it were an owned regular file."""
-    fifo = _fifo_path(tmp_path)
-    descriptor = os.open(fifo, os.O_RDONLY | primitives._O_NONBLOCK)
-    try:
-        content = primitives._read_regular_file(descriptor, subject="cache entry")
-        assert content is None, (
-            "a non-regular descriptor must not be read as cache content"
-        )
-    finally:
-        os.close(descriptor)
-
-
-def test_read_regular_file_classifies_an_inspection_fault(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Report a descriptor whose metadata cannot be read."""
-    monkeypatch.setattr(primitives.os, "fstat", _raise_oserror)
-
-    with pytest.raises(CacheStorageError, match="cannot inspect cache entry"):
-        primitives._read_regular_file(0, subject="cache entry")
-
-
 def test_write_all_rejects_a_short_write(
     tmp_path: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,
