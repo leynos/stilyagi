@@ -6,7 +6,10 @@
 //! every reference resolves, roots have no parent, and parent/child links are
 //! reciprocal.
 
-use std::{collections::BTreeMap, fmt};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
 
 use crate::{
     IrDocument,
@@ -49,6 +52,10 @@ pub(super) fn render(finding: &EnvelopeFinding, formatter: &mut fmt::Formatter<'
             formatter,
             "node id={node} tree mismatch expected={expected} actual={actual}"
         ),
+        EnvelopeFinding::NodeUnreachable { tree, node } => write!(
+            formatter,
+            "node id={node} cannot be reached from tree {tree} root"
+        ),
         _ => super::envelope::render_unexpected(finding, formatter),
     }
 }
@@ -87,6 +94,45 @@ pub(super) fn validate_graph(document: &IrDocument) -> Result<(), EnvelopeFindin
     validate_tree_roots(document, &index)?;
     validate_node_trees(&index)?;
     validate_node_links(&index)?;
+    validate_reachability(document, &index)?;
+    Ok(())
+}
+
+/// Check that every node in a tree is reachable from that tree's root.
+///
+/// A tree that has a disconnected component, or a cycle among its nodes,
+/// cannot have every node reached by a single descent from the declared root.
+/// Traversing from each root and requiring the visited set to cover every node
+/// in that tree rejects both, while leaving a proper connected acyclic tree
+/// untouched.
+fn validate_reachability(
+    document: &IrDocument,
+    index: &GraphIndex<'_>,
+) -> Result<(), EnvelopeFinding> {
+    for tree in &document.trees {
+        let mut reached = BTreeSet::new();
+        let mut pending = vec![tree.root.as_str()];
+        while let Some(node_id) = pending.pop() {
+            if !reached.insert(node_id) {
+                // A node revisited during traversal is a cycle off a
+                // well-formed root; treat it as unreachable structure.
+                continue;
+            }
+            if let Some(node) = index.nodes.get(node_id) {
+                pending.extend(node.children.iter().map(String::as_str));
+            }
+        }
+        if let Some(unreachable) = index
+            .nodes
+            .values()
+            .find(|node| node.tree == tree.id && !reached.contains(node.id.as_str()))
+        {
+            return Err(EnvelopeFinding::NodeUnreachable {
+                tree: tree.id.clone(),
+                node: unreachable.id.clone(),
+            });
+        }
+    }
     Ok(())
 }
 
@@ -159,16 +205,16 @@ fn validate_node_links(index: &GraphIndex<'_>) -> Result<(), EnvelopeFinding> {
     Ok(())
 }
 
-/// Check that a node's declared parent exists and lists it as a child.
+/// Check that a node's declared parent exists, shares its tree, and lists it
+/// as a child.
 fn validate_parent_links(index: &GraphIndex<'_>, node: &IrNode) -> Result<(), EnvelopeFinding> {
     let Some(parent_id) = &node.parent else {
         return Ok(());
     };
-    let listed = index
-        .nodes
-        .get(parent_id.as_str())
-        .is_some_and(|parent| parent.children.iter().any(|child| child == &node.id));
-    if listed {
+    let reciprocal_in_same_tree = index.nodes.get(parent_id.as_str()).is_some_and(|parent| {
+        parent.tree == node.tree && parent.children.iter().any(|child| child == &node.id)
+    });
+    if reciprocal_in_same_tree {
         return Ok(());
     }
     Err(EnvelopeFinding::ParentChildAsymmetry {
@@ -177,14 +223,14 @@ fn validate_parent_links(index: &GraphIndex<'_>, node: &IrNode) -> Result<(), En
     })
 }
 
-/// Check that a node's declared children exist and name it as their parent.
+/// Check that a node's declared children exist, share its tree, and name it
+/// as their parent.
 fn validate_child_links(index: &GraphIndex<'_>, node: &IrNode) -> Result<(), EnvelopeFinding> {
     for child_id in &node.children {
-        let recorded = index
-            .nodes
-            .get(child_id.as_str())
-            .and_then(|child| child.parent.as_deref());
-        if recorded != Some(node.id.as_str()) {
+        let reciprocal_in_same_tree = index.nodes.get(child_id.as_str()).is_some_and(|child| {
+            child.tree == node.tree && child.parent.as_deref() == Some(node.id.as_str())
+        });
+        if !reciprocal_in_same_tree {
             return Err(EnvelopeFinding::ChildParentAsymmetry {
                 parent: node.id.clone(),
                 child: child_id.clone(),

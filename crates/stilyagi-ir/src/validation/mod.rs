@@ -100,6 +100,14 @@ pub enum EnvelopeFinding {
         /// Tree the node records.
         actual: String,
     },
+    /// A node in a tree is not reachable from that tree's root, indicating a
+    /// disconnected component or a cycle.
+    NodeUnreachable {
+        /// Tree whose root does not reach the node.
+        tree: String,
+        /// Unreachable node identifier.
+        node: String,
+    },
     /// A region's segments do not reconstruct its text contiguously.
     RegionTextMismatch {
         /// Region whose text drifted.
@@ -203,6 +211,7 @@ impl EnvelopeFinding {
             Self::ParentChildAsymmetry { .. } => "parent-child-asymmetry",
             Self::ChildParentAsymmetry { .. } => "child-parent-asymmetry",
             Self::NodeTreeMismatch { .. } => "node-tree-mismatch",
+            Self::NodeUnreachable { .. } => "node-unreachable",
             Self::RegionTextMismatch { .. } => "region-text-mismatch",
             Self::SegmentOriginInvalid { .. } => "segment-origin-invalid",
             Self::SegmentSourceMismatch { .. } => "segment-source-mismatch",
@@ -233,7 +242,8 @@ impl fmt::Display for EnvelopeFinding {
             | Self::RootNodeHasParent { .. }
             | Self::ParentChildAsymmetry { .. }
             | Self::ChildParentAsymmetry { .. }
-            | Self::NodeTreeMismatch { .. } => graph::render(self, formatter),
+            | Self::NodeTreeMismatch { .. }
+            | Self::NodeUnreachable { .. } => graph::render(self, formatter),
             Self::RegionTextMismatch { .. }
             | Self::SegmentOriginInvalid { .. }
             | Self::SegmentSourceMismatch { .. }
