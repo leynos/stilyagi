@@ -188,10 +188,13 @@ fn assert_region_facts(document: &IrDocument, facts: RegionFacts) {
     },
 })]
 fn corpus_fixture_has_a_golden_ir_snapshot(#[case] case: GoldenIrCase) {
-    let document = case
-        .syntax
-        .build(case.fixture)
-        .unwrap_or_else(|error| panic!("fixture {} must produce golden IR: {error}", case.fixture));
+    // A `match` rather than `unwrap_or_else`, because Whitaker's
+    // `no_unwrap_or_else_panic` forbids a panicking closure, and rather than
+    // `expect`, which cannot interpolate the fixture name into its message.
+    let document = match case.syntax.build(case.fixture) {
+        Ok(document) => document,
+        Err(error) => panic!("fixture {} must produce golden IR: {error}", case.fixture),
+    };
 
     assert_eq!(
         document.document.syntax,
@@ -201,9 +204,10 @@ fn corpus_fixture_has_a_golden_ir_snapshot(#[case] case: GoldenIrCase) {
         case.syntax.ir_syntax()
     );
     assert_region_facts(&document, case.facts);
-    let canonical_json = document
-        .to_canonical_json()
-        .unwrap_or_else(|error| panic!("fixture {} must serialize: {error}", case.fixture));
+    let canonical_json = match document.to_canonical_json() {
+        Ok(canonical_json) => canonical_json,
+        Err(error) => panic!("fixture {} must serialize: {error}", case.fixture),
+    };
 
     insta::assert_snapshot!(case.snapshot, canonical_json);
 }
