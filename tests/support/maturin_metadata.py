@@ -20,7 +20,32 @@ if typ.TYPE_CHECKING:
 
 
 def header_value(headers: dict[str, list[str]], key: str) -> str | None:
-    """Return the first parsed metadata header value for key."""
+    """Return the first value for a metadata header key, or None if absent.
+
+    A repeated header keeps every value in order, and the snapshot records
+    only the first. An absent key and a key with no values both read as
+    ``None``, which is how the caller tells "not stated" from the empty
+    string an explicitly blank header carries.
+
+    Parameters
+    ----------
+    headers
+        Headers as :func:`parse_headers` recorded them.
+    key
+        Header name to read, spelled exactly as the document states it.
+
+    Returns
+    -------
+    str | None
+        The first value for ``key``, or ``None`` when it is absent.
+
+    Examples
+    --------
+    >>> header_value({"Name": ["stilyagi", "stilyagi-core"]}, "Name")
+    'stilyagi'
+    >>> header_value({}, "Name") is None
+    True
+    """
     values = headers.get(key)
     return values[0] if values else None
 
@@ -51,7 +76,39 @@ def parse_headers(lines: cabc.Iterable[str]) -> dict[str, list[str]]:
 
 
 def parse_metadata(raw_metadata: str) -> dict[str, object]:
-    """Parse wheel METADATA into the reviewed snapshot shape."""
+    r"""Parse the reviewed wheel METADATA headers, folding continuation lines.
+
+    The snapshot reviews five fields, not the whole document, so the result
+    has exactly ``name``, ``version``, ``requires_python``,
+    ``requires_dist`` and ``classifiers``. The three scalar fields keep only
+    the first occurrence, as :func:`header_value` does; the two list fields
+    keep every occurrence, sorted so the order a document happens to state
+    them in cannot churn the snapshot. A line beginning with a space or tab
+    continues the header before it, and needs no colon of its own; with no
+    header yet to continue, it is read as a header if it carries a colon and
+    ends the scan if it does not. The first line that is neither a continuation
+    nor a header ends the block, so a body is never read as one.
+
+    Parameters
+    ----------
+    raw_metadata
+        The full text of a ``.dist-info/METADATA`` member.
+
+    Returns
+    -------
+    dict[str, object]
+        The reviewed fields: ``str | None`` for the scalar fields and
+        ``list[str]`` for ``requires_dist`` and ``classifiers``. A field the
+        document omits reads as ``None`` or as an empty list.
+
+    Examples
+    --------
+    >>> parsed = parse_metadata("Name: stilyagi\nVersion: 0.2.0\n")
+    >>> parsed["name"], parsed["version"], parsed["requires_dist"]
+    ('stilyagi', '0.2.0', [])
+    >>> parse_metadata("Summary: folded\n onto one line\n")["name"] is None
+    True
+    """
     headers = parse_headers(raw_metadata.splitlines())
 
     return {
