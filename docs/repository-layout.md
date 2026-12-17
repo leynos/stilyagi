@@ -23,6 +23,7 @@ new maintainer needs to recognize quickly and omits transient cache contents.
 ├── .config/
 │   └── common-acronyms/
 ├── .github/
+│   ├── dependabot.yml
 │   └── workflows/
 ├── crates/
 │   ├── stilyagi-core/
@@ -49,6 +50,7 @@ new maintainer needs to recognize quickly and omits transient cache contents.
 │   └── support/
 ├── tools/
 │   └── mold/
+├── .concordat
 ├── AGENTS.md
 ├── Cargo.toml
 ├── Makefile
@@ -74,6 +76,12 @@ new maintainer needs to recognize quickly and omits transient cache contents.
   - Root Cargo workspace manifest for the Rust crate graph under `crates/`,
     including the workspace lint tables inherited by every member. It declares
     no minimum supported Rust version.
+- `.concordat`
+  - The Concordat declaration: `language.rust.surfaces` names the workspace
+    root and every member crate so the estate's rules can read nested
+    manifests. See the developer's guide, section 6f-ter, and
+    `.github/dependabot.yml`, which carries the `maturin-pyo3` group the
+    dependency-family rule judges.
 - `clippy.toml`
   - Clippy complexity thresholds, test-body expectation policy, and restrictions
     on ambient environment access and process working-directory changes.

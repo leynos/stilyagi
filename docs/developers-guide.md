@@ -3706,10 +3706,41 @@ Adding a crate under `crates/` therefore means adding one declaration entry,
 and forgetting it fails the suite rather than letting the crate escape the
 audit. The contract also refuses an undeclared block, an empty list, a path
 that does not exist, a path the workspace does not build, and a role the schema
-would reject. `tests/test_concordat_readers.py` and
-`tests/test_concordat_workspace.py` drive the same readers over constructed
-text and workspaces, because this repository exercises one path through each
-and cannot tell it from a broken one.
+would reject. `tests/test_concordat_readers.py`,
+`tests/test_concordat_workspace.py`, `tests/test_concordat_path_members.py` and
+`tests/test_concordat_audit_target.py` drive the same readers over constructed
+texts, workspaces and the `make` target, because this repository exercises one
+path through each and cannot tell it from a broken one.
+`tests/test_concordat_workspace_properties.py` holds the workspace reading to
+an independent model of Cargo's rules over drawn workspaces — literal members,
+globs, `exclude` spellings and path-dependency chains — so combinations not
+listed in the named tests are covered too.
+
+#### The Concordat and Dependabot readers
+
+The contracts, like the workflow readers in section 6f, are split so that
+validation is shared and each filesystem boundary is narrow:
+
+- `concordat_documents.py` is the shared text layer: `read_text` is the
+  filesystem access, and `parse_yaml`, `mapping`, `sequence` and `strings`
+  validate decoded documents, raising `ReadingError` with the file named.
+- `concordat_manifest.py` parses the `.concordat` declaration through
+  `read_declared_surfaces`.
+- `concordat_dependencies.py` reads one Cargo manifest's dependency tables,
+  including inherited and target-specific path dependencies, and owns the
+  manifest read through `parse_manifest`.
+- `concordat_workspace.py` owns the workspace glob and path-dependency
+  traversal (`workspace_member_manifests`), through the filesystem only for the
+  workspace root's `Cargo.toml` and the crate manifests it resolves.
+- `concordat_declarations.py` composes the readers to answer `declares`.
+- `dependabot_config.py` reads `.github/dependabot.yml` into `updates` entries
+  and supplies `glob_match`, whose shape
+  `tests/test_dependabot_pattern_properties.py` pins with Hypothesis.
+- `dependabot_groups.py` reads one entry's groups, patterns, excludes and
+  ignore rules, and answers which group takes a member first.
+- `dependabot_group_admission.py` reads a group's `update-types` and
+  `applies-to` admission fields; `tests/test_dependabot_group_admission.py`
+  covers the omitted default and both explicit `applies-to` values.
 
 `.github/dependabot.yml` supplies the protection the same rule judges. Two
 recorded relationships apply to this repository:
