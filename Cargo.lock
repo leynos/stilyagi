@@ -1497,6 +1497,7 @@ dependencies = [
  "rstest-bdd",
  "rstest-bdd-macros",
  "rustix",
+ "serde_json",
  "stilyagi-ir",
  "stilyagi-markdown",
  "stilyagi-test-support",

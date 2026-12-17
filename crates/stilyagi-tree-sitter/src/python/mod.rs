@@ -121,7 +121,7 @@ pub fn python_docstring_ir_document(
     document.suppressions = suppressions;
     document.errors = builder.errors;
     document.errors.extend(suppression_errors);
-    validate_ir_consistency(&document, source);
+    validate_ir_consistency(&mut document, source);
     record_extraction_outcome(&document);
     Ok(document)
 }

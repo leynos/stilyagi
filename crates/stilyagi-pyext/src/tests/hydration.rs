@@ -16,20 +16,38 @@ fn hydration_round_trips_canonical_ir_and_source_identity() {
     let canonical_json = canonical_markdown_ir();
     let hydrated = bridge_hydrate_ir_json(&canonical_json);
 
-    Python::attach(|py| {
-        let payload = hydrated
-            .bind(py)
-            .cast::<PyDict>()
-            .expect("expected hydrated document payload");
-        let restored_json = payload
-            .get_item("ir_json")
-            .expect("expected ir_json field")
-            .expect("expected canonical IR JSON")
-            .extract::<String>()
-            .expect("expected canonical JSON string");
+    assert_eq!(
+        restored_ir_json(&hydrated),
+        canonical_json,
+        "hydration must retain Rust's canonical bytes"
+    );
+}
 
-        assert_eq!(restored_json, canonical_json);
-    });
+#[rstest]
+fn hydration_round_trips_canonical_ir_from_a_python_producer() {
+    // The envelope is extension-agnostic; reading the format back as an
+    // extractor identity made non-Markdown documents unhydratable.
+    let canonical_json = canonical_python_ir();
+    let hydrated = bridge_hydrate_ir_json(&canonical_json);
+
+    assert_eq!(
+        restored_ir_json(&hydrated),
+        canonical_json,
+        "hydration must retain a Python producer's canonical bytes"
+    );
+}
+
+#[rstest]
+#[case::older_minor("1.0.0")]
+#[case::newer_minor("1.9.0")]
+#[case::build_metadata("1.2.0+build.1")]
+fn hydration_accepts_same_major_schema_versions(#[case] version: &str) {
+    let hydrated = bridge_hydrate_ir_json(&with_schema_version(&canonical_markdown_ir(), version));
+
+    assert!(
+        restored_ir_json(&hydrated).contains(&format!("\"schema_version\": \"{version}\"")),
+        "hydration must retain the same-major version {version}"
+    );
 }
 
 #[rstest]
@@ -63,17 +81,49 @@ fn hydration_rejects_invalid_fields(
     }
 }
 
-fn canonical_markdown_ir() -> String {
-    extract_document_with_source_identity(
-        "# Heading",
-        ExtractSyntax::Markdown,
-        SourceIdentity::new(Some("docs/guide.md".to_owned()), None),
+fn canonical_markdown_ir() -> String { canonical_ir("# Heading", ExtractSyntax::Markdown) }
+
+fn canonical_python_ir() -> String {
+    canonical_ir(
+        "def f():\n    \"\"\"Doc.\"\"\"\n",
+        ExtractSyntax::PythonDocstring,
     )
-    .expect("expected Markdown extraction")
-    .ir()
-    .expect("expected canonical IR")
-    .to_canonical_json()
-    .expect("expected canonical IR JSON")
+}
+
+/// Extract `source` and return its canonical IR JSON.
+fn canonical_ir(source: &str, syntax: ExtractSyntax) -> String {
+    extract_document_with_source_identity(source, syntax, SourceIdentity::new(None, None))
+        .expect("expected extraction")
+        .ir()
+        .expect("expected canonical IR")
+        .to_canonical_json()
+        .expect("expected canonical IR JSON")
+}
+
+/// Replace the schema version in `canonical_json`, keeping every other field.
+fn with_schema_version(canonical_json: &str, version: &str) -> String {
+    let mut payload: Value =
+        serde_json::from_str(canonical_json).expect("expected source fixture to be valid JSON");
+    let target = payload
+        .pointer_mut("/schema_version")
+        .expect("expected schema_version in canonical IR");
+    *target = Value::String(version.to_owned());
+    serde_json::to_string(&payload).expect("expected modified canonical IR to serialize")
+}
+
+/// Read the canonical IR JSON out of a hydrated bridge payload.
+fn restored_ir_json(hydrated: &Py<PyDict>) -> String {
+    Python::attach(|py| {
+        hydrated
+            .bind(py)
+            .cast::<PyDict>()
+            .expect("expected hydrated document payload")
+            .get_item("ir_json")
+            .expect("expected ir_json field")
+            .expect("expected canonical IR JSON")
+            .extract::<String>()
+            .expect("expected canonical JSON string")
+    })
 }
 
 fn bridge_hydrate_ir_json(canonical_json: &str) -> Py<PyDict> {

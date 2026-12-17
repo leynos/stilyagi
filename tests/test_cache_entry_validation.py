@@ -328,3 +328,53 @@ def test_storage_error_carries_its_original_cause(tmp_path: pathlib.Path) -> Non
     assert raised.value.__cause__ is cause, (
         "a classified cache failure must retain its original OS error"
     )
+
+
+@pytest.mark.parametrize(
+    ("syntax", "envelope_format"),
+    [
+        pytest.param("markdown", "markdown", id="markdown"),
+        pytest.param("python_docstring", "python", id="python-docstring"),
+        pytest.param("rust_doc_comment", "rust", id="rust-doc-comment"),
+    ],
+)
+def test_decode_cache_entry_accepts_a_non_markdown_identity(
+    monkeypatch: pytest.MonkeyPatch,
+    syntax: str,
+    envelope_format: str,
+) -> None:
+    """Match the envelope's source format against the request's extractor.
+
+    The cache key stays per extractor while the envelope records the source
+    *format*; comparing the two raw strings would discard every non-Markdown
+    entry as a syntax mismatch.
+    """
+    from stilyagi.cache import ir
+
+    request = ExtractionRequest(
+        source_text="# Title\n",
+        syntax=syntax,
+        reported_identity="notes.md",
+        effective_config={},
+        native_extension_digest="native-a",
+        package_version="1.2.3",
+        builtin_pack_signature="builtin-a",
+    )
+    payload = {
+        "document": {
+            "content_hash": "sha256:"
+            + hashlib.sha256(request.source_text.encode()).hexdigest(),
+            "syntax": envelope_format,
+            "path": request.reported_identity,
+        }
+    }
+    hydrated = _Hydrated(payload)
+    monkeypatch.setattr(
+        ir.engine, "hydrate_ir_json", lambda _canonical: typ.cast("object", hydrated)
+    )
+
+    entry = ir.decode_cache_entry(_envelope().encode(), key="0" * 64, request=request)
+
+    assert entry is hydrated, (
+        f"a {syntax} request must accept an envelope formatted {envelope_format!r}"
+    )

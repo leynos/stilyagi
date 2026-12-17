@@ -4,7 +4,7 @@ assertion_line: 111
 expression: "document.to_canonical_json().unwrap_or_else(|error|\npanic!(\"expected canonical Rust IR JSON: {error}\"))"
 ---
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "document": {
     "uri": null,
     "path": "tests/fixtures/corpus/rust/valid/item-doc-comments.rs",

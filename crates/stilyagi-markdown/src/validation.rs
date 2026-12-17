@@ -1,301 +1,233 @@
 //! Build-time validation for Markdown IR consistency.
-
-use std::collections::BTreeSet;
+//!
+//! The syntax-neutral envelope invariants live in
+//! [`stilyagi_ir::validation`]. This module supplies Markdown's diagnostic
+//! vocabulary: it runs the shared validator and renders each finding into the
+//! `stilyagi-markdown` message, rule id, and reason fragments the Markdown
+//! suite pins. Keeping the mapping here is what lets every producer share one
+//! validation pass without forcing Markdown's rule ids into the IR domain.
 
 use markdown::message::Message;
 use stilyagi_ir::{
     IrDocument,
-    IrRegion,
-    IrSegment,
-    SourceSpan,
-    suppression::{SuppressionValidationError, validate_suppressions as validate_ir_suppressions},
+    validation::{EnvelopeFinding, validate_envelope},
 };
 
 use crate::{MarkdownDiagnosticContext, stilyagi_markdown_message};
 
 /// Validates a built IR document against its source and diagnostic context.
 ///
-/// Checks document metadata, unique node and region ids, per-region
-/// consistency, and suppression origins, returning the first failure as a
-/// diagnostic message.
+/// Runs the shared envelope validator, then renders the first finding into a
+/// Markdown diagnostic whose rule id and reason fragments are the frozen ones
+/// the Markdown suite asserts.
 pub(crate) fn validate_ir_consistency(
     document: &IrDocument,
     source: &str,
     context: &MarkdownDiagnosticContext<'_>,
 ) -> Result<(), Message> {
-    validate_document_metadata(document, source, context)?;
-
-    if let Some(duplicate_id) =
-        first_duplicate_id(document.nodes.iter().map(|node| node.id.as_str()))
-    {
-        return Err(stilyagi_markdown_message(
-            context,
-            "ir-duplicate-node-id",
-            format!("duplicate node id {duplicate_id}"),
-        ));
-    }
-    if let Some(duplicate_id) =
-        first_duplicate_id(document.regions.iter().map(|region| region.id.as_str()))
-    {
-        return Err(stilyagi_markdown_message(
-            context,
-            "ir-duplicate-region-id",
-            format!("duplicate region id {duplicate_id}"),
-        ));
-    }
-
-    let node_ids = document
-        .nodes
-        .iter()
-        .map(|node| node.id.as_str())
-        .collect::<BTreeSet<_>>();
-    let region_ids = document
-        .regions
-        .iter()
-        .map(|region| region.id.as_str())
-        .collect::<BTreeSet<_>>();
-
-    let refs = IrValidationRefs {
-        source,
-        context,
-        node_ids: &node_ids,
-        region_ids: &region_ids,
-    };
-
-    for region in &document.regions {
-        validate_region_consistency(region, &refs)?;
-    }
-    validate_suppressions(document, &refs)?;
-
-    Ok(())
+    validate_envelope(document, source).map_err(|finding| markdown_message(context, finding))
 }
 
-/// Returns the first id that appears more than once, if any.
-fn first_duplicate_id<'id>(ids: impl IntoIterator<Item = &'id str>) -> Option<&'id str> {
-    let mut seen = BTreeSet::new();
-    ids.into_iter().find(|id| !seen.insert(*id))
+/// Render one shared finding as a Markdown diagnostic.
+fn markdown_message(context: &MarkdownDiagnosticContext<'_>, finding: EnvelopeFinding) -> Message {
+    let (rule_id, detail) = describe(finding);
+    stilyagi_markdown_message(context, rule_id, detail)
 }
 
-/// Checks that the document's content hash and line index match `source`.
-fn validate_document_metadata(
-    document: &IrDocument,
-    source: &str,
-    context: &MarkdownDiagnosticContext<'_>,
-) -> Result<(), Message> {
-    let expected_hash = stilyagi_ir::content_hash_for(source);
-    if document.document.content_hash != expected_hash {
-        return Err(stilyagi_markdown_message(
-            context,
+/// Map a shared finding onto its frozen Markdown rule id and reason detail.
+fn describe(finding: EnvelopeFinding) -> (&'static str, String) {
+    match finding {
+        EnvelopeFinding::ContentHashMismatch { .. }
+        | EnvelopeFinding::LineIndexMismatch { .. }
+        | EnvelopeFinding::DocumentSyntaxUnknown { .. }
+        | EnvelopeFinding::DuplicateNodeId { .. }
+        | EnvelopeFinding::DuplicateRegionId { .. }
+        | EnvelopeFinding::DuplicateTreeId { .. } => describe_identity(finding),
+        EnvelopeFinding::NodeTreeUnresolved { .. }
+        | EnvelopeFinding::TreeRootUnresolved { .. }
+        | EnvelopeFinding::RootNodeHasParent { .. }
+        | EnvelopeFinding::ParentChildAsymmetry { .. }
+        | EnvelopeFinding::ChildParentAsymmetry { .. }
+        | EnvelopeFinding::NodeTreeMismatch { .. }
+        | EnvelopeFinding::NodeUnreachable { .. }
+        | EnvelopeFinding::NodeSpanInvalid { .. } => describe_graph(finding),
+        EnvelopeFinding::SegmentOriginInvalid { .. }
+        | EnvelopeFinding::SegmentSourceMismatch { .. }
+        | EnvelopeFinding::SegmentNodeUnresolved { .. }
+        | EnvelopeFinding::OriginNodeInvalid { .. } => describe_segments(finding),
+        EnvelopeFinding::RegionTextMismatch { .. }
+        | EnvelopeFinding::ParentRegionUnresolved { .. }
+        | EnvelopeFinding::RegionSyntaxMismatch { .. }
+        | EnvelopeFinding::TreeSyntaxMismatch { .. }
+        | EnvelopeFinding::SuppressionOriginUnresolved { .. }
+        | EnvelopeFinding::SuppressionSpanInvalid { .. } => describe_region(finding),
+    }
+}
+
+/// Map a document-identity finding onto its frozen Markdown rule id.
+fn describe_identity(finding: EnvelopeFinding) -> (&'static str, String) {
+    match finding {
+        EnvelopeFinding::ContentHashMismatch { actual, expected } => (
             "ir-content-hash-mismatch",
-            format!(
-                "content_hash mismatch expected={} actual={}",
-                expected_hash, document.document.content_hash
-            ),
-        ));
-    }
-
-    let expected_line_index = stilyagi_ir::line_index_for(source);
-    if document.line_index != expected_line_index {
-        return Err(stilyagi_markdown_message(
-            context,
+            format!("content_hash mismatch expected={expected} actual={actual}"),
+        ),
+        EnvelopeFinding::LineIndexMismatch { actual, expected } => (
             "ir-line-index-mismatch",
+            format!("line_index mismatch expected={expected:?} actual={actual:?}"),
+        ),
+        EnvelopeFinding::DocumentSyntaxUnknown { syntax } => (
+            "ir-document-syntax-unknown",
+            format!("document syntax unknown {syntax}"),
+        ),
+        EnvelopeFinding::DuplicateNodeId { id } => {
+            ("ir-duplicate-node-id", format!("duplicate node id {id}"))
+        }
+        EnvelopeFinding::DuplicateRegionId { id } => (
+            "ir-duplicate-region-id",
+            format!("duplicate region id {id}"),
+        ),
+        EnvelopeFinding::DuplicateTreeId { id } => {
+            ("ir-duplicate-tree-id", format!("duplicate tree id {id}"))
+        }
+        other => unreachable_finding(&other),
+    }
+}
+
+/// Map a tree/node graph finding onto its frozen Markdown rule id.
+fn describe_graph(finding: EnvelopeFinding) -> (&'static str, String) {
+    match finding {
+        EnvelopeFinding::NodeTreeUnresolved { node, tree } => (
+            "ir-node-tree-unresolved",
+            format!("node id={node} tree={tree} does not resolve"),
+        ),
+        EnvelopeFinding::TreeRootUnresolved { tree, root } => (
+            "ir-tree-root-unresolved",
+            format!("tree id={tree} root={root} does not resolve"),
+        ),
+        EnvelopeFinding::RootNodeHasParent { node, parent } => (
+            "ir-root-node-has-parent",
+            format!("root node id={node} has parent {parent}"),
+        ),
+        EnvelopeFinding::ParentChildAsymmetry { node, parent } => (
+            "ir-node-link-asymmetry",
+            format!("node id={node} parent={parent} does not list it as a child"),
+        ),
+        EnvelopeFinding::ChildParentAsymmetry { parent, child } => (
+            "ir-node-link-asymmetry",
+            format!("node id={parent} child={child} does not name it as a parent"),
+        ),
+        EnvelopeFinding::NodeTreeMismatch {
+            node,
+            expected,
+            actual,
+        } => (
+            "ir-node-tree-mismatch",
+            format!("node id={node} tree mismatch expected={expected} actual={actual}"),
+        ),
+        EnvelopeFinding::NodeUnreachable { tree, node } => (
+            "ir-node-unreachable",
+            format!("node id={node} cannot be reached from tree {tree} root"),
+        ),
+        EnvelopeFinding::NodeSpanInvalid { node, span } => (
+            "ir-node-span-invalid",
+            format!("node id={node} span={span:?} does not address the source"),
+        ),
+        other => unreachable_finding(&other),
+    }
+}
+
+/// Map a segment finding onto its frozen Markdown rule id.
+fn describe_segments(finding: EnvelopeFinding) -> (&'static str, String) {
+    match finding {
+        EnvelopeFinding::SegmentOriginInvalid {
+            region,
+            source_present,
+            synthetic_present,
+        } => (
+            "ir-segment-origin-invalid",
             format!(
-                "line_index mismatch expected={:?} actual={:?}",
-                expected_line_index, document.line_index
-            ),
-        ));
-    }
-
-    Ok(())
-}
-
-/// Shared lookup context for validating regions and suppressions.
-struct IrValidationRefs<'a, 'context> {
-    /// The raw Markdown source the document was built from.
-    source: &'a str,
-    /// Diagnostic context used to build error messages.
-    context: &'a MarkdownDiagnosticContext<'context>,
-    /// Ids of all nodes declared by the document.
-    node_ids: &'a BTreeSet<&'a str>,
-    /// Ids of all regions declared by the document.
-    region_ids: &'a BTreeSet<&'a str>,
-}
-
-/// Runs every per-region consistency check, returning the first failure.
-fn validate_region_consistency(
-    region: &IrRegion,
-    refs: &IrValidationRefs<'_, '_>,
-) -> Result<(), Message> {
-    validate_region_text(region, refs.context)?;
-    validate_parent_region(region, refs.context, refs.region_ids)?;
-    validate_origin_nodes(region, refs.context, refs.node_ids)?;
-    validate_source_segments(region, refs)?;
-    Ok(())
-}
-
-/// Validates suppression origins, mapping failures to diagnostic messages.
-fn validate_suppressions(
-    document: &IrDocument,
-    refs: &IrValidationRefs<'_, '_>,
-) -> Result<(), Message> {
-    validate_ir_suppressions(&document.suppressions, refs.source, refs.node_ids)
-        .map_err(|error| suppression_validation_message(refs.context, error))
-}
-
-/// Checks that the region's segments reconstruct its declared text.
-fn validate_region_text(
-    region: &IrRegion,
-    context: &MarkdownDiagnosticContext<'_>,
-) -> Result<(), Message> {
-    if region.segments_reconstruct_text() {
-        return Ok(());
-    }
-    Err(stilyagi_markdown_message(
-        context,
-        "ir-region-text-mismatch",
-        format!(
-            "region text mismatch id={} expected={} actual={}",
-            region.id,
-            region.reconstructed_text(),
-            region.text
-        ),
-    ))
-}
-
-/// Checks that any declared parent region id resolves to a known region.
-fn validate_parent_region(
-    region: &IrRegion,
-    context: &MarkdownDiagnosticContext<'_>,
-    region_ids: &BTreeSet<&str>,
-) -> Result<(), Message> {
-    if region
-        .parent_region
-        .as_deref()
-        .is_none_or(|parent_region| region_ids.contains(parent_region))
-    {
-        return Ok(());
-    }
-    let parent_region = region.parent_region.as_deref().unwrap_or_default();
-    Err(stilyagi_markdown_message(
-        context,
-        "ir-parent-region-unresolved",
-        format!(
-            "region id={} parent_region={} does not resolve",
-            region.id, parent_region
-        ),
-    ))
-}
-
-/// Checks that a region has origin nodes and that all of them are known.
-fn validate_origin_nodes(
-    region: &IrRegion,
-    context: &MarkdownDiagnosticContext<'_>,
-    node_ids: &BTreeSet<&str>,
-) -> Result<(), Message> {
-    if region.origin_nodes.is_empty() {
-        return Err(stilyagi_markdown_message(
-            context,
-            "ir-origin-nodes-invalid",
-            format!("region id={} origin_nodes is empty", region.id),
-        ));
-    }
-    for origin_node in &region.origin_nodes {
-        if !node_ids.contains(origin_node.as_str()) {
-            return Err(stilyagi_markdown_message(
-                context,
-                "ir-origin-nodes-invalid",
-                format!(
-                    "region id={} origin_nodes contains unknown node {}",
-                    region.id, origin_node
+                concat!(
+                    "segment origin invalid region id={} source_present={} ",
+                    "synthetic_present={}",
                 ),
-            ));
-        }
-    }
-    Ok(())
-}
-
-/// Validates each segment's origin and, for source segments, its span text.
-fn validate_source_segments(
-    region: &IrRegion,
-    refs: &IrValidationRefs<'_, '_>,
-) -> Result<(), Message> {
-    for segment in &region.segments {
-        validate_segment_origin(region, segment, refs.context)?;
-        if let Some(span) = segment.source {
-            validate_source_segment(region, segment, span, refs)?;
-        }
-    }
-    Ok(())
-}
-
-/// Checks that exactly one of a segment's source or synthetic origin is set.
-fn validate_segment_origin(
-    region: &IrRegion,
-    segment: &IrSegment,
-    context: &MarkdownDiagnosticContext<'_>,
-) -> Result<(), Message> {
-    if segment.source.is_some() ^ segment.synthetic.is_some() {
-        return Ok(());
-    }
-    Err(stilyagi_markdown_message(
-        context,
-        "ir-segment-origin-invalid",
-        format!(
-            concat!(
-                "segment origin invalid region id={} segment text={} source_present={} ",
-                "synthetic_present={}",
+                region, source_present, synthetic_present
             ),
-            region.id,
-            segment.text,
-            segment.source.is_some(),
-            segment.synthetic.is_some()
         ),
-    ))
-}
-
-/// Checks that the source text at the segment's span equals its text.
-fn validate_source_segment(
-    region: &IrRegion,
-    segment: &IrSegment,
-    span: SourceSpan,
-    refs: &IrValidationRefs<'_, '_>,
-) -> Result<(), Message> {
-    let actual = refs.source.get(span.byte_start..span.byte_end);
-    if actual == Some(segment.text.as_str()) {
-        return Ok(());
+        // Keep the segment's source prose out of the diagnostic, matching the
+        // IR renderer: name the region, span, and text length instead.
+        EnvelopeFinding::SegmentSourceMismatch { region, text, span } => (
+            "ir-segment-source-mismatch",
+            format!(
+                "source segment mismatch region id={region} segment_text_bytes={} span={span:?}",
+                text.len()
+            ),
+        ),
+        EnvelopeFinding::SegmentNodeUnresolved { region, node } => (
+            "ir-segment-node-unresolved",
+            format!("region id={region} segment names unknown node {node}"),
+        ),
+        EnvelopeFinding::OriginNodeInvalid { region, origin } => (
+            "ir-origin-nodes-invalid",
+            origin.map_or_else(
+                || format!("region id={region} origin_nodes is empty"),
+                |node| format!("region id={region} origin_nodes contains unknown node {node}"),
+            ),
+        ),
+        other => unreachable_finding(&other),
     }
-    Err(stilyagi_markdown_message(
-        refs.context,
-        "ir-segment-source-mismatch",
-        format!(
-            "source segment mismatch region id={} segment text={} span={:?} actual={:?}",
-            region.id, segment.text, span, actual
-        ),
-    ))
 }
 
-/// Converts a suppression validation error into a diagnostic message.
-fn suppression_validation_message(
-    context: &MarkdownDiagnosticContext<'_>,
-    error: SuppressionValidationError,
-) -> Message {
-    match error {
-        SuppressionValidationError::OriginUnresolved {
-            suppression_id,
-            origin,
-        } => stilyagi_markdown_message(
-            context,
-            "ir-suppression-origin-unresolved",
-            format!("suppression id={suppression_id} origin={origin} does not resolve"),
+/// Map a region, tree, or suppression finding onto its frozen rule id.
+fn describe_region(finding: EnvelopeFinding) -> (&'static str, String) {
+    match finding {
+        EnvelopeFinding::RegionTextMismatch { region } => (
+            "ir-region-text-mismatch",
+            format!("region text mismatch id={region}"),
         ),
-        SuppressionValidationError::SpanInvalid {
-            suppression_id,
+        EnvelopeFinding::ParentRegionUnresolved { region, parent } => (
+            "ir-parent-region-unresolved",
+            format!("region id={region} parent_region={parent} does not resolve"),
+        ),
+        EnvelopeFinding::RegionSyntaxMismatch {
+            region,
+            expected,
+            actual,
+        } => (
+            "ir-region-syntax-mismatch",
+            format!("region id={region} syntax mismatch expected={expected} actual={actual}"),
+        ),
+        EnvelopeFinding::TreeSyntaxMismatch {
+            tree,
+            expected,
+            actual,
+        } => (
+            "ir-tree-syntax-mismatch",
+            format!("tree id={tree} syntax mismatch expected={expected} actual={actual}"),
+        ),
+        EnvelopeFinding::SuppressionOriginUnresolved {
+            suppression,
+            origin,
+        } => (
+            "ir-suppression-origin-unresolved",
+            format!("suppression id={suppression} origin={origin} does not resolve"),
+        ),
+        EnvelopeFinding::SuppressionSpanInvalid {
+            suppression,
             origin,
             span,
-        } => stilyagi_markdown_message(
-            context,
+        } => (
             "ir-suppression-source-mismatch",
-            format!("suppression span mismatch id={suppression_id} origin={origin} span={span:?}"),
+            format!("suppression span mismatch id={suppression} origin={origin} span={span:?}"),
         ),
+        other => unreachable_finding(&other),
     }
+}
+
+/// Diagnose a finding routed to the wrong Markdown renderer.
+fn unreachable_finding(finding: &EnvelopeFinding) -> (&'static str, String) {
+    debug_assert!(
+        false,
+        "finding routed to the wrong Markdown renderer: {finding:?}"
+    );
+    ("ir-envelope-invalid", finding.to_string())
 }

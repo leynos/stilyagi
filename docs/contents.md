@@ -207,6 +207,11 @@
     dependency-family rule read every workspace manifest, and the
     multi-ecosystem group that protects the independently versioned maturin
     and PyO3 tuple.
+  - [ADR 0017: Generalize the IR envelope](
+    adrs/adr-0017-generalize-the-ir-envelope.md)
+    records the shared envelope validator in `stilyagi-ir`, the separation of
+    the source format from the extractor identity, and the major-only
+    schema-version compatibility policy.
 
 ## Requests for comments (RFCs)
 

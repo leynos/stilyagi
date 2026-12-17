@@ -37,7 +37,7 @@ from stilyagi.engine.projection_anomalies import (
     AnomalyTally,
     anomaly_snapshot,
 )
-from stilyagi.engine.region_views import region_view
+from stilyagi.engine.region_views import DocumentContext, region_view
 from stilyagi.model.source import SourceSpan, is_utf8_boundary
 
 if typ.TYPE_CHECKING:  # pragma: no cover - typing only
@@ -145,11 +145,11 @@ def project(
     """
     anomalies = AnomalyTally()
     nodes, inline_spans = _node_facts(document, source_bytes, anomalies)
+    context = DocumentContext(source_bytes, document.syntax.source_format)
     regions = tuple(
         region
         for raw_region in ir_sequence(document, "regions")
-        if (region := region_view(raw_region, nodes, source_bytes, anomalies))
-        is not None
+        if (region := region_view(raw_region, nodes, anomalies, context)) is not None
     )
     return DocumentRegionView(
         regions=regions,

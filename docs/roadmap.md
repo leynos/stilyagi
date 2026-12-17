@@ -653,6 +653,10 @@ They stay on the roadmap precisely so the v1 scope stays disciplined.
 - [ ] 6.1.2. Prototype extractor-plugin boundaries against the settled IR and
   cache contracts. See Stilyagi design (stilyagi-design.md) §7.1.
   - Requires 5.1.1 and 6.1.1.
+  - Prerequisite delivered: the IR envelope was generalized, so a new extractor
+    can attach IR payloads without Markdown leaking into the contract; see
+    [ADR 0017](adrs/adr-0017-generalize-the-ir-envelope.md) and
+    [issue #25](https://github.com/leynos/stilyagi/issues/25).
 
 ### 6.2. Explore cross-file and semantic policy after single-file trust exists
 

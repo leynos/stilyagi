@@ -12,6 +12,7 @@ dropped; a segment whose advertised span does not address its text is demoted
 to synthetic, so a byte-exact finding can never point at other bytes.
 """
 
+import dataclasses as dc
 import typing as typ
 
 from stilyagi.engine.ir_mapping import (
@@ -29,14 +30,38 @@ if typ.TYPE_CHECKING:  # pragma: no cover - typing only
 
     from stilyagi.engine.projection_anomalies import AnomalyTally
 
-__all__ = ["region_view"]
+__all__ = ["DocumentContext", "region_view"]
+
+
+@dc.dataclass(frozen=True, slots=True)
+class DocumentContext:
+    """Document-wide facts a single-region conversion needs.
+
+    Parameters
+    ----------
+    source_bytes:
+        Original file bytes, or ``None`` when the caller has none.
+    syntax:
+        The document's own source syntax, used only when a region omits its
+        ``syntax`` field. A missing field is attributed to the document rather
+        than a hardcoded default, so a non-Markdown region is never relabelled
+        as Markdown.
+
+    Examples
+    --------
+    >>> DocumentContext(None, "python").syntax
+    'python'
+    """
+
+    source_bytes: bytes | None
+    syntax: str
 
 
 def region_view(
     raw_region: object,
     nodes: cabc.Mapping[str, SourceSpan],
-    source_bytes: bytes | None,
     anomalies: AnomalyTally,
+    context: DocumentContext,
 ) -> RegionView | None:
     """Convert one raw region mapping into a safe typed view.
 
@@ -46,10 +71,11 @@ def region_view(
         One entry of the IR ``regions`` array.
     nodes:
         Located node spans by id, used for the region's origin span.
-    source_bytes:
-        Original file bytes, or ``None`` when the caller has none.
     anomalies:
         The projection's tally, incremented once per recovered entry.
+    context:
+        Document-wide facts: the original source bytes and the document's own
+        syntax, used as a region's fallback syntax.
 
     Returns
     -------
@@ -65,12 +91,12 @@ def region_view(
     if not isinstance(region_id, str) or not isinstance(kind, str):
         anomalies["malformed_region"] += 1
         return None
-    segments = tuple(_region_segments(region, source_bytes, anomalies))
+    segments = tuple(_region_segments(region, context.source_bytes, anomalies))
     node_span = _origin_span(region, nodes)
     return RegionView(
         region_id=region_id,
         kind=kind,
-        syntax=_string(region.get("syntax"), "markdown"),
+        syntax=_string(region.get("syntax"), context.syntax),
         scope=string_tuple(region.get("scope")),
         attrs=_attribute_mapping(region.get("attrs")),
         segments=segments,

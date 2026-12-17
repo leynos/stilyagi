@@ -1,8 +1,8 @@
 //! Parser and IR envelope support for Rust extraction.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-use stilyagi_ir::{IrDocument, IrRegion, ProducerMetadata, suppression::validate_suppressions};
+use stilyagi_ir::{IrDocument, IrError, ProducerMetadata, validation::validate_envelope};
 use tree_sitter::Parser;
 
 use super::RustExtractError;
@@ -43,64 +43,21 @@ pub(super) fn rust_producer() -> ProducerMetadata {
     }
 }
 
-/// Validate Rust IR consistency in debug builds.
-pub(super) fn validate_ir_consistency(document: &IrDocument, source: &str) {
-    debug_assert!(
-        document_metadata_matches_source(document, source),
-        "document metadata should match the source"
-    );
-    debug_assert!(
-        regions_reconstruct_text(document),
-        "region segments should reconstruct region text"
-    );
-    let node_ids = document
-        .nodes
-        .iter()
-        .map(|node| node.id.as_str())
-        .collect::<BTreeSet<_>>();
-    debug_assert!(
-        suppressions_remain_valid(&document.suppressions, source, &node_ids),
-        "suppressions should remain valid"
-    );
-    debug_assert!(
-        segments_match_source(document, source),
-        "source segments should match the source text"
-    );
-}
-
-/// Return whether the document's content hash and line index match `source`.
-fn document_metadata_matches_source(document: &IrDocument, source: &str) -> bool {
-    document.document.content_hash == stilyagi_ir::content_hash_for(source)
-        && document.line_index == stilyagi_ir::line_index_for(source)
-}
-
-/// Return whether every region's segments reconstruct its text.
-fn regions_reconstruct_text(document: &IrDocument) -> bool {
-    document
-        .regions
-        .iter()
-        .all(IrRegion::segments_reconstruct_text)
-}
-
-/// Return whether all suppressions still validate against `source` and
-/// `node_ids`.
-fn suppressions_remain_valid(
-    suppressions: &[stilyagi_ir::IrSuppression],
-    source: &str,
-    node_ids: &BTreeSet<&str>,
-) -> bool {
-    validate_suppressions(suppressions, source, node_ids).is_ok()
-}
-
-/// Return whether every source-backed segment matches its span in `source`.
-fn segments_match_source(document: &IrDocument, source: &str) -> bool {
-    document.regions.iter().all(|region| {
-        region.segments.iter().all(|segment| {
-            segment.source.is_none_or(|span| {
-                source.get(span.byte_start..span.byte_end) == Some(segment.text.as_str())
-            })
-        })
-    })
+/// Validate Rust IR consistency using the shared envelope validator.
+///
+/// The check runs in release builds too, unlike the previous `debug_assert!`
+/// subset, so a malformed envelope is reported rather than silently accepted.
+/// A finding is recorded as a recoverable `rust-envelope-invalid` error on the
+/// document, keeping the partial-extraction contract used for other
+/// anomalies.
+pub(super) fn validate_ir_consistency(document: &mut IrDocument, source: &str) {
+    if let Err(finding) = validate_envelope(document, source) {
+        document.errors.push(IrError {
+            code: "rust-envelope-invalid".to_owned(),
+            message: finding.to_string(),
+            span: None,
+        });
+    }
 }
 
 #[cfg(test)]
@@ -128,10 +85,8 @@ mod tests {
         );
     }
 
-    #[cfg(debug_assertions)]
     #[test]
-    #[should_panic(expected = "suppressions should remain valid")]
-    fn validate_ir_consistency_checks_suppressions_in_debug_builds() {
+    fn validate_ir_consistency_records_suppression_findings_in_release_builds() {
         let source = "";
         let mut document = IrDocument::empty(
             DocumentMetadata::new("rust", None, None, source),
@@ -147,6 +102,17 @@ mod tests {
             origin: "n1".to_owned(),
         });
 
-        validate_ir_consistency(&document, source);
+        validate_ir_consistency(&mut document, source);
+
+        assert_eq!(
+            document.errors.len(),
+            1,
+            "an unresolved suppression origin must be recorded, not asserted away"
+        );
+        assert_eq!(
+            document.errors.first().map(|error| error.code.as_str()),
+            Some("rust-envelope-invalid"),
+            "an unresolved suppression origin must produce rust-envelope-invalid"
+        );
     }
 }

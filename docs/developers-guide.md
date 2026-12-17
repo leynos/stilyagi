@@ -2048,6 +2048,33 @@ docstring and Rust doc-comment IR production. All three producers emit the same
 `IrDocument` shape, and unsupported syntaxes must not receive placeholder IR
 payloads.
 
+The envelope invariants live in `stilyagi_ir::validation`
+([ADR 0017](adrs/adr-0017-generalize-the-ir-envelope.md)). Every producer calls
+`validate_envelope(&document, source)`, which returns the first
+`EnvelopeFinding`; adapters render findings in their own vocabulary. The
+validator checks the document's own `syntax` against the `SourceFormat`
+vocabulary before anything else, so an envelope labelled with an unrecognized
+format is rejected rather than carried forward. The Markdown crate maps them
+onto its frozen `ir-*` diagnostic rule ids and reason fragments, while the
+tree-sitter producers record them as recoverable `python-envelope-invalid` or
+`rust-envelope-invalid` errors. Add a new envelope check to
+`stilyagi_ir::validation` and a rendering arm in
+`crates/stilyagi-markdown/src/validation.rs`; do not re-implement a check in a
+producer.
+
+The source _format_ (`markdown`, `python`, `rust`) is distinct from the
+extractor identity (`markdown`, `python_docstring`, `rust_doc_comment`).
+`document.syntax`, `region.syntax`, and `tree.syntax` carry the format, which
+is what `RegionTarget(syntaxes=...)` matches; `ExtractSyntax` and Python's
+`model.Syntax` carry the extractor identity, and `model.Syntax.source_format`
+projects one onto the other. Hydration maps format to extractor with
+`ExtractSyntax::for_format`, which errors rather than guessing when a format
+has more than one extractor. Canonical-IR hydration follows RFC 0001 §9:
+`stilyagi_ir::is_compatible_schema_version` reads `schema_version` as a
+semantic version string, rejects an unknown major, and accepts a same-major
+document whether or not it carries a pre-release or build suffix;
+`SCHEMA_VERSION` is `1.2.0`.
+
 `stilyagi_ir::content_hash_for` computes the stable Secure Hash Algorithm
 (SHA-256) content hash that IR documents persist as `document.content_hash`.
 The digest suffix is rendered by the crate-internal `to_lower_hex` helper in

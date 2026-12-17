@@ -68,8 +68,8 @@ def test_engine_extract_document_returns_a_model_document() -> None:
     )
     assert document.ir is not None, "expected document.ir is not None"
     assert_with_context(
-        document.ir["schema_version"] == "1.1.0",
-        "expected document.ir['schema_version'] == '1.1.0'",
+        document.ir["schema_version"] == "1.2.0",
+        "expected document.ir['schema_version'] == '1.2.0'",
     )
     ir_document = typ.cast("dict[str, JSONType]", document.ir["document"])
     assert ir_document["path"] is None, "expected ir_document['path'] is None"

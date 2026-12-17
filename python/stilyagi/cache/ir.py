@@ -6,7 +6,7 @@ import json
 import re
 import typing as typ
 
-from stilyagi import engine
+from stilyagi import engine, model
 
 from .model import CACHE_FORMAT_VERSION, ExtractionRequest
 
@@ -44,6 +44,19 @@ def encode_cache_entry(key: str, canonical_json: str) -> bytes:
     return f"{encoded}\n".encode()
 
 
+def _request_source_format(request: ExtractionRequest) -> str:
+    """Return the source format the request's extractor reads."""
+    # The cache key stays per extractor, so a future second Python extractor
+    # cannot collide with the docstring one, while the IR envelope records the
+    # source *format*. Comparing format with format keeps the identity check
+    # from rejecting every non-Markdown entry. An unrecognized syntax is echoed
+    # unchanged, so the comparison still rejects it.
+    try:
+        return model.Syntax(request.syntax).source_format
+    except ValueError:
+        return request.syntax
+
+
 def _validate_ir_identity(
     result: engine.ExtractionResult,
     request: ExtractionRequest,
@@ -65,7 +78,7 @@ def _validate_ir_identity(
     expected_hash = hashlib.sha256(request.source_text.encode()).hexdigest()
     if document.get("content_hash") != f"sha256:{expected_hash}":
         _reject_cache_entry("canonical IR source hash differs from its cache key")
-    if document.get("syntax") != request.syntax:
+    if document.get("syntax") != _request_source_format(request):
         _reject_cache_entry("canonical IR syntax differs from its cache key")
     if document.get("path") != request.reported_identity:
         _reject_cache_entry("canonical IR path differs from its cache key")
