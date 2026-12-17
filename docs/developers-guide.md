@@ -3718,7 +3718,7 @@ listed in the named tests are covered too.
 
 #### The Concordat and Dependabot readers
 
-The contracts, like the workflow readers in section 6f, are split so that
+The contracts, like the workflow readers in section 6g, are split so that
 validation is shared and each filesystem boundary is narrow:
 
 - `concordat_documents.py` is the shared text layer: `read_text` is the
@@ -3732,6 +3732,10 @@ validation is shared and each filesystem boundary is narrow:
 - `concordat_workspace.py` owns the workspace glob and path-dependency
   traversal (`workspace_member_manifests`), through the filesystem only for the
   workspace root's `Cargo.toml` and the crate manifests it resolves.
+- `concordat_workspace_model.py` draws generated workspaces and computes the
+  independent model of Cargo's member rules that
+  `tests/test_concordat_workspace_properties.py` compares the reading against;
+  it writes the drawn tree and never calls the production reading.
 - `concordat_declarations.py` composes the readers to answer `declares`.
 - `dependabot_config.py` reads `.github/dependabot.yml` into `updates` entries
   and supplies `glob_match`, whose shape
