@@ -126,6 +126,15 @@ ExecPlan files are excluded from all size counts.
       passed, and every `test_lint_policy_behaviour` failure carries a
       `returncode=-1` "timed out after 240 s" diagnostic rather than a wrong
       lint result.
+- [x] Milestone commit `8199ca36` pushed without the `[skip ci]` marker so
+      pull-request CI ran on it, and PR #350 was marked ready.
+- [x] CI then found two defects of this branch's own, both fixed in `6727cbf5`.
+- [x] `origin/main` merged at `dfe735c5` after CI reported the pull request
+      unmergeable; the only conflict was an additive `docs/contents.md` entry.
+- [x] Pull-request CI on `2215640c`: every required check green — `lint-test`,
+      both Linux builds, both macOS builds, Windows, and
+      `verify-wheel-install`. The pull request merged as `00ec4836` and issue
+      295 closed as completed.
 
 ## Surprises & discoveries
 
@@ -140,6 +149,29 @@ is where the descriptor is already inspected for its type, and checking there
 refuses an oversized file before any buffer exists. `_read_all` keeps the
 accumulating check for a file that grows after that snapshot. Splitting the
 tests to match made the two obligations separately observable.
+
+CI found two more defects of this branch's own, which the local gates could not
+see. The first was a test that assumed 100,000 nested arrays exhaust the
+decoder's recursion budget; on the CI interpreter they decoded cleanly, so the
+case failed for a reason it was not written to test. How deep is deep enough
+depends on the interpreter's stack budget, so the case was incidental. It now
+injects `RecursionError` at the decoder, which tests the handler without
+depending on a particular stack size.
+
+The second was the wheel snapshot: it records the package file list, and the new
+`storage_reads.py` had to appear in it. The local run passed because it read a
+wheel built before that module existed — the local artefact was stale, so the
+local gate was answering a question about an older tree. A green result is only
+meaningful for the exact artefact it measured.
+
+The first review round's own two defects are equally worth recording. A wrapped
+test assertion exposed a genuinely leaked file descriptor, and the read-fault
+case had no `finally` to close the descriptor it opened. The second review
+round then reported two findings that contradicted the repository's own
+practice: `monkeypatch.setattr` is used in 57 test modules and appears on
+`main` in the very files it flagged, and the "avoid monkey-patching" rule it
+cited does not exist in `AGENTS.md`, `docs/`, or `.rules/`. Those were
+adjudicated on that evidence rather than applied.
 
 Review found two defects the change itself introduced, both worth recording
 because each was invisible to the tests as first written.
