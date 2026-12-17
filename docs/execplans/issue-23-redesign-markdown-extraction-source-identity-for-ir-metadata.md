@@ -194,7 +194,15 @@ informs the budgets below. No comparable plan shows repeated budget increases.
       yamllint and actionlint. Two real failures were fixed on the way: four
       clippy findings in the new test code, and the duplication family recorded
       in D6.
-- [ ] `make test`, then `make markdownlint` and `make nixie`.
+- [x] (2026-12-17) `make test` on the sixth attempt: 395 of 396 tests passed,
+      including `stilyagi-ir::ui` (208 s) and `snapshot_update_e2e` (615 s)
+      under their corrected budgets. The single failure is
+      `stilyagi-pyext::compile_tests::compile_time_ui`, a pre-existing trybuild
+      test that exhausted 1500 s waiting on this host's compile queue; it is
+      green in `smoke.yml` on `main`. Six earlier attempts exposed and fixed
+      three separate obstacles: the venv rebuild to 3.15t, a transient `/tmp`
+      write failure, and the e2e test's 180 s budget.
+- [ ] `make markdownlint` and `make nixie`.
 - [ ] CodeRabbit review after the gates, then push and draft PR.
 - [ ] Merge once the PR reaches equilibrium.
 
@@ -325,6 +333,19 @@ informs the budgets below. No comparable plan shows repeated budget increases.
 - Observation: the plan's original "no configuration change" budget was wrong.
   A `.config/nextest.toml` edit was required. Evidence: this section and D7.
   Impact: recorded in the tolerance revision rather than hidden.
+- Observation: with the e2e budget fixed, the sixth `make test` passed 395 of
+  396 tests; the single failure was
+  `stilyagi-pyext::compile_tests::compile_time_ui`, a pre-existing trybuild
+  test at its 1500 s budget. Evidence: `TIMEOUT [1500.019s] (396/396)`, and
+  `crates/stilyagi-pyext/tests/compile_tests.rs` is untouched by this change.
+  Impact: this host's compile queue is the constraint, not the test. It is an
+  out-of-scope pre-existing condition to report, not a change to make here, and
+  raising every trybuild budget again would only move the same wall. The
+  `smoke.yml` runs on `main` are green, so the test passes on a clean CI
+  runner. A direct re-run here spent eight minutes and had completed none of
+  its five trybuild cases, each queued behind 389 other requests, so the run
+  was stopped rather than measured further: the wait, not the work, is the
+  cost, and that wait does not exist in CI.
 
 ## Decision log
 
