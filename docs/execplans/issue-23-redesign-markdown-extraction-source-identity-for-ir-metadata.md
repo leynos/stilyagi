@@ -203,6 +203,14 @@ informs the budgets below. No comparable plan shows repeated budget increases.
       3.15t and a transient `/tmp` write failure; the rest were compile-queue
       wait. After the rebase the suite must be re-run without the reverted
       overrides.
+- [x] (2026-12-17) Post-rebase `make test`: 394 of 396 Rust tests passed, three
+      skipped, and the sole failure was `snapshot_update_e2e` at its restored
+      180 s budget after 180.004 s. This is the contention D7 describes, not a
+      regression: the same test takes 31 s on the hosted runner. The Python
+      suite did not run because nextest failed first, so it was run directly
+      against a `.venv` repinned to CPython 3.14.7: **2849 passed**,
+      `PYTEST_EXIT=0`. That run includes the `cp314` wheel snapshot, which the
+      3.15t venv would have failed.
 - [x] (2026-12-17) `make markdownlint` passed (87 files, 0 issues) and
       `make spelling` reported a current `typos.toml`. `make nixie` is not
       applicable: this change adds no Mermaid diagram.
