@@ -3721,10 +3721,11 @@ rule's own terms: one group entry per member, that entry not also ignoring it,
 the plain entry ignoring it, and the group defined and scheduled.
 `tests/test_dependency_family_first_match.py` asserts the ordering, which the
 rule reads as "first group wins": the narrow groups precede the catch-all, and
-the same group takes every member of a family. `tests/test_dependabot_pattern_contracts.py`
-pins the pattern reading that decides both — `*` is the only wildcard, every
-other character including `?` is literal, matching is case-insensitive, and a
-group's `exclude-patterns` are applied before a member is credited to it.
+the same group takes every member of a family.
+`tests/test_dependabot_pattern_contracts.py` pins the pattern reading that
+decides both — `*` is the only wildcard, every other character including `?` is
+literal, matching is case-insensitive, and a group's `exclude-patterns` are
+applied before a member is credited to it.
 
 `make concordat-audit` runs the dependency-family rule when the `concordat`
 command is installed. It is not part of `make lint`: Concordat is not a
