@@ -389,6 +389,15 @@ the ~700-line working estimate.
 
 ## Surprises & discoveries
 
+- Observation: Whitaker treats the 400-line file limit as a lint over *test*
+  modules too, and its message names the parent module ("Module findings spans
+  408 lines") rather than the file. A 408-line `crates/stilyagi-ir/src/tests/
+  findings.rs` therefore failed the `Lint and dead-code detection` CI step even
+  though `cargo clippy` and `whitaker` on the developer's own toolchain had
+  passed. Evidence: CI run `50028613690`, job log line "Module findings spans
+  408 lines, exceeding the allowed 400". Resolution: split into `findings.rs`
+  (287) and `findings_suppression.rs` (130). Lesson: run the Whitaker stage
+  against new test files locally before pushing a milestone, not just Clippy.
 - Observation: `make lint`'s `lint-clippy` runs `cargo doc` with
   `RUSTDOCFLAGS="--cfg docsrs -D warnings"`, which fails on a *redundant
   explicit link target* that Clippy itself accepts. A local clippy run does not
