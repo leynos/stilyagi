@@ -224,9 +224,24 @@ informs the budgets below. No comparable plan shows repeated budget increases.
       both sides' ExecPlan entries. The rebase invalidated D7: `main` now holds
       an exactly-one-nextest-override contract, so the scoped e2e override was
       removed and `.config/nextest.toml` restored to `main`'s text.
-- [ ] Re-run the full gate suite on the rebased tip.
-- [ ] CodeRabbit review after the gates.
-- [ ] Mark the draft PR ready and merge once it reaches equilibrium.
+- [x] (2026-12-17) First CodeRabbit review requested on the rebased tip and
+      all nine findings addressed in `de2c76d5`: the stdin predicate now
+      records whether a name was supplied (D8), bridge BDD and identity test
+      helpers became fallible, a missing identity key is an error rather than
+      anonymous identity, the identity tests reuse `ExtractSyntax::ALL` and
+      `as_str()`, and three prose points were corrected. After the fix,
+      `make lint` passed (`MAKE_EXIT=0`), `make check-fmt` passed, 66 targeted
+      Python tests and 147 targeted Rust tests passed, Markdown lint was clean,
+      and spelling and Mermaid checks were unchanged.
+- [x] (2026-12-17) Rebased branch re-gated: `make lint` and `make check-fmt`
+      passed on the rebased tip; the Python suite passed 2849 tests on CPython
+      3.14.7. A `make typecheck` run reported success but its log and the
+      worktree's `target/` directory were removed by an external sweep before
+      they could be inspected, so typecheck on the final head is confirmed by
+      the hosted `smoke.yml` run rather than locally.
+- [ ] Run the hosted pull-request CI on the current head, request a second
+      CodeRabbit review, mark the draft PR ready, and merge once the PR reaches
+      equilibrium.
 
 ## Surprises & discoveries
 
@@ -331,9 +346,13 @@ informs the budgets below. No comparable plan shows repeated budget increases.
   `MAKE_EXIT=2` arrived with no captured log to diagnose. Evidence: the
   `/tmp/test-...out` path returned "No such file or directory" while the run
   was still in progress, and the directory holds many other agents' logs whose
-  timestamps keep changing. Impact: gate logs are now written to `target/`
-  inside the worktree, which is ignored by Git and not swept, so a failed run
-  keeps its evidence.
+  timestamps keep changing. Impact: gate logs were moved to `target/` inside
+  the worktree, which is ignored by Git. **Corrected on 2026-12-17**: that
+  directory is swept too. A `make typecheck` run reported success and then
+  both its `target/` log and the whole `target/` tree were gone, so the sweep
+  reaches ignored build directories as well. Final-state gate evidence is
+  therefore taken from the hosted CI run, whose logs persist on GitHub, and
+  local logs are written outside the worktree.
 - Observation: `snapshot_update_e2e` timed out again on the third `make test`
   run, at 180.013 s, while every other test passed, including the trybuild UI
   case in 146 s once the nested build cache was warm. Evidence: the in-tree log
@@ -459,6 +478,17 @@ informs the budgets below. No comparable plan shows repeated budget increases.
   comment are restored, and local `make test` may again time out on this test
   under a heavy compile queue; that is a host condition to report, not a change
   to make. Date/Author: 2026-12-17, implementer.
+- D8. Decision: `ir_source_path` decides whether a stream had a supplied name
+  from a `stream_has_name` flag on `CheckInput` and `SourcedInput`, not from
+  the reported spelling. Rationale: the first CodeRabbit review observed that
+  `--stdin-filename <stdin>` would be read as unnamed, because the predicate
+  compared the reported path against the `STDIN_PLACEHOLDER` literal. That
+  name is rejected before extraction today because neither `check` nor
+  `dump-ir` accepts a filename without a registered Markdown suffix, so the
+  divergence is currently unreachable; the rule was nevertheless wrong in
+  principle, and the flag makes "a name was supplied" a fact the reader
+  records rather than a spelling the consumer infers. Date/Author:
+  2026-12-17, implementer.
 
 ## Outcomes & retrospective
 
