@@ -40,9 +40,14 @@ fn call_export(module_name: &str, export: &str, args: &[&str]) -> Py<PyDict> {
         let module =
             PyModule::new(py, module_name).expect("expected a constructible bridge module");
         crate::stilyagi_rs_module(py, &module).expect("expected the bridge module to register");
-        module
-            .getattr(export)
-            .unwrap_or_else(|_| panic!("expected the registered {export} export"))
+        // `expect` cannot interpolate the export name into its message, so the
+        // name is checked first and reported explicitly: a renamed or missing
+        // export is the failure this helper exists to catch, and the message
+        // must say which one.
+        let Some(extracted) = module.getattr(export).ok() else {
+            panic!("expected the registered {export} export");
+        };
+        extracted
             .call1(arguments)
             .expect("expected the bridge call to succeed")
             .cast_into::<PyDict>()
