@@ -3735,8 +3735,9 @@ concordat artefact rule run dependency-family-contracts --repo . --format json
 
 The `rust-toolchain` entry stays weekly, which `dependabot-update-shape`
 (DB-005) reports. That predates the declaration and is deliberate: a
-Thursday-dated nightly is published weekly, and a weekly cadence makes a
-cooldown redundant.
+Thursday-dated nightly is published weekly, so a weekly check keeps pace with
+it. The entry carries no cooldown, and the cadence is not a substitute for one:
+a cadence sets _when_ Dependabot looks, a cooldown sets the minimum release age.
 
 ### 6f-bis. Whitaker in continuous integration
 

@@ -366,3 +366,29 @@ def test_an_excluded_crate_is_not_rejoined_by_a_path_dependency(
     assert workspace_member_manifests(tmp_path) == ("crates/alpha/Cargo.toml",), (
         "the workspace excludes extra, so a path dependency must not rejoin it"
     )
+
+
+def test_a_root_package_path_dependency_is_a_member(tmp_path: Path) -> None:
+    """A manifest that is both package and workspace has its own paths read.
+
+    Cargo accepts a root `Cargo.toml` carrying `[package]` and `[workspace]`,
+    and includes its in-workspace path dependencies. Seeding the traversal from
+    the listed members alone would miss them when `members` is empty, so a
+    crate the root reaches by path would go undeclared.
+    """
+    (tmp_path / "Cargo.toml").write_text(
+        '[package]\nname = "root"\nversion = "0.0.0"\n\n'
+        "[workspace]\nmembers = []\n\n"
+        '[dependencies]\nextra = { path = "extra" }\n',
+        encoding="utf-8",
+    )
+    extra = tmp_path / "extra"
+    extra.mkdir()
+    (extra / "Cargo.toml").write_text(
+        '[package]\nname = "extra"\nversion = "0.0.0"\n', encoding="utf-8"
+    )
+
+    assert workspace_member_manifests(tmp_path) == ("extra/Cargo.toml",), (
+        "the root package's path dependency is a member; the root itself is a "
+        "surface, not a member"
+    )

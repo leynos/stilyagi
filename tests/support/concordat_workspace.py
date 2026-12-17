@@ -101,11 +101,17 @@ def workspace_member_manifests(root: Path) -> tuple[str, ...]:
     )
     included = {path for pattern in members for path in _expand_glob(root, pattern)}
     excluded = {path for pattern in exclude for path in _expand_glob(root, pattern)}
-    governed = _close_over_path_dependencies(root, included - excluded)
-    # A path dependency may reach a crate the workspace excludes. Applying
-    # `exclude` once before the closure would let it rejoin, so the exclusion
-    # is enforced after the closure as well.
-    return tuple(sorted(governed - excluded))
+    # A manifest that is both `[package]` and `[workspace]` is itself a crate
+    # whose own path dependencies Cargo includes, so the seed carries it.
+    seed = included - excluded
+    if "package" in manifest:
+        seed |= {"Cargo.toml"}
+    governed = _close_over_path_dependencies(root, seed)
+    # The root manifest is a declared surface in its own right, not a member,
+    # so it is dropped from the member list after seeding the traversal.
+    # `exclude` is enforced again here because a path dependency may reach a
+    # crate the workspace excludes.
+    return tuple(sorted(governed - excluded - {"Cargo.toml"}))
 
 
 def _close_over_path_dependencies(root: Path, governed: set[str]) -> set[str]:

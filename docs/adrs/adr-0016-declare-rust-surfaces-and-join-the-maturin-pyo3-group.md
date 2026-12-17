@@ -166,9 +166,11 @@ the mechanism named above — the `maturin-pyo3` group for the first, and the
   audit.
 - The `rust-toolchain` entry remains weekly, which the estate's
   `dependabot-update-shape` rule (DB-005) reports. That predates this decision,
-  is deliberate (a Thursday-dated nightly is published weekly, and a weekly
-  cadence makes a cooldown redundant), and is out of scope here; it is recorded
-  rather than changed.
+  is deliberate: a Thursday-dated nightly is published weekly, so a weekly
+  check keeps pace with it, and the entry carries no cooldown — a cadence sets
+  *when* Dependabot looks, a cooldown sets the minimum release age, and the two
+  are not substitutes. It is out of scope here and is recorded rather than
+  changed.
 - The guarantee is confined to the declared surfaces and the workspace members.
   A `Cargo.toml` outside `members` is not a declared surface, so the audit
   reads it only loosely and reports DF-006 if it declares a package some

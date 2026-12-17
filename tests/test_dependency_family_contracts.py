@@ -162,7 +162,9 @@ def _plain_entries_covering(
         entry
         for entry in ecosystem_entries(_entries(), str(holder.get("package-ecosystem")))
         if joined_multi_group(entry) is None
-        and _covered_directories(entry) == _covered_directories(holder)
+        # Coverage, not equality: a plain entry covering the group entry's
+        # directory *plus others* still handles that directory's members.
+        and _covered_directories(holder) <= _covered_directories(entry)
         and not entry_takes_member(entry, member)
     ]
 
@@ -304,9 +306,15 @@ def test_the_rstest_bdd_family_precedes_the_catch_all() -> None:
         # patterns. A group called `rstest-bdd` whose patterns miss the family
         # would leave it ungrouped, so the selection is asserted too.
         patterns = group_patterns(entry, "rstest-bdd")
-        assert any(glob_match(pattern, "rstest-bdd-macros") for pattern in patterns), (
+        missed = [
+            member
+            for member in ("rstest-bdd", "rstest-bdd-macros")
+            if not any(glob_match(pattern, member) for pattern in patterns)
+        ]
+        assert not missed, (
             f"the rstest-bdd group's patterns {patterns} do not select "
-            f"'rstest-bdd-macros', so the name alone groups nothing"
+            f"{missed}; the group name alone groups nothing, so every family "
+            f"member has to match"
         )
 
 
