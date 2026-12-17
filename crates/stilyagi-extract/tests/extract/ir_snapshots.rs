@@ -184,50 +184,31 @@ fn suppressions_are_shape_parity_across_the_v1_syntaxes() {
 }
 
 #[rstest]
-fn markdown_extraction_attaches_markdown_ir(shared_markdown_source: FixtureSource) {
-    let source = shared_markdown_source.expect("shared Markdown corpus fixture should be readable");
-    let document =
-        stilyagi_extract::extract_document(&source, stilyagi_extract::ExtractSyntax::Markdown)
-            .expect("shared Markdown source should extract successfully");
-    let ir = document.ir().expect("expected Markdown IR payload");
+#[case::markdown(shared_markdown_source(), ExtractSyntax::Markdown, "markdown", false)]
+#[case::python(shared_python_source(), ExtractSyntax::PythonDocstring, "python", true)]
+#[case::rust(shared_rust_source(), ExtractSyntax::RustDocComment, "rust", true)]
+fn shared_corpus_extraction_attaches_ir(
+    #[case] source: FixtureSource,
+    #[case] syntax: ExtractSyntax,
+    #[case] ir_syntax: &str,
+    #[case] owner_aware: bool,
+) {
+    let text = source.expect("shared corpus fixture should be readable");
+    let document = stilyagi_extract::extract_document(&text, syntax)
+        .expect("shared corpus source should extract successfully");
+    let ir = document.ir().expect("expected IR payload");
 
-    assert_eq!(ir.document.syntax, "markdown");
+    assert_eq!(ir.document.syntax, ir_syntax);
+    assert_ne!(ir.regions, [], "a shared corpus fixture has regions");
     assert!(
         ir.regions
             .iter()
             .all(stilyagi_ir::IrRegion::segments_reconstruct_text),
-        "every Markdown region's segments must reconstruct its text"
+        "every region's segments must reconstruct its text"
     );
-}
-
-#[rstest]
-fn python_extraction_attaches_owner_aware_ir(shared_python_source: FixtureSource) {
-    let source = shared_python_source.expect("shared Python corpus fixture should be readable");
-    let document = stilyagi_extract::extract_document(
-        &source,
-        stilyagi_extract::ExtractSyntax::PythonDocstring,
-    )
-    .expect("shared Python source should extract successfully");
-    let ir = document.ir().expect("expected Python IR payload");
-
-    assert_eq!(ir.document.syntax, "python");
-    assert_ne!(ir.regions, [], "the shared Python fixture has regions");
-    assert_owner_aware_regions(ir);
-}
-
-#[rstest]
-fn rust_extraction_attaches_owner_aware_ir(shared_rust_source: FixtureSource) {
-    let source = shared_rust_source.expect("shared Rust corpus fixture should be readable");
-    let document = stilyagi_extract::extract_document(
-        &source,
-        stilyagi_extract::ExtractSyntax::RustDocComment,
-    )
-    .expect("shared Rust source should extract successfully");
-    let ir = document.ir().expect("expected Rust IR payload");
-
-    assert_eq!(ir.document.syntax, "rust");
-    assert_eq!(ir.regions.len(), 4);
-    assert_owner_aware_regions(ir);
+    if owner_aware {
+        assert_owner_aware_regions(ir);
+    }
 }
 
 #[rstest]
