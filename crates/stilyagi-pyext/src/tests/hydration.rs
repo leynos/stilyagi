@@ -81,30 +81,23 @@ fn hydration_rejects_invalid_fields(
     }
 }
 
-fn canonical_markdown_ir() -> String {
-    extract_document_with_source_identity(
-        "# Heading",
-        ExtractSyntax::Markdown,
-        SourceIdentity::new(Some("docs/guide.md".to_owned()), None),
-    )
-    .expect("expected Markdown extraction")
-    .ir()
-    .expect("expected canonical IR")
-    .to_canonical_json()
-    .expect("expected canonical IR JSON")
-}
+fn canonical_markdown_ir() -> String { canonical_ir("# Heading", ExtractSyntax::Markdown) }
 
 fn canonical_python_ir() -> String {
-    extract_document_with_source_identity(
+    canonical_ir(
         "def f():\n    \"\"\"Doc.\"\"\"\n",
         ExtractSyntax::PythonDocstring,
-        SourceIdentity::new(None, None),
     )
-    .expect("expected Python extraction")
-    .ir()
-    .expect("expected canonical IR")
-    .to_canonical_json()
-    .expect("expected canonical IR JSON")
+}
+
+/// Extract `source` and return its canonical IR JSON.
+fn canonical_ir(source: &str, syntax: ExtractSyntax) -> String {
+    extract_document_with_source_identity(source, syntax, SourceIdentity::new(None, None))
+        .expect("expected extraction")
+        .ir()
+        .expect("expected canonical IR")
+        .to_canonical_json()
+        .expect("expected canonical IR JSON")
 }
 
 /// Replace the schema version in `canonical_json`, keeping every other field.

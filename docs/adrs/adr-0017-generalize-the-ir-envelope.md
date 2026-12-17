@@ -196,8 +196,12 @@ new `ir-*` id.
 
 The version comparison required exactly three numeric components, which rejected
 `1.2.0+build.1` despite its major being 1. RFC 0001 §4 declares
-`schema_version` a semantic version string, so the comparison now reads the
-numeric core and accepts a non-empty pre-release or build suffix of
-dot-separated identifiers. Only the major decides compatibility, and an empty
-or malformed suffix still rejects the whole string. This restores the
-compatibility the decision already promised rather than widening it.
+`schema_version` a semantic version string, so the comparison now parses SemVer
+2.0.0: the core is three numeric components with no leading zeroes, an optional
+pre-release and build suffix is a non-empty dot-separated identifier sequence,
+and a numeric pre-release identifier carries no leading zero while build
+metadata may. Only the major decides compatibility; the minor and patch are
+validated for shape rather than converted, because SemVer sets no upper bound
+on a numeric component. An empty or malformed suffix still rejects the whole
+string. This restores the compatibility the decision already promised rather
+than widening it.

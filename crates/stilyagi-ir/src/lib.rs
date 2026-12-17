@@ -98,6 +98,18 @@ pub const SCHEMA_VERSION: &str = "1.2.0";
 ///     "a pre-release of another major is incompatible"
 /// );
 /// assert!(
+///     is_compatible_schema_version("1.18446744073709551616.0"),
+///     "SemVer sets no upper bound on a numeric component"
+/// );
+/// assert!(
+///     !is_compatible_schema_version("01.2.0"),
+///     "SemVer forbids a leading zero in a core component"
+/// );
+/// assert!(
+///     !is_compatible_schema_version("1.2.0-01"),
+///     "SemVer forbids a leading zero in a numeric pre-release identifier"
+/// );
+/// assert!(
 ///     !is_compatible_schema_version("0.9.0"),
 ///     "major 0 is incompatible"
 /// );
@@ -132,20 +144,24 @@ pub fn is_compatible_schema_version(candidate: &str) -> bool {
 /// Return the major component of a semantic version string.
 ///
 /// A semantic version is `major.minor.patch`, optionally followed by a
-/// pre-release (`-rc.1`) and build metadata (`+build.1`). Only the numeric
-/// core decides compatibility, but a malformed suffix rejects the whole
-/// string, so an invalid version never compares equal to a real major.
+/// pre-release (`-rc.1`) and build metadata (`+build.1`). Only the major
+/// decides compatibility, so the minor and patch are validated for form but
+/// not converted to integers: SemVer 2.0.0 sets no upper bound on a numeric
+/// component, and `1.18446744073709551616.0` is a valid same-major version. A
+/// malformed version rejects the whole string, so an invalid version never
+/// compares equal to a real major.
 fn major_of(version: &str) -> Option<u64> {
     let (without_build, build) = split_suffix(version, '+');
     let (core, pre_release) = split_suffix(without_build, '-');
-    if !suffix_is_valid(build) || !suffix_is_valid(pre_release) {
+    if !build_is_valid(build) || !pre_release_is_valid(pre_release) {
         return None;
     }
 
     let mut parts = core.split('.');
     let major = parse_component(parts.next()?)?;
-    parse_component(parts.next()?)?;
-    parse_component(parts.next()?)?;
+    if !is_numeric_component(parts.next()?) || !is_numeric_component(parts.next()?) {
+        return None;
+    }
     if parts.next().is_some() {
         return None;
     }
@@ -160,26 +176,57 @@ fn split_suffix(version: &str, marker: char) -> (&str, Option<&str>) {
         .map_or((version, None), |(prefix, suffix)| (prefix, Some(suffix)))
 }
 
-/// Whether an optional semantic-version suffix is absent or a non-empty
-/// sequence of dot-separated identifiers.
-fn suffix_is_valid(suffix: Option<&str>) -> bool {
-    suffix.is_none_or(|value| {
-        !value.is_empty()
-            && value.split('.').all(|identifier| {
-                !identifier.is_empty()
-                    && identifier
-                        .bytes()
-                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-            })
-    })
+/// Whether a core component is digits with no leading zero.
+///
+/// SemVer 2.0.0 forbids leading zeroes except for the value `0` itself, so
+/// `01.2.0` and `1.02.0` are not semantic versions. The numeric value is not
+/// computed: only the major needs one, and an unbounded component would
+/// overflow it.
+fn is_numeric_component(component: &str) -> bool {
+    !component.is_empty()
+        && component.bytes().all(|byte| byte.is_ascii_digit())
+        && (component == "0" || !component.starts_with('0'))
 }
 
-/// Parse one unsigned decimal version component.
+/// Whether optional build metadata is absent or a valid identifier sequence.
+///
+/// Build identifiers are ASCII alphanumerics and hyphens, and SemVer 2.0.0
+/// permits leading zeroes here, so `1.2.0+01` is valid.
+fn build_is_valid(build: Option<&str>) -> bool {
+    build.is_none_or(|value| identifiers_are_valid(value, false))
+}
+
+/// Whether optional pre-release data is absent or a valid identifier sequence.
+///
+/// A pre-release identifier that is entirely numeric must not carry a leading
+/// zero, so `1.2.0-01` is invalid while `1.2.0-rc.01` is also invalid because
+/// `01` is numeric there too.
+fn pre_release_is_valid(pre_release: Option<&str>) -> bool {
+    pre_release.is_none_or(|value| identifiers_are_valid(value, true))
+}
+
+/// Whether `value` is a non-empty dot-separated identifier sequence.
+fn identifiers_are_valid(value: &str, reject_numeric_leading_zero: bool) -> bool {
+    !value.is_empty()
+        && value.split('.').all(|identifier| {
+            !identifier.is_empty()
+                && identifier
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+                && !(reject_numeric_leading_zero
+                    && identifier.len() > 1
+                    && identifier.bytes().all(|byte| byte.is_ascii_digit())
+                    && identifier.starts_with('0'))
+        })
+}
+
+/// Parse the major component as an unsigned decimal integer.
 ///
 /// `u64::from_str` accepts a leading `+` (and surrounding whitespace), so the
-/// digits are checked before parsing to keep the contract strictly numeric.
+/// shape is checked first to keep the contract strictly numeric and free of
+/// leading zeroes.
 fn parse_component(component: &str) -> Option<u64> {
-    if component.is_empty() || !component.bytes().all(|byte| byte.is_ascii_digit()) {
+    if !is_numeric_component(component) {
         return None;
     }
     component.parse().ok()

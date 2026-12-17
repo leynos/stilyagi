@@ -776,7 +776,12 @@ are fixed with regression cases. The verification asks are met: same-major and
 Python-producer hydration cases at the PyO3 boundary, the three-source metadata
 table, a release-mode tree-sitter run reporting `2 passed; 0 failed` with
 assertions compiled out, and a reconciled closure record (the tolerance now
-points at `D10`, and the stale unchecked items carry their outcomes).
+points at `D10`, and the stale unchecked items carry their outcomes). A
+follow-up assessment then found two SemVer boundary defects in the repaired
+comparison — the minor and patch were converted to `u64`, so an unbounded
+component such as `1.18446744073709551616.0` was rejected, and leading zeroes
+were accepted in core components and numeric pre-release identifiers — and both
+are fixed by validating the core for shape rather than value.
 
 ## Context and orientation
 

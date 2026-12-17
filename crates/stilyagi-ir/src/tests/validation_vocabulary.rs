@@ -79,6 +79,15 @@ fn document_metadata_exposes_its_source_format(
 #[case::empty_build("1.2.0+", false)]
 #[case::empty_prerelease("1.2.0-", false)]
 #[case::dotted_build("1.2.0+build.1.sha.abc", true)]
+#[case::unbounded_minor("1.18446744073709551616.0", true)]
+#[case::unbounded_patch("1.0.18446744073709551616", true)]
+#[case::leading_zero_major("01.2.0", false)]
+#[case::leading_zero_minor("1.02.0", false)]
+#[case::leading_zero_patch("1.2.00", false)]
+#[case::leading_zero_prerelease("1.2.0-01", false)]
+#[case::prerelease_zero("1.2.0-0", true)]
+#[case::build_leading_zero("1.2.0+01", true)]
+#[case::numeric_identifier_in_sequence("1.2.0-rc.01", false)]
 fn schema_version_compatibility_is_major_scoped(#[case] version: &str, #[case] expected: bool) {
     assert_eq!(
         crate::is_compatible_schema_version(version),
