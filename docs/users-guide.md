@@ -702,7 +702,7 @@ is skipped with a warning, as it is for a file on disk. Combining `-` with file
 targets is a usage error (exit code 2).
 
 The canonical IR records the same reported name. A `--stdin-filename` value
-becomes the IR document's `path`; an unnamed stream records `path` as `null`,
+becomes the IR document's `path`; an unnamed stream records `path` as `null`
 because `<stdin>` names no source. The IR path is reporting metadata only: it
 never identifies a file Stilyagi may write.
 

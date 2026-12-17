@@ -72,6 +72,7 @@ class SourcedInput:
     source_bytes: bytes
     source_text: str
     from_stdin: bool = False
+    stream_has_name: bool = False
 
     @property
     def ir_source_path(self) -> str | None:
@@ -83,12 +84,17 @@ class SourcedInput:
         because the name is a real reporting identity. The resolved path is
         never used: it would leak an absolute location the user never typed.
 
+        The decision reads :attr:`stream_has_name` rather than comparing
+        against the placeholder spelling, because
+        ``--stdin-filename <stdin>`` is a name the user chose and is
+        indistinguishable by spelling from the placeholder.
+
         Returns
         -------
         str | None
             The reported path, or ``None`` when the stream has no name.
         """
-        if self.from_stdin and self.reported_path == STDIN_PLACEHOLDER:
+        if self.from_stdin and not self.stream_has_name:
             return None
         return self.reported_path
 
@@ -173,6 +179,7 @@ def read_source(check_input: CheckInput) -> SourcedInput:
         source_bytes=source_bytes,
         source_text=source_text,
         from_stdin=check_input.from_stdin,
+        stream_has_name=check_input.stream_has_name,
     )
 
 
@@ -252,6 +259,7 @@ def stdin_check_input(
         syntax=syntax,
         source_bytes=read_stdin_bytes(),
         from_stdin=True,
+        stream_has_name=stdin_filename is not None,
     )
 
 

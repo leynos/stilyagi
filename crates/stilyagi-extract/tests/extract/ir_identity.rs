@@ -1,21 +1,17 @@
-//! Integration tests for Markdown IR identity contracts.
+//! Integration tests for IR identity contracts across the v1 syntaxes.
 
 use proptest::prelude::*;
 use rstest::rstest;
 use stilyagi_extract::{
-    ExtractDocument,
-    ExtractError,
     ExtractSyntax,
     SourceIdentity,
     extract_document,
     extract_document_with_source_identity,
 };
 
-use crate::test_utils::extracted_markdown;
-
 /// Return a source that produces IR for `syntax`.
 ///
-/// Identity is a contract of the extraction boundary, so the table below needs
+/// Identity is a contract of the extraction boundary, so the tables below need
 /// one realistic source per syntax rather than Markdown alone.
 const fn source_for_syntax(syntax: ExtractSyntax) -> &'static str {
     match syntax {
@@ -23,26 +19,6 @@ const fn source_for_syntax(syntax: ExtractSyntax) -> &'static str {
         ExtractSyntax::PythonDocstring => "\"\"\"Module docs.\"\"\"\n",
         ExtractSyntax::RustDocComment => "/// Doc comment\npub fn example() {}\n",
     }
-}
-
-/// Index every v1 syntax so a table row can name the one it exercises.
-const fn v1_syntaxes() -> [(&'static str, ExtractSyntax); 3] {
-    [
-        ("markdown", ExtractSyntax::Markdown),
-        ("python_docstring", ExtractSyntax::PythonDocstring),
-        ("rust_doc_comment", ExtractSyntax::RustDocComment),
-    ]
-}
-
-#[rstest]
-fn markdown_extraction_uses_anonymous_ir_identity_by_default(
-    extracted_markdown: Result<ExtractDocument, ExtractError>,
-) {
-    let document = extracted_markdown.expect("extracted_markdown fixture should extract");
-    let ir = document.ir().expect("expected Markdown IR payload");
-
-    assert_eq!(ir.document.path, None);
-    assert_eq!(ir.document.uri, None);
 }
 
 #[rstest]
@@ -73,7 +49,8 @@ fn every_syntax_records_the_caller_supplied_identity(
     #[case] path: Option<&str>,
     #[case] uri: Option<&str>,
 ) {
-    for (label, syntax) in v1_syntaxes() {
+    for syntax in ExtractSyntax::ALL {
+        let label = syntax.as_str();
         let identity = SourceIdentity::new(path.map(str::to_owned), uri.map(str::to_owned));
         let document =
             extract_document_with_source_identity(source_for_syntax(syntax), syntax, identity)
@@ -95,7 +72,8 @@ fn every_syntax_records_the_caller_supplied_identity(
 
 #[rstest]
 fn source_identity_does_not_change_the_content_hash() {
-    for (label, syntax) in v1_syntaxes() {
+    for syntax in ExtractSyntax::ALL {
+        let label = syntax.as_str();
         let source = source_for_syntax(syntax);
         let anonymous = extract_document(source, syntax)
             .expect("anonymous extraction should succeed for a v1 syntax");

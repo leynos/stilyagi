@@ -63,8 +63,8 @@ fn bridge_preserves_reported_path_and_leaves_uri_absent(#[case] path: &str) {
         source_path: Some(path),
     })
     .expect("expected the bridge to extract Markdown with an identity");
-    let ir = canonical_ir_json(&payload);
-    let document = document_metadata(&ir);
+    let ir = canonical_ir_json(&payload).expect("expected canonical IR JSON");
+    let document = document_metadata(&ir).expect("expected document metadata");
 
     assert_eq!(
         document.get("path").and_then(Value::as_str),
@@ -85,8 +85,8 @@ fn bridge_keeps_two_argument_calls_anonymous() {
         source_path: None,
     })
     .expect("expected the legacy bridge call shape to keep working");
-    let ir = canonical_ir_json(&payload);
-    let document = document_metadata(&ir);
+    let ir = canonical_ir_json(&payload).expect("expected canonical IR JSON");
+    let document = document_metadata(&ir).expect("expected document metadata");
 
     assert!(
         document.get("path").is_some_and(Value::is_null),
@@ -107,8 +107,8 @@ fn bridge_accepts_explicit_none_as_anonymous_identity() {
         })
     })
     .expect("expected an explicit None source path to preserve anonymous identity");
-    let ir = canonical_ir_json(&payload);
-    let document = document_metadata(&ir);
+    let ir = canonical_ir_json(&payload).expect("expected canonical IR JSON");
+    let document = document_metadata(&ir).expect("expected document metadata");
 
     assert!(
         document.get("path").is_some_and(Value::is_null),
@@ -136,8 +136,8 @@ fn identity_export_records_the_supplied_components(
         uri,
     })
     .expect("expected identity-aware extraction to succeed");
-    let ir = canonical_ir_json(&payload);
-    let document = document_metadata(&ir);
+    let ir = canonical_ir_json(&payload).expect("expected canonical IR JSON");
+    let document = document_metadata(&ir).expect("expected document metadata");
 
     assert_eq!(
         document.get("path").and_then(Value::as_str),
@@ -169,8 +169,8 @@ fn identity_export_does_not_change_the_content_hash() {
     .expect("expected identified extraction to succeed");
 
     assert_eq!(
-        content_hash(&anonymous),
-        content_hash(&identified),
+        content_hash(&anonymous).expect("expected a content hash"),
+        content_hash(&identified).expect("expected a content hash"),
         "identity must not participate in the content hash"
     );
 }
@@ -197,7 +197,7 @@ fn identity_export_rejects_unexpected_kwargs() {
 #[case::too_few(3)]
 #[case::too_many(5)]
 fn identity_export_rejects_other_argument_counts(#[case] arity: usize) {
-    let error = arity_error(arity);
+    let error = arity_rejection(arity).expect("expected the call to be rejected");
     assert!(
         is_type_error(&error),
         "an arity of {arity} must raise TypeError, got {error:?}"
@@ -255,47 +255,51 @@ fn identity_export_preserves_invalid_syntax_error_mapping() {
     );
 }
 
-fn arity_error(arity: usize) -> pyo3::PyErr {
+/// Call the identity export with `arity` arguments and return its rejection.
+///
+/// A count other than four must be refused; the caller asserts the error's
+/// type and message, so this helper only performs the fallible setup.
+fn arity_rejection(arity: usize) -> Result<pyo3::PyErr, Box<dyn std::error::Error>> {
     let items = ["# Heading", "markdown", "docs/guide.md", "urn:x", "extra"];
     let head = items
         .get(..arity)
-        .expect("the arity cases stay within the argument table");
-    with_metrics_test_lock(|| {
+        .ok_or("the arity cases stay within the argument table")?;
+    let rejected = with_metrics_test_lock(|| {
         Python::attach(|py| {
             let args = PyTuple::new(py, head)?;
             extract_document_with_source_identity_py(py, &args).map(|_| ())
         })
-    })
-    .expect_err("expected a non-four argument count to be rejected")
+    });
+    rejected
+        .err()
+        .ok_or_else(|| "the identity export must reject an argument count other than four".into())
 }
 
 fn is_type_error(error: &pyo3::PyErr) -> bool {
     Python::attach(|py| error.is_instance_of::<PyTypeError>(py))
 }
 
-fn content_hash(payload: &Py<PyDict>) -> String {
-    let ir = canonical_ir_json(payload);
-    document_metadata(&ir)
+fn content_hash(payload: &Py<PyDict>) -> Result<String, Box<dyn std::error::Error>> {
+    let ir = canonical_ir_json(payload)?;
+    let hash = document_metadata(&ir)?
         .get("content_hash")
         .and_then(Value::as_str)
-        .expect("expected a content hash in canonical IR")
-        .to_owned()
+        .ok_or("canonical IR document must carry a string content_hash")?;
+    Ok(hash.to_owned())
 }
 
-fn document_metadata(ir: &Value) -> &Value {
+fn document_metadata(ir: &Value) -> Result<&Value, Box<dyn std::error::Error>> {
     ir.get("document")
-        .expect("expected document metadata in canonical IR")
+        .ok_or_else(|| "canonical IR must carry a document object".into())
 }
 
-fn canonical_ir_json(payload: &Py<PyDict>) -> Value {
+fn canonical_ir_json(payload: &Py<PyDict>) -> Result<Value, Box<dyn std::error::Error>> {
     let ir_json = Python::attach(|py| {
         payload
             .bind(py)
-            .get_item("ir_json")
-            .expect("expected ir_json field")
-            .expect("expected canonical IR JSON")
+            .get_item("ir_json")?
+            .ok_or_else(|| pyo3::exceptions::PyKeyError::new_err("ir_json"))?
             .extract::<String>()
-            .expect("expected canonical IR as a string")
-    });
-    serde_json::from_str(&ir_json).expect("expected valid canonical IR")
+    })?;
+    Ok(serde_json::from_str(&ir_json)?)
 }

@@ -235,15 +235,29 @@ fn suppressions_are_shape_parity_across_the_v1_syntaxes() {
         let document = stilyagi_extract::extract_document(source, syntax)
             .expect("supported syntax should extract successfully");
         let ir = document.ir().expect("expected IR payload");
-        let suppression = ir
-            .suppressions
-            .first()
-            .expect("expected a single suppression");
+        let Some(suppression) = ir.suppressions.first() else {
+            panic!("{syntax} extraction of a suppression must record at least one");
+        };
 
-        assert_eq!(ir.suppressions.len(), 1);
-        assert_eq!(suppression.kind, SuppressionKind::Range);
-        assert_eq!(suppression.codes, vec!["X001".to_owned()]);
-        assert_eq!(suppression.id, "s0");
+        assert_eq!(
+            ir.suppressions.len(),
+            1,
+            "{syntax} extraction must record exactly one suppression"
+        );
+        assert_eq!(
+            suppression.kind,
+            SuppressionKind::Range,
+            "{syntax} suppression must cover a byte range"
+        );
+        assert_eq!(
+            suppression.codes,
+            vec!["X001".to_owned()],
+            "{syntax} suppression must name the code it disables"
+        );
+        assert_eq!(
+            suppression.id, "s0",
+            "{syntax} suppression must take the first stable identifier"
+        );
     }
 }
 
@@ -262,8 +276,15 @@ fn shared_corpus_extraction_attaches_ir(
         .expect("shared corpus source should extract successfully");
     let ir = document.ir().expect("expected IR payload");
 
-    assert_eq!(ir.document.syntax, ir_syntax);
-    assert_ne!(ir.regions, [], "a shared corpus fixture has regions");
+    assert_eq!(
+        ir.document.syntax, ir_syntax,
+        "the shared {ir_syntax} fixture must extract as {ir_syntax}"
+    );
+    assert_ne!(
+        ir.regions,
+        [],
+        "the shared {ir_syntax} fixture must contribute at least one region"
+    );
     assert!(
         ir.regions
             .iter()

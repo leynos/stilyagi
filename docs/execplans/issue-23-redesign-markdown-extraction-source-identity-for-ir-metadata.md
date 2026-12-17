@@ -344,9 +344,9 @@ informs the budgets below. No comparable plan shows repeated budget increases.
   with no timeout. The repository already grants that class of test a larger
   budget for the two trybuild binaries, which is the precedent the fix follows.
 - Observation: a second warm run of `snapshot_update_e2e`, with every artefact
-  already cached and nothing else of mine in the queue, still took 833 s. Its
-  nested `make update-snapshots` runs `cargo test` on two packages under
-  `INSTA_UPDATE=always`, which relinks their cdylibs. Evidence:
+  already cached and no other builds from this worktree in the queue, still
+  took 833 s. Its nested `make update-snapshots` runs `cargo test` on two
+  packages under `INSTA_UPDATE=always`, which relinks their cdylibs. Evidence:
   `EXIT=0 ELAPSED=833s` from the timed run, and the nested build observed
   queued for `_stilyagi_rs`. Impact: originally read as a compile-bound test
   needing a larger budget, and this plan briefly added a scoped override for

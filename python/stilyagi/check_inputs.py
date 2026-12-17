@@ -62,6 +62,13 @@ class CheckInput:
         real file on disk, so without this flag a mutating run would resolve
         that name and overwrite the very file the user redirected into the
         command.
+    stream_has_name:
+        Whether ``--stdin-filename`` supplied the stream's name. It records
+        that the user named the stream, which :attr:`reported_path` cannot:
+        a user may legitimately pass ``--stdin-filename <stdin>``, and the
+        resulting spelling is then indistinguishable from the placeholder a
+        nameless stream gets. Canonical IR records a name only when one was
+        supplied, so the decision reads this flag rather than the spelling.
 
     Examples
     --------
@@ -81,6 +88,7 @@ class CheckInput:
     source_text: str | None = None
     source_bytes: bytes | None = None
     from_stdin: bool = False
+    stream_has_name: bool = False
 
     @classmethod
     def from_discovered(
