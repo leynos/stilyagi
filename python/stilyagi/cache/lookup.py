@@ -79,7 +79,13 @@ class CacheExtractionInput:
     syntax
         Syntax selected by discovery for the input.
     reported_identity
-        User-visible path embedded in canonical IR metadata.
+        User-visible path used to key the cache entry.
+    ir_source_path
+        Reported path embedded in canonical IR metadata, or ``None`` for an
+        unnamed stream. It is a separate field from *reported_identity* because
+        keying and reporting answer different questions: a stream's placeholder
+        name still keys a distinct request, while the IR records that the
+        stream had no source identity.
     effective_config
         Resolved per-file configuration; provenance is excluded from keying.
     cache_dir
@@ -93,6 +99,7 @@ class CacheExtractionInput:
     source_text: str
     syntax: model.Syntax
     reported_identity: str
+    ir_source_path: str | None
     effective_config: config.StilyagiConfig
     cache_dir: pathlib.Path
     from_stdin: bool = False

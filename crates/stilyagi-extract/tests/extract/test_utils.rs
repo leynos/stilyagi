@@ -6,14 +6,7 @@
 use std::process::Output;
 
 use rstest::fixture;
-use stilyagi_extract::{
-    ExtractDocument,
-    ExtractError,
-    ExtractSyntax,
-    SourceIdentity,
-    extract_document,
-    extract_document_with_source_identity,
-};
+use stilyagi_extract::{ExtractDocument, ExtractError, ExtractSyntax, extract_document};
 use stilyagi_test_support::{
     FixtureReadError,
     SHARED_MARKDOWN_FIXTURE_PATH,
@@ -113,11 +106,4 @@ pub(crate) fn shared_python_source() -> FixtureSource {
 #[fixture]
 pub(crate) fn shared_rust_source() -> FixtureSource {
     read_corpus_fixture(SHARED_RUST_FIXTURE_PATH)
-}
-
-pub(crate) fn markdown_extraction_with_identity(
-    source: &str,
-    identity: SourceIdentity,
-) -> Result<ExtractDocument, ExtractError> {
-    extract_document_with_source_identity(source, ExtractSyntax::Markdown, identity)
 }

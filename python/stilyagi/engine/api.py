@@ -26,7 +26,8 @@ def extract_document(
     source: str,
     syntax: model.Syntax,
     *,
-    source_path: str | None = None,
+    path: str | None = None,
+    uri: str | None = None,
 ) -> model.Document:
     """Extract a source document through the public engine boundary.
 
@@ -39,8 +40,12 @@ def extract_document(
     syntax
         Syntax identifier for the source text. Built-in extraction supports
         Markdown, Python docstrings, and Rust documentation comments.
-    source_path
-        Optional reported path to preserve in canonical IR metadata.
+    path
+        Optional reported path to preserve verbatim in canonical IR metadata.
+        It names the source for reporting and never identifies a write target.
+    uri
+        Optional stable source identity to preserve verbatim in canonical IR
+        metadata.
 
     Returns
     -------
@@ -59,15 +64,20 @@ def extract_document(
     --------
     >>> from stilyagi import engine, model
     >>> document = engine.extract_document(
-    ...     "# Title", model.Syntax.MARKDOWN, source_path="README.md"
+    ...     "# Title", model.Syntax.MARKDOWN, path="README.md"
     ... )
     >>> document.ir["document"]["path"]
     'README.md'
+    >>> engine.extract_document("# Title", model.Syntax.MARKDOWN).ir["document"][
+    ...     "path"
+    ... ] is None
+    True
     """
     document = _extraction.extract_document(
         source,
         syntax,
-        source_path=source_path,
+        path=path,
+        uri=uri,
     )
     _extraction.warn_unknown_ir_region_kinds(
         document.ir,
@@ -80,7 +90,8 @@ def extract_document_result(
     source: str,
     syntax: model.Syntax,
     *,
-    source_path: str | None = None,
+    path: str | None = None,
+    uri: str | None = None,
 ) -> _extraction.ExtractionResult:
     r"""Extract a document while retaining Rust's canonical JSON string.
 
@@ -90,8 +101,11 @@ def extract_document_result(
         Source text to extract.
     syntax
         Syntax identifier for the source text.
-    source_path
-        Optional reported path to preserve in canonical IR metadata.
+    path
+        Optional reported path to preserve verbatim in canonical IR metadata.
+    uri
+        Optional stable source identity to preserve verbatim in canonical IR
+        metadata.
 
     Returns
     -------
@@ -102,7 +116,7 @@ def extract_document_result(
     --------
     >>> from stilyagi import engine, model
     >>> result = engine.extract_document_result(
-    ...     "# Title", model.Syntax.MARKDOWN, source_path="README.md"
+    ...     "# Title", model.Syntax.MARKDOWN, path="README.md"
     ... )
     >>> result.document.ir["document"]["path"]
     'README.md'
@@ -112,7 +126,8 @@ def extract_document_result(
     result = _extraction.extract_document_result(
         source,
         syntax,
-        source_path=source_path,
+        path=path,
+        uri=uri,
     )
     _extraction.warn_unknown_ir_region_kinds(
         result.document.ir,

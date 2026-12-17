@@ -32,6 +32,25 @@ def extract_document(
     argument types.
     """
 
+def extract_document_with_source_identity(
+    _source: str,
+    _syntax: str,
+    _path: str | None,
+    _uri: str | None,
+    /,
+) -> ExtractDocumentPayload:
+    """Extract structured document data with explicit source identity.
+
+    Both identity components are recorded verbatim in canonical IR metadata;
+    ``None`` for either is serialized as ``null``. The extractor neither
+    normalizes, validates, nor synthesizes them, and identity never changes
+    the content hash or authorizes a write.
+
+    Raises ``ValueError`` when *syntax* is invalid, ``NotImplementedError``
+    when it is recognized but unavailable, and ``TypeError`` for invalid
+    argument types or argument counts.
+    """
+
 def hydrate_ir_json(_canonical_json: str, /) -> ExtractDocumentPayload:
     """Restore a validated canonical IR document through Rust's schema types.
 

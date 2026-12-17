@@ -166,15 +166,24 @@ def test_extract_bridge_payload_translates_documented_bridge_errors(
     """Translate only the documented Rust bridge error types at its boundary."""
     message = "bridge exploded"
 
-    def fail_bridge(_source: str, _syntax: str) -> typ.NoReturn:
+    def fail_bridge(
+        _source: str,
+        _syntax: str,
+        _path: str | None,
+        _uri: str | None,
+    ) -> typ.NoReturn:
         """Raise one documented bridge failure."""
         raise bridge_error(message)
 
-    monkeypatch.setattr(extraction_module, "extract_document_bridge", fail_bridge)
+    monkeypatch.setattr(
+        extraction_module,
+        "extract_document_with_identity_bridge",
+        fail_bridge,
+    )
 
     with pytest.raises(extraction_module.BridgeExtractionError, match=message) as error:
         extraction_module._extract_bridge_payload(
-            "# Heading", model.Syntax.MARKDOWN, source_path=None
+            "# Heading", model.Syntax.MARKDOWN, path=None, uri=None
         )
 
     assert isinstance(error.value.__cause__, bridge_error), "expected bridge cause"
@@ -189,9 +198,23 @@ def test_extract_bridge_payload_translates_documented_bridge_errors(
             id="public-engine-boundary",
         ),
         pytest.param(
+            lambda source, syntax: (
+                engine.extract_document_result(source, syntax).document
+            ),
+            ("stilyagi.engine.extract_document", 0, "future_kind"),
+            id="public-engine-result-boundary",
+        ),
+        pytest.param(
             extraction_module.extract_document,
             None,
             id="read-only-extraction-adapter",
+        ),
+        pytest.param(
+            lambda source, syntax: (
+                extraction_module.extract_document_result(source, syntax).document
+            ),
+            None,
+            id="read-only-extraction-result-adapter",
         ),
     ],
 )
@@ -203,7 +226,12 @@ def test_extract_document_preserves_unknown_ir_region_kind(
 ) -> None:
     """Preserve unknown IR kinds and only warn at the public command boundary."""
 
-    def bridge_payload(source: str, syntax: str) -> dict[str, object]:
+    def bridge_payload(
+        source: str,
+        syntax: str,
+        _path: str | None,
+        _uri: str | None,
+    ) -> dict[str, object]:
         """Return a bridge payload with a future IR kind."""
         assert source == "Example", "expected source == 'Example'"
         assert_with_context(
@@ -219,7 +247,11 @@ def test_extract_document_preserves_unknown_ir_region_kind(
             }),
         }
 
-    monkeypatch.setattr(extraction_module, "extract_document_bridge", bridge_payload)
+    monkeypatch.setattr(
+        extraction_module,
+        "extract_document_with_identity_bridge",
+        bridge_payload,
+    )
     caplog.set_level(logging.WARNING, logger="stilyagi.engine.extraction")
 
     document = extract_document("Example", model.Syntax.MARKDOWN)

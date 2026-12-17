@@ -34,6 +34,7 @@ if typ.TYPE_CHECKING:
     from stilyagi.check_inputs import CheckInput
 
 __all__ = [
+    "STDIN_PLACEHOLDER",
     "SourceReadError",
     "SourcedInput",
     "read_source",
@@ -42,6 +43,11 @@ __all__ = [
     "stdin_check_input",
     "write_artefact",
 ]
+
+#: Reporting name for a stream with no `--stdin-filename`. It names no file and
+#: is a diagnostic label, not a source identity: canonical IR records an
+#: unnamed stream as absent identity rather than persisting this placeholder.
+STDIN_PLACEHOLDER = "<stdin>"
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -66,6 +72,31 @@ class SourcedInput:
     source_bytes: bytes
     source_text: str
     from_stdin: bool = False
+    stream_has_name: bool = False
+
+    @property
+    def ir_source_path(self) -> str | None:
+        """The reported path canonical IR should record, if any.
+
+        An unnamed stream's ``<stdin>`` is a diagnostic label rather than a
+        source identity, so it is recorded as absent. A named stream keeps the
+        name the user supplied even though the bytes never came from that file,
+        because the name is a real reporting identity. The resolved path is
+        never used: it would leak an absolute location the user never typed.
+
+        The decision reads :attr:`stream_has_name` rather than comparing
+        against the placeholder spelling, because a supplied name may itself
+        be spelled ``<stdin>`` and is then indistinguishable by spelling from
+        the placeholder.
+
+        Returns
+        -------
+        str | None
+            The reported path, or ``None`` when the stream has no name.
+        """
+        if self.from_stdin and not self.stream_has_name:
+            return None
+        return self.reported_path
 
 
 class SourceReadError(Exception):
@@ -148,6 +179,7 @@ def read_source(check_input: CheckInput) -> SourcedInput:
         source_bytes=source_bytes,
         source_text=source_text,
         from_stdin=check_input.from_stdin,
+        stream_has_name=check_input.stream_has_name,
     )
 
 
@@ -201,7 +233,8 @@ def stdin_check_input(
     Parameters
     ----------
     stdin_filename:
-        The reporting name for the piped bytes, or ``None`` for ``<stdin>``.
+        The reporting name for the piped bytes, or ``None`` (or an empty
+        string) for ``<stdin>``.
     syntax:
         The registered extractor syntax the caller selected for the stream.
 
@@ -214,10 +247,12 @@ def stdin_check_input(
     from stilyagi.check_inputs import CheckInput
 
     reported_path = (
-        pathlib.Path(stdin_filename).as_posix() if stdin_filename else "<stdin>"
+        pathlib.Path(stdin_filename).as_posix() if stdin_filename else STDIN_PLACEHOLDER
     )
     resolved_path = (
-        pathlib.Path(stdin_filename) if stdin_filename else pathlib.Path("<stdin>")
+        pathlib.Path(stdin_filename)
+        if stdin_filename
+        else pathlib.Path(STDIN_PLACEHOLDER)
     )
     return CheckInput(
         reported_path=reported_path,
@@ -225,6 +260,7 @@ def stdin_check_input(
         syntax=syntax,
         source_bytes=read_stdin_bytes(),
         from_stdin=True,
+        stream_has_name=bool(stdin_filename),
     )
 
 

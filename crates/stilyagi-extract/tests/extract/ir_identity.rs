@@ -1,62 +1,130 @@
-//! Integration tests for Markdown IR identity and snapshot contracts.
+//! Integration tests for IR identity contracts across the v1 syntaxes.
 
 use proptest::prelude::*;
 use rstest::rstest;
 use stilyagi_extract::{
-    ExtractDocument,
-    ExtractError,
     ExtractSyntax,
     SourceIdentity,
     extract_document,
-};
-use stilyagi_ir::SuppressionKind;
-use stilyagi_test_support::{
-    MALFORMED_PYTHON_FIXTURE_PATH,
-    MALFORMED_RUST_FIXTURE_PATH,
-    NESTED_RUST_FIXTURE_PATH,
-    SHARED_MARKDOWN_FIXTURE_PATH,
-    SHARED_PYTHON_FIXTURE_PATH,
-    SHARED_RUST_FIXTURE_PATH,
-    golden_rust_ir_fixture,
+    extract_document_with_source_identity,
 };
 
-use crate::test_utils::{
-    FixtureSource,
-    extracted_markdown,
-    markdown_extraction_with_identity,
-    shared_markdown_source,
-    shared_python_source,
-    shared_rust_source,
-};
+/// Return a source that produces IR for `syntax`.
+///
+/// Identity is a contract of the extraction boundary, so the tables below need
+/// one realistic source per syntax rather than Markdown alone.
+const fn source_for_syntax(syntax: ExtractSyntax) -> &'static str {
+    match syntax {
+        ExtractSyntax::Markdown => "# Heading\n",
+        ExtractSyntax::PythonDocstring => "\"\"\"Module docs.\"\"\"\n",
+        ExtractSyntax::RustDocComment => "/// Doc comment\npub fn example() {}\n",
+    }
+}
 
-#[rstest]
-fn markdown_extraction_uses_anonymous_ir_identity_by_default(
-    extracted_markdown: Result<ExtractDocument, ExtractError>,
-) {
-    let document = extracted_markdown.expect("extracted_markdown fixture should extract");
-    let ir = document.ir().expect("expected Markdown IR payload");
-
-    assert_eq!(ir.document.path, None);
-    assert_eq!(ir.document.uri, None);
+/// Generate an optional identity component biased toward awkward spellings.
+fn identity_component() -> impl Strategy<Value = Option<String>> {
+    let fixed = prop_oneof![
+        Just(None),
+        Just(Some(String::new())),
+        Just(Some("..".to_owned())),
+        Just(Some("docs\\guide.md".to_owned())),
+        Just(Some("café/文档.md".to_owned())),
+        Just(Some("file:///repo/docs/guide.md".to_owned())),
+        Just(Some("urn:stilyagi:example".to_owned())),
+        Just(Some("<stdin>".to_owned())),
+    ];
+    prop_oneof![
+        fixed,
+        prop::collection::vec(any::<char>(), 0..24)
+            .prop_map(|chars| Some(chars.into_iter().collect::<String>())),
+    ]
 }
 
 #[rstest]
-fn markdown_extraction_propagates_explicit_source_identity() {
-    let document = markdown_extraction_with_identity(
-        "# Heading",
-        SourceIdentity::new(
-            Some("docs/example.md".to_owned()),
-            Some("file:///repo/docs/example.md".to_owned()),
-        ),
-    )
-    .expect("Markdown extraction with explicit identity should succeed");
-    let ir = document.ir().expect("expected Markdown IR payload");
+#[case::markdown(ExtractSyntax::Markdown)]
+#[case::python_docstring(ExtractSyntax::PythonDocstring)]
+#[case::rust_doc_comment(ExtractSyntax::RustDocComment)]
+fn every_syntax_defaults_to_anonymous_identity(#[case] syntax: ExtractSyntax) {
+    let document = extract_document(source_for_syntax(syntax), syntax)
+        .expect("anonymous extraction should succeed for a v1 syntax");
+    let ir = document.ir().expect("expected IR payload for a v1 syntax");
 
-    assert_eq!(ir.document.path.as_deref(), Some("docs/example.md"));
     assert_eq!(
-        ir.document.uri.as_deref(),
-        Some("file:///repo/docs/example.md")
+        ir.document.path, None,
+        "{syntax} extraction without identity must record a null path"
     );
+    assert_eq!(
+        ir.document.uri, None,
+        "{syntax} extraction without identity must record a null URI"
+    );
+}
+
+#[rstest]
+#[case::anonymous(None, None)]
+#[case::path_only(Some("docs/example.md"), None)]
+#[case::uri_only(None, Some("urn:stilyagi:example"))]
+#[case::path_and_file_uri(Some("docs/example.md"), Some("file:///repo/docs/example.md"))]
+fn every_syntax_records_the_caller_supplied_identity(
+    #[case] path: Option<&str>,
+    #[case] uri: Option<&str>,
+) {
+    for syntax in ExtractSyntax::ALL {
+        let label = syntax.as_str();
+        let identity = SourceIdentity::new(path.map(str::to_owned), uri.map(str::to_owned));
+        let document =
+            extract_document_with_source_identity(source_for_syntax(syntax), syntax, identity)
+                .expect("extraction with caller-supplied identity should succeed");
+        let ir = document.ir().expect("expected IR payload for a v1 syntax");
+
+        assert_eq!(
+            ir.document.path.as_deref(),
+            path,
+            "{label} extraction must record the caller's path verbatim"
+        );
+        assert_eq!(
+            ir.document.uri.as_deref(),
+            uri,
+            "{label} extraction must record the caller's URI verbatim"
+        );
+    }
+}
+
+#[rstest]
+fn source_identity_does_not_change_the_content_hash() {
+    for syntax in ExtractSyntax::ALL {
+        let label = syntax.as_str();
+        let source = source_for_syntax(syntax);
+        let anonymous = extract_document(source, syntax)
+            .expect("anonymous extraction should succeed for a v1 syntax");
+        let identified = extract_document_with_source_identity(
+            source,
+            syntax,
+            SourceIdentity::new(
+                Some("docs/example.md".to_owned()),
+                Some("urn:stilyagi:example".to_owned()),
+            ),
+        )
+        .expect("identified extraction should succeed for a v1 syntax");
+        let anonymous_ir = anonymous.ir().expect("expected anonymous IR payload");
+        let identified_ir = identified.ir().expect("expected identified IR payload");
+
+        assert_eq!(
+            identified_ir.document.content_hash, anonymous_ir.document.content_hash,
+            "{label} content hash must depend on the source bytes alone"
+        );
+        assert_eq!(
+            identified_ir.line_index, anonymous_ir.line_index,
+            "{label} line index must depend on the source bytes alone"
+        );
+        assert_eq!(
+            identified_ir.regions, anonymous_ir.regions,
+            "{label} regions must depend on the source bytes alone"
+        );
+        assert_eq!(
+            identified_ir.errors, anonymous_ir.errors,
+            "{label} extraction errors must depend on the source bytes alone"
+        );
+    }
 }
 
 proptest! {
@@ -68,7 +136,7 @@ proptest! {
         let source = format!("# Café {body}\r\n\r\nBody {body}\r\n");
         let anonymous = extract_document(&source, ExtractSyntax::Markdown)
             .expect("generated Markdown should extract anonymously");
-        let identified = stilyagi_extract::extract_document_with_source_identity(
+        let identified = extract_document_with_source_identity(
             &source,
             ExtractSyntax::Markdown,
             SourceIdentity::new(Some("docs/generated.mdc".to_owned()), None),
@@ -83,6 +151,11 @@ proptest! {
         );
         prop_assert_eq!(&identified_ir.line_index, &anonymous_ir.line_index);
         prop_assert_eq!(&identified_ir.regions, &anonymous_ir.regions);
+        prop_assert_eq!(&identified_ir.trees, &anonymous_ir.trees);
+        prop_assert_eq!(&identified_ir.nodes, &anonymous_ir.nodes);
+        prop_assert_eq!(&identified_ir.suppressions, &anonymous_ir.suppressions);
+        prop_assert_eq!(&identified_ir.errors, &anonymous_ir.errors);
+        prop_assert_eq!(&identified_ir.producers, &anonymous_ir.producers);
         prop_assert_eq!(identified_ir.document.path.as_deref(), Some("docs/generated.mdc"));
         prop_assert_eq!(identified_ir.document.uri.as_deref(), None);
 
@@ -110,206 +183,110 @@ proptest! {
         );
         prop_assert_ne!(&normalized_ir.line_index, &anonymous_ir.line_index);
     }
-}
 
-#[rstest]
-fn shared_markdown_fixture_has_a_golden_ir_snapshot() {
-    let document = stilyagi_test_support::golden_markdown_ir_fixture(SHARED_MARKDOWN_FIXTURE_PATH)
-        .expect("shared Markdown fixture should produce golden IR");
+    #[test]
+    fn identity_changes_preserve_ir_for_generated_sources_in_every_syntax(
+        generated in prop::collection::vec(
+            prop_oneof![Just('a'), Just('Z'), Just('é'), Just(' '), Just('.'), Just('-')],
+            0..32,
+        )
+    ) {
+        let body: String = generated.into_iter().collect();
+        let sources = [
+            (
+                ExtractSyntax::Markdown,
+                format!("# Café {body}\r\n\r\nBody {body}\r\n"),
+            ),
+            (
+                ExtractSyntax::PythonDocstring,
+                format!("\"\"\"Module {body}.\"\"\"\n"),
+            ),
+            (
+                ExtractSyntax::RustDocComment,
+                format!("/// Doc comment {body}\npub fn example() {{}}\n"),
+            ),
+        ];
+        for (syntax, source) in &sources {
+            let anonymous = extract_document(source, *syntax)
+                .expect("generated source should extract anonymously");
+            let identified = extract_document_with_source_identity(
+                source,
+                *syntax,
+                SourceIdentity::new(
+                    Some("docs/generated.mdc".to_owned()),
+                    Some("urn:stilyagi:generated".to_owned()),
+                ),
+            )
+            .expect("generated source should extract with identity");
+            let anonymous_ir = anonymous.ir().expect("expected anonymous IR");
+            let identified_ir = identified.ir().expect("expected identified IR");
 
-    insta::assert_snapshot!(
-        "extraction_tests__shared_markdown_fixture_has_a_golden_ir_snapshot",
-        document.to_canonical_json()
-    );
-}
-
-#[rstest]
-fn shared_python_fixture_has_a_golden_ir_snapshot() {
-    let document = stilyagi_test_support::golden_python_ir_fixture(SHARED_PYTHON_FIXTURE_PATH)
-        .expect("shared Python fixture should produce golden IR");
-
-    insta::assert_snapshot!(
-        "extraction_tests__shared_python_fixture_has_a_golden_ir_snapshot",
-        document
-            .to_canonical_json()
-            .expect("shared Python golden IR should serialize to canonical JSON")
-    );
-}
-
-#[rstest]
-fn malformed_python_fixture_has_a_golden_ir_snapshot() {
-    let document = stilyagi_test_support::golden_python_ir_fixture(MALFORMED_PYTHON_FIXTURE_PATH)
-        .expect("malformed Python fixture should produce golden IR");
-
-    assert_eq!(document.regions.len(), 1);
-    let region = document
-        .regions
-        .first()
-        .expect("expected one malformed Python docstring region");
-    assert_eq!(region.kind, "python_docstring");
-    assert_eq!(
-        region.text,
-        "Module docstring before malformed Python source."
-    );
-    assert_ne!(document.errors, []);
-
-    insta::assert_snapshot!(
-        "extraction_tests__malformed_python_fixture_has_a_golden_ir_snapshot",
-        document
-            .to_canonical_json()
-            .expect("malformed Python golden IR should serialize to canonical JSON")
-    );
-}
-
-#[rstest]
-fn shared_rust_fixture_has_a_golden_ir_snapshot() {
-    let document = golden_rust_ir_fixture(SHARED_RUST_FIXTURE_PATH)
-        .expect("shared Rust fixture should produce golden IR");
-
-    assert_eq!(document.document.syntax, "rust");
-    assert_eq!(document.regions.len(), 4);
-    assert!(document.regions.iter().all(|region| region.owner.is_some()));
-    assert!(
-        document
-            .regions
-            .iter()
-            .all(stilyagi_ir::IrRegion::segments_reconstruct_text)
-    );
-
-    insta::assert_snapshot!(
-        "extraction_tests__shared_rust_fixture_has_a_golden_ir_snapshot",
-        document
-            .to_canonical_json()
-            .expect("shared Rust golden IR should serialize to canonical JSON")
-    );
-}
-
-#[rstest]
-fn nested_rust_fixture_has_a_golden_ir_snapshot() {
-    let document = golden_rust_ir_fixture(NESTED_RUST_FIXTURE_PATH)
-        .expect("nested Rust fixture should produce golden IR");
-
-    assert_eq!(document.document.syntax, "rust");
-    assert!(document.regions.iter().all(|region| region.owner.is_some()));
-    assert!(
-        document
-            .regions
-            .iter()
-            .all(stilyagi_ir::IrRegion::segments_reconstruct_text)
-    );
-
-    insta::assert_snapshot!(
-        "extraction_tests__nested_rust_fixture_has_a_golden_ir_snapshot",
-        document
-            .to_canonical_json()
-            .expect("nested Rust golden IR should serialize to canonical JSON")
-    );
-}
-
-#[rstest]
-fn malformed_rust_fixture_has_a_golden_ir_snapshot() {
-    let document = golden_rust_ir_fixture(MALFORMED_RUST_FIXTURE_PATH)
-        .expect("malformed Rust fixture should produce golden IR");
-
-    assert_eq!(document.document.syntax, "rust");
-    assert_eq!(document.regions.len(), 1);
-    let region = document
-        .regions
-        .first()
-        .expect("expected one malformed Rust doc-comment region");
-    assert_eq!(region.kind, "rust_doc_comment");
-    assert_eq!(
-        region.text,
-        " Crate-level documentation before malformed Rust source."
-    );
-    assert_ne!(document.errors, []);
-
-    insta::assert_snapshot!(
-        "extraction_tests__malformed_rust_fixture_has_a_golden_ir_snapshot",
-        document
-            .to_canonical_json()
-            .expect("malformed Rust golden IR should serialize to canonical JSON")
-    );
-}
-
-#[rstest]
-fn suppressions_are_shape_parity_across_the_v1_syntaxes() {
-    let sources = [
-        (ExtractSyntax::Markdown, "<!-- stilyagi: disable X001 -->\n"),
-        (ExtractSyntax::PythonDocstring, "# stilyagi: disable X001\n"),
-        (ExtractSyntax::RustDocComment, "// stilyagi: disable X001\n"),
-    ];
-
-    for (syntax, source) in sources {
-        let document = stilyagi_extract::extract_document(source, syntax)
-            .expect("supported syntax should extract successfully");
-        let ir = document.ir().expect("expected IR payload");
-        let suppression = ir
-            .suppressions
-            .first()
-            .expect("expected a single suppression");
-
-        assert_eq!(ir.suppressions.len(), 1);
-        assert_eq!(suppression.kind, SuppressionKind::Range);
-        assert_eq!(suppression.codes, vec!["X001".to_owned()]);
-        assert_eq!(suppression.id, "s0");
+            prop_assert_eq!(&identified_ir.schema_version, &anonymous_ir.schema_version);
+            prop_assert_eq!(
+                &identified_ir.document.content_hash,
+                &anonymous_ir.document.content_hash
+            );
+            prop_assert_eq!(
+                &identified_ir.document.syntax,
+                &anonymous_ir.document.syntax
+            );
+            prop_assert_eq!(
+                &identified_ir.document.encoding,
+                &anonymous_ir.document.encoding
+            );
+            prop_assert_eq!(
+                &identified_ir.document.natural_language,
+                &anonymous_ir.document.natural_language
+            );
+            prop_assert_eq!(&identified_ir.line_index, &anonymous_ir.line_index);
+            prop_assert_eq!(&identified_ir.regions, &anonymous_ir.regions);
+            prop_assert_eq!(&identified_ir.trees, &anonymous_ir.trees);
+            prop_assert_eq!(&identified_ir.nodes, &anonymous_ir.nodes);
+            prop_assert_eq!(
+                &identified_ir.suppressions,
+                &anonymous_ir.suppressions
+            );
+            prop_assert_eq!(&identified_ir.errors, &anonymous_ir.errors);
+            prop_assert_eq!(&identified_ir.producers, &anonymous_ir.producers);
+            prop_assert_eq!(&identified_ir.metadata, &anonymous_ir.metadata);
+            prop_assert_eq!(
+                identified_ir.document.path.as_deref(),
+                Some("docs/generated.mdc")
+            );
+            prop_assert_eq!(
+                identified_ir.document.uri.as_deref(),
+                Some("urn:stilyagi:generated")
+            );
+        }
     }
-}
 
-#[rstest]
-fn markdown_extraction_attaches_markdown_ir(shared_markdown_source: FixtureSource) {
-    let source = shared_markdown_source.expect("shared Markdown corpus fixture should be readable");
-    let document =
-        stilyagi_extract::extract_document(&source, stilyagi_extract::ExtractSyntax::Markdown)
-            .expect("shared Markdown source should extract successfully");
-    let ir = document.ir();
+    #[test]
+    fn every_syntax_records_arbitrary_identity_verbatim(
+        path in identity_component(),
+        uri in identity_component(),
+    ) {
+        for syntax in ExtractSyntax::ALL {
+            let identity = SourceIdentity::new(path.clone(), uri.clone());
+            let document = extract_document_with_source_identity(
+                source_for_syntax(syntax),
+                syntax,
+                identity,
+            )
+            .expect("arbitrary identity extraction should succeed for a v1 syntax");
+            let ir = document.ir().expect("expected IR payload for a v1 syntax");
 
-    assert!(matches!(ir, Some(value) if value.document.syntax == "markdown"));
-    assert!(matches!(
-        ir,
-        Some(value)
-            if value.regions
-                .iter()
-                .all(stilyagi_ir::IrRegion::segments_reconstruct_text)
-    ));
-}
-
-#[rstest]
-fn python_extraction_attaches_owner_aware_ir(shared_python_source: FixtureSource) {
-    let source = shared_python_source.expect("shared Python corpus fixture should be readable");
-    let document = stilyagi_extract::extract_document(
-        &source,
-        stilyagi_extract::ExtractSyntax::PythonDocstring,
-    )
-    .expect("shared Python source should extract successfully");
-    let ir = document.ir().expect("expected Python IR payload");
-
-    assert_eq!(ir.document.syntax, "python");
-    assert_ne!(ir.regions, []);
-    assert!(ir.regions.iter().all(|region| region.owner.is_some()));
-    assert!(
-        ir.regions
-            .iter()
-            .all(stilyagi_ir::IrRegion::segments_reconstruct_text)
-    );
-}
-
-#[rstest]
-fn rust_extraction_attaches_owner_aware_ir(shared_rust_source: FixtureSource) {
-    let source = shared_rust_source.expect("shared Rust corpus fixture should be readable");
-    let document = stilyagi_extract::extract_document(
-        &source,
-        stilyagi_extract::ExtractSyntax::RustDocComment,
-    )
-    .expect("shared Rust source should extract successfully");
-    let ir = document.ir().expect("expected Rust IR payload");
-
-    assert_eq!(ir.document.syntax, "rust");
-    assert_eq!(ir.regions.len(), 4);
-    assert!(ir.regions.iter().all(|region| region.owner.is_some()));
-    assert!(
-        ir.regions
-            .iter()
-            .all(stilyagi_ir::IrRegion::segments_reconstruct_text)
-    );
+            prop_assert_eq!(
+                ir.document.path.as_deref(),
+                path.as_deref(),
+                "{} extraction must record the generated path verbatim",
+                syntax.as_str()
+            );
+            prop_assert_eq!(
+                ir.document.uri.as_deref(),
+                uri.as_deref(),
+                "{} extraction must record the generated URI verbatim",
+                syntax.as_str()
+            );
+        }
+    }
 }

@@ -84,7 +84,7 @@ def test_engine_extraction_result_retains_rust_canonical_json_and_identity() -> 
     result = engine.extract_document_result(
         source,
         model.Syntax.MARKDOWN,
-        source_path=source_path,
+        path=source_path,
     )
     bridge_payload = bridge_extract_document(source, "markdown", source_path)
 
@@ -98,6 +98,29 @@ def test_engine_extraction_result_retains_rust_canonical_json_and_identity() -> 
     assert ir_document["path"] == source_path, "expected reported source identity"
     assert ir_document["uri"] is None, "expected no synthetic source URI"
     assert result.document.ir == parsed_ir, "expected the typed model to retain full IR"
+
+
+def test_engine_extraction_records_caller_supplied_path_and_uri() -> None:
+    """Record both identity components verbatim through the public surface."""
+    result = engine.extract_document_result(
+        "# Heading\n",
+        model.Syntax.MARKDOWN,
+        path="docs/guide.mdc",
+        uri="urn:stilyagi:guide",
+    )
+
+    ir = result.document.ir
+    assert ir is not None, "expected canonical IR from the typed model"
+    document = typ.cast("dict[str, JSONType]", ir["document"])
+    assert document["path"] == "docs/guide.mdc", "expected the caller's path verbatim"
+    assert document["uri"] == "urn:stilyagi:guide", "expected the caller's URI verbatim"
+    canonical_json = result.canonical_json
+    assert canonical_json is not None, "expected canonical JSON from the bridge"
+    canonical = typ.cast("dict[str, JSONType]", json.loads(canonical_json))
+    canonical_document = typ.cast("dict[str, JSONType]", canonical["document"])
+    assert canonical_document["uri"] == "urn:stilyagi:guide", (
+        "expected the canonical bytes to carry the same URI"
+    )
 
 
 def test_engine_extract_document_maps_regions_into_model_regions() -> None:

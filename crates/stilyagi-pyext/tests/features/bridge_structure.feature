@@ -21,6 +21,11 @@ Feature: PyO3 bridge structure
     When the bridge extracts Markdown with a reported source path
     Then canonical IR retains the reported path and has no URI
 
+  Scenario: Bridge registers the identity-complete extraction export
+    Given the bridge identity fixture is ready
+    When the bridge extracts Markdown with a path and URI
+    Then canonical IR retains both identity components
+
   Scenario: Bridge extracts the shared Markdown fixture through the Rust boundary
     Given the bridge can call the Rust extraction entrypoint
     When the bridge extracts the shared Markdown fixture

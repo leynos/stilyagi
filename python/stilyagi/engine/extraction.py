@@ -28,7 +28,7 @@ from stilyagi._stilyagi_rs import (
     authored_directive_error_codes as bridge_authored_directive_error_codes,
 )
 from stilyagi._stilyagi_rs import (
-    extract_document as extract_document_bridge,
+    extract_document_with_source_identity as extract_document_with_identity_bridge,
 )
 from stilyagi._stilyagi_rs import (
     supported_region_kinds as bridge_supported_region_kinds,
@@ -159,7 +159,8 @@ def extract_document(
     source: str,
     syntax: model.Syntax,
     *,
-    source_path: str | None = None,
+    path: str | None = None,
+    uri: str | None = None,
 ) -> model.Document:
     """Extract one minimal document payload through the Rust extension.
 
@@ -169,9 +170,14 @@ def extract_document(
         Source text to extract.
     syntax:
         Source syntax understood by the extractor.
-    source_path:
-        Optional reported path copied into canonical IR. The path does not
-        affect source bytes or parsing.
+    path:
+        Optional reported path recorded verbatim in canonical IR. It names the
+        source for reporting and is never resolved against the filesystem,
+        normalized, or used to authorize a write. ``None`` records ``null``.
+    uri:
+        Optional stable source identity recorded verbatim in canonical IR. Any
+        stable identity is accepted, including a ``file:`` URL, a ``urn:``, or
+        a package resource name. ``None`` records ``null``.
 
     Returns
     -------
@@ -181,19 +187,22 @@ def extract_document(
     Examples
     --------
     >>> document = extract_document(
-    ...     "# Title", model.Syntax.MARKDOWN, source_path="README.md"
+    ...     "# Title", model.Syntax.MARKDOWN, path="README.md"
     ... )
     >>> document.ir["document"]["path"]
     'README.md'
+    >>> document.ir["document"]["uri"] is None
+    True
     """
-    return extract_document_result(source, syntax, source_path=source_path).document
+    return extract_document_result(source, syntax, path=path, uri=uri).document
 
 
 def extract_document_result(
     source: str,
     syntax: model.Syntax,
     *,
-    source_path: str | None = None,
+    path: str | None = None,
+    uri: str | None = None,
 ) -> ExtractionResult:
     r"""Return the typed document and Rust's original canonical JSON string.
 
@@ -203,8 +212,10 @@ def extract_document_result(
         Source text to extract.
     syntax:
         Source syntax understood by the extractor.
-    source_path:
-        Optional reported path copied into canonical IR.
+    path:
+        Optional reported path recorded verbatim in canonical IR.
+    uri:
+        Optional stable source identity recorded verbatim in canonical IR.
 
     Returns
     -------
@@ -215,16 +226,19 @@ def extract_document_result(
     Examples
     --------
     >>> result = extract_document_result(
-    ...     "# Title", model.Syntax.MARKDOWN, source_path="README.md"
+    ...     "# Title",
+    ...     model.Syntax.MARKDOWN,
+    ...     path="README.md",
+    ...     uri="urn:stilyagi:readme",
     ... )
-    >>> result.document.ir["document"]["path"]
-    'README.md'
+    >>> result.document.ir["document"]["uri"]
+    'urn:stilyagi:readme'
     >>> result.canonical_json.endswith("\n")
     True
     """
     _validate_syntax_vocab_once()
     document, canonical_json = adapt_bridge_payload(
-        _extract_bridge_payload(source, syntax, source_path=source_path)
+        _extract_bridge_payload(source, syntax, path=path, uri=uri)
     )
     return ExtractionResult(document, canonical_json)
 
@@ -233,13 +247,12 @@ def _extract_bridge_payload(
     source: str,
     syntax: model.Syntax,
     *,
-    source_path: str | None,
+    path: str | None,
+    uri: str | None,
 ) -> object:
     """Return one raw bridge payload, translating documented bridge failures."""
     try:
-        if source_path is None:
-            return extract_document_bridge(source, syntax.value)
-        return extract_document_bridge(source, syntax.value, source_path)
+        return extract_document_with_identity_bridge(source, syntax.value, path, uri)
     except (NotImplementedError, ValueError, RuntimeError) as exc:
         raise BridgeExtractionError(str(exc)) from exc
 

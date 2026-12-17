@@ -186,6 +186,15 @@ with one newline, and errors or logs SHALL use standard error only. If the
 standard-output stream itself fails after copying begins, the command SHALL
 report the write error without promising rollback of bytes already sent.
 
+The canonical IR `document.path` SHALL record the reported name of the input,
+which is the spelling the user supplied or the path discovery reported, and
+SHALL NOT record the resolved absolute path. For a stream input, `path` SHALL
+be the `--stdin-filename` value when supplied and `null` otherwise because
+`<stdin>` is a diagnostic label rather than a source identity. Whether a name
+was supplied is recorded separately from its spelling. `uri` SHALL be `null`
+unless a caller supplies one. The IR path reflects the reported name only and
+never identifies a write target; the stdin write restriction is defined in §10.
+
 This is the one major addition beyond the Ruff-like surface. A parser-heavy
 prose linter without an IR dump command would be begging for séance-grade
 debugging.

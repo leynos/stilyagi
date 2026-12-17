@@ -11,7 +11,7 @@ def test_hydrate_ir_json_roundtrips_typed_document_and_canonical_bytes() -> None
     extracted = engine.extract_document_result(
         "# Café\r\n",
         model.Syntax.MARKDOWN,
-        source_path="docs/guide.md",
+        path="docs/guide.md",
     )
     assert extracted.canonical_json is not None, (
         "Rust extraction must provide canonical IR"

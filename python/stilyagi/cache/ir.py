@@ -48,7 +48,14 @@ def _validate_ir_identity(
     result: engine.ExtractionResult,
     request: ExtractionRequest,
 ) -> None:
-    """Reject hydrated IR whose source metadata disagrees with its cache key."""
+    """Reject hydrated IR whose source metadata disagrees with its cache key.
+
+    The IR path is compared against the request's reporting identity. The two
+    can differ only for an unnamed stream, which records no IR path, and a
+    stream never reaches persistent storage: `_should_bypass` excludes every
+    `from_stdin` request. A file's reported name is therefore both its cache
+    key component and its IR path, and this comparison is exact.
+    """
     payload = result.document.ir
     if not isinstance(payload, cabc.Mapping):
         _reject_cache_entry("canonical IR has no document mapping")

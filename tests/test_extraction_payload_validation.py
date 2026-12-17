@@ -17,12 +17,12 @@ from tests.support.assertions import assert_with_context
 
 def _extract_with(monkeypatch: pytest.MonkeyPatch, payload: object) -> model.Document:
     """Run ``extract_document`` against a fixed bridge payload."""
-    # `_extract_bridge_payload` takes its reported path as a keyword-only
-    # argument, so the double must accept keywords as well as positionals.
+    # `_extract_bridge_payload` takes its identity as keyword-only arguments,
+    # so the double must accept keywords as well as positionals.
     monkeypatch.setattr(
         extraction,
         "_extract_bridge_payload",
-        lambda _source, _syntax, *, source_path=None: payload,
+        lambda _source, _syntax, *, path=None, uri=None: payload,
     )
     return extraction.extract_document("text", model.Syntax.MARKDOWN)
 

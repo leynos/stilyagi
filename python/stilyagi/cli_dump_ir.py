@@ -340,6 +340,7 @@ def _extract_document(
                 source_text=sourced.source_text,
                 syntax=model.Syntax.MARKDOWN,
                 reported_identity=sourced.reported_path,
+                ir_source_path=sourced.ir_source_path,
                 effective_config=effective_config,
                 cache_dir=effective_config.cache_dir,
                 from_stdin=sourced.from_stdin,

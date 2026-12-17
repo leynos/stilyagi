@@ -178,6 +178,7 @@ class _GeneratedCacheRun:
                 source_text=self.source,
                 syntax=model.Syntax.MARKDOWN,
                 reported_identity="generated.md",
+                ir_source_path="generated.md",
                 effective_config=self.effective_config,
                 cache_dir=self.effective_config.cache_dir,
                 force_fresh=force_fresh,
@@ -188,7 +189,7 @@ class _GeneratedCacheRun:
         expected = engine.extract_document_result(
             self.source,
             model.Syntax.MARKDOWN,
-            source_path="generated.md",
+            path="generated.md",
         )
         assert result == expected, "cache selection must not change canonical IR output"
         _assert_current_source_coordinates(result, self.source)
@@ -239,14 +240,14 @@ def _generated_run(root: pathlib.Path, label: str) -> _GeneratedCacheRun:
     def extract(
         current_source: str,
         syntax: model.Syntax,
-        identity: str | None,
+        ir_source_path: str | None,
     ) -> engine.ExtractionResult:
         """Count actual extractor calls independently of service counters."""
         calls.append(current_source)
         return engine.extract_document_result(
             current_source,
             syntax,
-            source_path=identity,
+            path=ir_source_path,
         )
 
     service = CacheExtractionService(

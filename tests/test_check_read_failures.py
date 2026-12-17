@@ -222,7 +222,9 @@ def _setup_extractor_failure(
     monkeypatch.setattr(
         engine,
         "extract_document_result",
-        lambda _source, _syntax, *, source_path=None: _raise_bridge_extraction_error(),
+        lambda _source, _syntax, *, path=None, uri=None: (
+            _raise_bridge_extraction_error()
+        ),
     )
     expected = f"stilyagi check: failed to check {target.name}: bridge exploded"
     return target, (expected,)

@@ -219,3 +219,65 @@ def test_stdin_and_post_fix_skip_storage_and_fingerprint_factories(
         "fresh extraction must be counted as a bypass"
     )
     service.close()
+
+
+def test_an_unnamed_stream_records_anonymous_ir_identity(
+    cache_invocation: tuple[CacheExtractionService, list[str]],
+    tmp_path: pathlib.Path,
+) -> None:
+    """Key the request by its reporting name while the IR records no path.
+
+    A stream's `<stdin>` label still distinguishes one request from another, so
+    it keys the cache; it is not a source identity, so the IR must not persist
+    it. This is the case a single `reported_identity` field could not express,
+    and it survives the bypass path because the bypass still extracts through
+    the same adapter.
+    """
+    service, _calls = cache_invocation
+    config = StilyagiConfig(cache_dir=tmp_path / "cache")
+
+    result = extract_cached_document(
+        service,
+        config,
+        CacheTestRequest(
+            identity="<stdin>",
+            ir_source_path=None,
+            from_stdin=True,
+        ),
+    )
+
+    assert result.document.ir is not None, "expected canonical IR from the bridge"
+    document = typ.cast("dict[str, object]", result.document.ir["document"])
+    assert document["path"] is None, "an unnamed stream must record an absent IR path"
+    service.close()
+
+
+def test_a_named_placeholder_stream_records_that_path(
+    cache_invocation: tuple[CacheExtractionService, list[str]],
+    tmp_path: pathlib.Path,
+) -> None:
+    """A supplied name spelled `<stdin>` reaches IR identity verbatim.
+
+    This is the cache-path twin of the `stream_has_name` unit case: the
+    request is keyed and extracted under the supplied name, and nothing in the
+    cache compares the name against `STDIN_PLACEHOLDER`.
+    """
+    service, _calls = cache_invocation
+    config = StilyagiConfig(cache_dir=tmp_path / "cache")
+
+    result = extract_cached_document(
+        service,
+        config,
+        CacheTestRequest(
+            identity="<stdin>",
+            ir_source_path="<stdin>",
+            from_stdin=True,
+        ),
+    )
+
+    assert result.document.ir is not None, "expected canonical IR from the bridge"
+    document = typ.cast("dict[str, object]", result.document.ir["document"])
+    assert document["path"] == "<stdin>", (
+        "a supplied placeholder-spelled name must reach IR identity"
+    )
+    service.close()

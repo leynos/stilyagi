@@ -31,9 +31,12 @@ ATTRIBUTE_RUST_FIXTURE = pathlib.Path(
 MALFORMED_RUST_FIXTURE = pathlib.Path(
     "tests/fixtures/corpus/rust/malformed/unclosed-item.rs",
 )
+# The filename comes from the shared-Rust case's explicit snapshot name in
+# ``crates/stilyagi-extract/tests/extract/ir_snapshots.rs``; renaming the case
+# there breaks the reviewed-snapshot comparison with a ``FileNotFoundError``.
 RUST_IR_SNAPSHOT = pathlib.Path(
     "crates/stilyagi-extract/tests/extract/snapshots/"
-    "extract_integration__ir_identity__extraction_tests__shared_rust_fixture_has_a_golden_ir_snapshot.snap",
+    "extract_integration__ir_snapshots__extraction_tests__shared_rust_fixture_has_a_golden_ir_snapshot.snap",
 )
 
 

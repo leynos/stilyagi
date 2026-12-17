@@ -250,7 +250,7 @@ def _extract_document(
         return engine.extract_document(
             sourced_input.source_text,
             check_input.syntax,
-            source_path=sourced_input.reported_path,
+            path=sourced_input.ir_source_path,
         )
     cache = run.extraction_cache
     lookup = cache.lookup(
@@ -258,6 +258,7 @@ def _extract_document(
             source_text=sourced_input.source_text,
             syntax=check_input.syntax,
             reported_identity=sourced_input.reported_path,
+            ir_source_path=sourced_input.ir_source_path,
             effective_config=resolved_config,
             cache_dir=resolved_config.cache_dir,
             from_stdin=sourced_input.from_stdin,

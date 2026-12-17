@@ -135,6 +135,15 @@ collections that later sections populate in more detail:
 }
 ```
 
+`uri` and `path` are caller-supplied and both optional. The `file://` URI above
+is illustrative: a producer MAY record a `file:` URL, a `urn:`, a package
+resource name, or any other stable identity, and MUST record it verbatim rather
+than normalizing or validating it. A caller that holds only text supplies
+neither, and both fields serialize as `null`; producers MUST NOT invent a
+synthetic memory path or URI to fill them. Identity is metadata alone: it does
+not participate in `content_hash`, which covers the source bytes and nothing
+else, and it never identifies a file a tool is allowed to write.
+
 ## 5. Trees and nodes
 
 The IR SHALL support multiple structural trees in one document. A Markdown file

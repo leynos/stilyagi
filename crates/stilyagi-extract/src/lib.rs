@@ -139,6 +139,14 @@ impl ExtractBoundary {
 
 /// Extract a minimal document-shaped payload for the supported syntax.
 ///
+/// Extraction begins from text, which carries no identity of its own, so the
+/// resulting IR records anonymous source metadata: `document.path` and
+/// `document.uri` are both `null`. This is the correct result for a caller
+/// holding only a string; it is not a placeholder to be replaced later.
+///
+/// A caller that knows where the text came from should call
+/// [`extract_document_with_source_identity`] instead.
+///
 /// # Errors
 ///
 /// Returns [`ExtractError::UnsupportedSyntax`] when the syntax is part of the
@@ -148,6 +156,25 @@ impl ExtractBoundary {
 /// fails fatally.
 /// Returns [`ExtractError::UnknownSyntax`] only when a caller first converts an
 /// arbitrary string into [`ExtractSyntax`] via `TryFrom<&str>`.
+///
+/// # Examples
+///
+/// ```
+/// use stilyagi_extract::{ExtractSyntax, extract_document};
+///
+/// let extracted = extract_document("# Heading", ExtractSyntax::Markdown)
+///     .expect("expected Markdown extraction");
+/// let ir = extracted.ir().expect("expected canonical Markdown IR");
+///
+/// assert_eq!(
+///     ir.document.path, None,
+///     "anonymous extraction must record no source path",
+/// );
+/// assert_eq!(
+///     ir.document.uri, None,
+///     "anonymous extraction must record no source URI",
+/// );
+/// ```
 pub fn extract_document(
     source: &str,
     syntax: ExtractSyntax,
@@ -155,7 +182,16 @@ pub fn extract_document(
     extract_document_with_source_identity(source, syntax, SourceIdentity::anonymous())
 }
 
-/// Extract a minimal document-shaped payload with explicit source identity.
+/// Extract a minimal document-shaped payload with caller-supplied identity.
+///
+/// The identity belongs to the caller. Both components are recorded in IR
+/// metadata exactly as supplied: the extractor does not normalize, validate, or
+/// synthesize a path or URI, and it never derives one from the source text. A
+/// `None` component is serialized as `null`.
+///
+/// Identity is metadata only. It does not participate in the content hash, the
+/// line index, region extraction, or any other IR content, and it never
+/// authorizes a write.
 ///
 /// # Errors
 ///
@@ -166,6 +202,32 @@ pub fn extract_document(
 /// fails fatally.
 /// Returns [`ExtractError::UnknownSyntax`] only when a caller first converts an
 /// arbitrary string into [`ExtractSyntax`] via `TryFrom<&str>`.
+///
+/// # Examples
+///
+/// ```
+/// use stilyagi_extract::{ExtractSyntax, SourceIdentity, extract_document_with_source_identity};
+///
+/// let identity = SourceIdentity::new(
+///     Some("docs/guide.md".to_owned()),
+///     Some("urn:stilyagi:guide".to_owned()),
+/// );
+/// let extracted =
+///     extract_document_with_source_identity("# Heading", ExtractSyntax::Markdown, identity)
+///         .expect("expected identity-aware Markdown extraction");
+/// let ir = extracted.ir().expect("expected canonical Markdown IR");
+///
+/// assert_eq!(
+///     ir.document.path.as_deref(),
+///     Some("docs/guide.md"),
+///     "the caller-supplied path must reach the IR metadata verbatim",
+/// );
+/// assert_eq!(
+///     ir.document.uri.as_deref(),
+///     Some("urn:stilyagi:guide"),
+///     "the caller-supplied URI must reach the IR metadata verbatim",
+/// );
+/// ```
 pub fn extract_document_with_source_identity(
     source: &str,
     syntax: ExtractSyntax,
