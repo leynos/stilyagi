@@ -458,8 +458,8 @@ The envelope is generalized: `stilyagi_ir::validation` owns the syntax-neutral
 invariants and every producer runs them in release builds; the Markdown crate
 keeps its frozen `ir-*` rule ids by mapping shared findings, and the
 tree-sitter producers record `*-envelope-invalid` errors. The source format is
-separated from the extractor identity, and hydration is major-only per RFC
-0001 §9 with `SCHEMA_VERSION` at `1.2.0`.
+separated from the extractor identity, and hydration is major-only per RFC 0001
+§9 with `SCHEMA_VERSION` at `1.2.0`.
 
 All three latent defects have named regression tests:
 
@@ -490,8 +490,8 @@ Lessons:
   codes rather than a real diagnostic.
 
 Outstanding: the `trybuild` `stilyagi-ir::ui` test and `make lint`'s
-Whitaker/df12-Pylint stages could not finish on this host before delivery;
-they are unreachable from the change and will be confirmed by CI.
+Whitaker/df12-Pylint stages could not finish on this host before delivery; they
+are unreachable from the change and will be confirmed by CI.
 
 ## Context and orientation
 
@@ -591,8 +591,8 @@ Upstream artefacts inspected at `7aeb6106`:
   representation), which records the Markdown-first implementation note.
 - [ADR 0005](../adrs/adr-0005-scope-markdown-region-vocabulary.md)
   (Markdown region vocabulary),
-  [ADR 0006](../adrs/adr-0006-adopt-docstring-owner-metadata.md) (Python
-  owner metadata),
+  [ADR 0006](../adrs/adr-0006-adopt-docstring-owner-metadata.md) (Python owner
+  metadata),
   [ADR 0007](../adrs/adr-0007-adopt-rust-documentation-comment-owner-metadata.md)
   (Rust owner metadata).
 - Issue [#25](https://github.com/leynos/stilyagi/issues/25) and PR
@@ -881,8 +881,8 @@ decided.
 Work:
 
 1. Change `region_view` to take the document's format as its fallback and
-   `project` to pass `document.syntax.source_format`; add a test that a region omitting
-   `syntax` in a Python document projects as `python`, not `markdown`.
+   `project` to pass `document.syntax.source_format`; add a test that a region
+   omitting `syntax` in a Python document projects as `python`, not `markdown`.
 2. Write `docs/adrs/adr-0017-generalize-the-ir-envelope.md` recording D1–D5.
 3. Update `docs/stilyagi-design.md` §7.1, `docs/developers-guide.md` (the IR
    section and the hydration paragraph), and `docs/users-guide.md` (the
