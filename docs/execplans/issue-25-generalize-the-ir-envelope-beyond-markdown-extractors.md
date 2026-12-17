@@ -504,6 +504,22 @@ the ~700-line working estimate.
       four `Run CI for …` commits stayed empty as intended, and `--keep-empty`
       preserved them. Lesson: a `DIRTY` PR is not merely a merge chore; it
       silently disables the CI the branch is waiting on.
+- [x] (2026-12-17) Rebased again onto `main` at `99f28671`, one commit later,
+      because PR #364 ("Redesign Markdown extraction source identity for IR
+      metadata", issue #23) landed on the same surface. That commit renames
+      `crates/stilyagi-extract/tests/extract/ir_identity.rs` to
+      `ir_snapshots.rs` together with its snapshots, splits identity coverage
+      into the new `ir_identity.rs`, and gives `SourceIdentity` a `uri` slot
+      with `anonymous()` and `new(path, uri)` constructors. The replay used
+      `git rebase --merge --keep-empty --empty=stop`, resolved every overlap
+      through Weave at high confidence with no manual conflict, and
+      `--reapply-cherry-picks` kept the series intact: 69 commits, the six
+      snapshots now named `…__ir_snapshots__…`, and no conflict markers or
+      whitespace errors in the result. Rebased head `b61525df`. The earlier
+      heads stay recoverable as `recovery/issue25-r2-head` (`f1d660e9`) and
+      `recovery/issue25-r2-target` (`99f28671`). Lesson: a base that keeps
+      moving under a long gate run must be re-fetched before readiness, not
+      only before the first rebase.
 
 ## Surprises & discoveries
 
