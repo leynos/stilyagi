@@ -142,9 +142,14 @@ fn describe_segments(finding: EnvelopeFinding) -> (&'static str, String) {
                 region, source_present, synthetic_present
             ),
         ),
+        // Keep the segment's source prose out of the diagnostic, matching the
+        // IR renderer: name the region, span, and text length instead.
         EnvelopeFinding::SegmentSourceMismatch { region, text, span } => (
             "ir-segment-source-mismatch",
-            format!("source segment mismatch region id={region} segment text={text} span={span:?}"),
+            format!(
+                "source segment mismatch region id={region} segment_text_bytes={} span={span:?}",
+                text.len()
+            ),
         ),
         EnvelopeFinding::OriginNodeInvalid { region, origin } => (
             "ir-origin-nodes-invalid",

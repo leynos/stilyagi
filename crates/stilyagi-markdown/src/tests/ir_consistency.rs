@@ -138,10 +138,16 @@ fn validate_ir_consistency_reports_source_span_mismatches() {
     })
     .expect("expected a source span validation failure");
 
+    // The segment's source text stays out of the reason; only its byte length
+    // is reported.
     assert_validation_reports!(
         failure,
         "ir-segment-source-mismatch",
-        &["source segment mismatch", "region id=", "segment text="]
+        &[
+            "source segment mismatch",
+            "region id=",
+            "segment_text_bytes="
+        ]
     );
 }
 

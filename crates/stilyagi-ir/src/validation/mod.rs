@@ -1,6 +1,6 @@
 //! Syntax-neutral envelope validation shared by every IR producer.
 //!
-//! An [`IrDocument`](crate::IrDocument) is a contract between one Rust
+//! An [`IrDocument`] is a contract between one Rust
 //! extraction frontend and every downstream consumer, and its invariants do
 //! not depend on Markdown, Python, or Rust. This module owns those invariants
 //! so each producer enforces the same guarantees in release builds rather than
