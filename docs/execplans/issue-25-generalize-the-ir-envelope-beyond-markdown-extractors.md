@@ -139,11 +139,11 @@ escalation, not a workaround.
   in the committed golden IR snapshots under
   `crates/stilyagi-extract/tests/extract/snapshots/`.
 - **The eleven Markdown validation rule ids are frozen, and so are their
-  message fragments except for one documented redaction** (eleven ids;
-  `crates/stilyagi-markdown/src/validation.rs`, asserted by
+  message fragments except for one documented redaction.** The ids live in
+  `crates/stilyagi-markdown/src/validation.rs`; the fragments are asserted by
   `crates/stilyagi-markdown/src/tests/ir_consistency.rs` and
-  `crates/stilyagi-markdown/src/tests/segment_validation.rs`). Moving the
-  checks into `stilyagi-ir` means mapping shared findings back onto these ids.
+  `crates/stilyagi-markdown/src/tests/segment_validation.rs`. Moving the checks
+  into `stilyagi-ir` means mapping shared findings back onto these ids.
   `ir-segment-source-mismatch` keeps its id and the `source segment mismatch`
   and `region id=` fragments, but reports `segment_text_bytes=` instead of the
   segment text and the compared source slice; see `D11` and the ADR 0016
@@ -169,8 +169,11 @@ escalation, not a workaround.
   `docs/execplans/` are historical; do not retro-edit them. `docs/rfcs/`
   amendments follow the style guide's amendment banner convention.
 - **Markdown must stay Markdown-first in behaviour.** No rule, cache, or CLI
-  behaviour changes for Markdown inputs; the existing Markdown snapshots must
-  be byte-identical apart from a deliberate `schema_version` bump.
+  behaviour changes for Markdown inputs, with one documented exception: the
+  `ir-segment-source-mismatch` reason drops the `segment text=` and `actual=`
+  fragments in favour of `segment_text_bytes=` (`D11`, ADR 0016 amendment). The
+  existing Markdown snapshots must be byte-identical apart from a deliberate
+  `schema_version` bump; no snapshot records that reason.
 - **Implementation begins only after the user approves this plan**, unless a
   standing instruction already authorizes execution.
 
@@ -631,6 +634,20 @@ the ~700-line working estimate.
   users' guide gains a note on the new text. Date/Author: 2026-12-17,
   implementation agent.
 
+- D12. Decision: record why the reader-first ordering for `1.2.0` is already
+  satisfied, rather than adding a rollout step that cannot be executed here.
+  Rationale: every Rust crate in the workspace sets `publish = false`
+  (`Cargo.toml`), so no external consumer can link `stilyagi-ir` and compare
+  the schema version itself. The only published artefact is the Python wheel,
+  and it bundles the reader and the producer in one build: upgrading `stilyagi`
+  upgrades `engine.hydrate_ir_json` and the extractors together, so a reader
+  cannot lag the producer that fills its documents. A third party that parses
+  `dump-ir` output with its own full-string check is the one reader the
+  ordering binds, and that is a documented compatibility promise (ADR 0016),
+  not a step this repository can perform on their behalf. This extends `D4`,
+  whose justification named only in-repository readers. Date/Author:
+  2026-12-17, implementation agent.
+
 ## Outcomes & retrospective
 
 The envelope is generalized: `stilyagi_ir::validation` owns the syntax-neutral
@@ -1061,9 +1078,13 @@ Work:
    `crates/stilyagi-extract/src/error.rs` and every exhaustive match
    (`crates/stilyagi-pyext/src/lib.rs:233`,
    `crates/stilyagi-pyext/src/check_metrics/mod.rs:255`).
-3. Replace the equality check with a major-component comparison, bump
-   `SCHEMA_VERSION` to `1.2.0`, and update the fixtures that assert the literal
-   `"1.1.0"`: `crates/stilyagi-ir/src/tests/mod.rs:143`,
+3. Replace the equality check with a major-component comparison in the same
+   commit that bumps `SCHEMA_VERSION` to `1.2.0`, so no build of this workspace
+   ever pairs the strict check with the new version (`D4`). No separate rollout
+   step is needed: the crates are unpublished and the Python wheel bundles
+   reader and producer together, so the reader-first order holds by construction
+   (`D12`). Update the fixtures that assert the literal `"1.1.0"`:
+   `crates/stilyagi-ir/src/tests/mod.rs:143`,
    `crates/stilyagi-markdown/src/tests/ir_consistency.rs:38`,
    `crates/stilyagi-pyext/src/tests/mod.rs:198,212`, and the committed
    snapshots under `tests/__snapshots__/` and
