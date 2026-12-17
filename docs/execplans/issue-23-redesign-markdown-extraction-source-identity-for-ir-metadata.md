@@ -117,11 +117,10 @@ informs the budgets below. No comparable plan shows repeated budget increases.
   rather than scope growth.
 - Code (production Rust, production Python, and tests): stop and escalate
   above 900 net lines.
-- Configuration: stop and escalate above 24 net lines. Revised twice from 0.
+- Configuration: stop and escalate above 24 net lines. Revised once from 0.
   D6 required a reasoned duplication exception in `pyproject.toml` (2 added, 2
-  deleted). D7 required a scoped nextest override in `.config/nextest.toml`
-  with the corrected comment (about 16 net lines). Neither is a dependency
-  change.
+  deleted). D7's nextest override was reverted after the rebase, so
+  `.config/nextest.toml` is unchanged from `main`. No dependency change.
 - Documentation (Markdown under `docs/`, excluding ExecPlan files): stop and
   escalate above 300 net lines.
 - Interface: stop and escalate if an interface beyond these changes is needed:
@@ -196,12 +195,13 @@ informs the budgets below. No comparable plan shows repeated budget increases.
       in D6.
 - [x] (2026-12-17) `make test` on the sixth attempt: 395 of 396 tests passed,
       including `stilyagi-ir::ui` (208 s) and `snapshot_update_e2e` (615 s)
-      under their corrected budgets. The single failure is
+      under the since-reverted budgets described in D7. The single failure is
       `stilyagi-pyext::compile_tests::compile_time_ui`, a pre-existing trybuild
       test that exhausted 1500 s waiting on this host's compile queue; it is
-      green in `smoke.yml` on `main`. Six earlier attempts exposed and fixed
-      three separate obstacles: the venv rebuild to 3.15t, a transient `/tmp`
-      write failure, and the e2e test's 180 s budget.
+      green in `smoke.yml`. Two earlier attempts exposed the venv rebuild to
+      3.15t and a transient `/tmp` write failure; the rest were compile-queue
+      wait. After the rebase the suite must be re-run without the reverted
+      overrides.
 - [x] (2026-12-17) `make markdownlint` passed (87 files, 0 issues) and
       `make spelling` reported a current `typos.toml`. `make nixie` is not
       applicable: this change adds no Mermaid diagram.
@@ -210,8 +210,14 @@ informs the budgets below. No comparable plan shows repeated budget increases.
       duplicated snapshot and identity assertions, and the parameterization of
       the five production-IR golden snapshot tests into one `rstest` table whose
       rows carry their reviewed snapshot names explicitly.
-- [ ] CodeRabbit review after the gates, then push and draft PR.
-- [ ] Merge once the PR reaches equilibrium.
+- [x] (2026-12-17) Rebased onto `origin/main` (`308045f0`) after `main` gained
+      eleven commits. One conflict, in `docs/contents.md`, resolved by keeping
+      both sides' ExecPlan entries. The rebase invalidated D7: `main` now holds
+      an exactly-one-nextest-override contract, so the scoped e2e override was
+      removed and `.config/nextest.toml` restored to `main`'s text.
+- [ ] Re-run the full gate suite on the rebased tip.
+- [ ] CodeRabbit review after the gates.
+- [ ] Mark the draft PR ready and merge once it reaches equilibrium.
 
 ## Surprises & discoveries
 
@@ -331,15 +337,17 @@ informs the budgets below. No comparable plan shows repeated budget increases.
 - Observation: a second warm run of `snapshot_update_e2e`, with every artefact
   already cached and nothing else of mine in the queue, still took 833 s. Its
   nested `make update-snapshots` runs `cargo test` on two packages under
-  `INSTA_UPDATE=always`, which relinks their cdylibs, so it is a compile-bound
-  test by construction. Evidence: `EXIT=0 ELAPSED=833s` from the timed run, and
-  the nested build observed queued for `_stilyagi_rs`. Impact: the fix is a
-  nextest override giving this one test the 1500 s trybuild tier. The
-  `.config/ nextest.toml` comment claiming the trybuild binaries are "the only
-  tests whose duration is a compile" was false and is corrected with it.
-- Observation: the plan's original "no configuration change" budget was wrong.
-  A `.config/nextest.toml` edit was required. Evidence: this section and D7.
-  Impact: recorded in the tolerance revision rather than hidden.
+  `INSTA_UPDATE=always`, which relinks their cdylibs. Evidence:
+  `EXIT=0 ELAPSED=833s` from the timed run, and the nested build observed
+  queued for `_stilyagi_rs`. Impact: originally read as a compile-bound test
+  needing a larger budget, and this plan briefly added a scoped override for
+  it. **Corrected**: both local figures are dominated by this host's shared
+  compile queue, and on the hosted runner the same test passes at the default
+  180 s budget in 31 s. The override was reverted; see D7.
+- Observation: the plan's original "no configuration change" budget was wrong
+  at the time, because D7 added a nextest override. After D7's reversal,
+  `.config/nextest.toml` is byte-identical to `main`'s and the original
+  tolerance holds. Impact: recorded rather than quietly dropped.
 - Observation: with the e2e budget fixed, the sixth `make test` passed 395 of
   396 tests; the single failure was
   `stilyagi-pyext::compile_tests::compile_time_ui`, a pre-existing trybuild
@@ -421,17 +429,27 @@ informs the budgets below. No comparable plan shows repeated budget increases.
   field's only alternative was a compatibility shim for a private DTO, which
   the plan's tolerance for compatibility theatre forbids. Date/Author:
   2026-12-16, implementer.
-- D7. Decision: give `snapshot_update_e2e` a 1500 s nextest budget through a
-  new `[[profile.default.overrides]]` entry, rather than raising the 180 s
+- D7. Superseded on 2026-12-17 after rebasing onto `main`.
+  Original decision: give `snapshot_update_e2e` a 1500 s nextest budget through
+  a new `[[profile.default.overrides]]` entry, rather than raising the 180 s
   default for every test. Rationale: the test drives the real
   `make update-snapshots` recipe three times, and each run is a `cargo test` on
   two packages under `INSTA_UPDATE=always`, which relinks their cdylibs. It is
-  compile-bound by construction, measured at 986 s alone and 833 s warm. A
-  whole-suite budget that large would remove the pressure that makes every
-  ordinary test fast, so the exception is scoped by package, binary and test
-  name, exactly as the trybuild tier already is. The timeout-ordering contract
-  still passes because the new budget equals the existing largest tier rather
-  than exceeding it. Date/Author: 2026-12-17, implementer.
+  compile-bound, measured at 986 s alone and 833 s warm on this host. Why it
+  was reversed: `main` gained `tests/test_trybuild_timeout_contract.py` from
+  issue 137 while this branch was in flight, and its
+  `test_the_trybuild_override_is_the_only_override` requires that the only
+  override in any profile is the trybuild one. A second override fails that
+  contract, and the contract is right to refuse it: it exists so no later entry
+  can quietly widen the budget for tests that do not need it. The 986 s
+  measurement was this host's compile queue, not the test. On the hosted runner
+  the same test passes at the default budget in **31 s**
+  (`PASS [31.233s] (377/378)` in the `lint-test` job of smoke run 49979891430),
+  so the override was compensating for local contention and is not a repository
+  defect. The override is removed, `main`'s single-override policy and its
+  comment are restored, and local `make test` may again time out on this test
+  under a heavy compile queue; that is a host condition to report, not a change
+  to make. Date/Author: 2026-12-17, implementer.
 
 ## Outcomes & retrospective
 
