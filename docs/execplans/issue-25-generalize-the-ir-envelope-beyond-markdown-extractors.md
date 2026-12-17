@@ -352,6 +352,20 @@ the ~700-line working estimate.
 
 ## Surprises & discoveries
 
+- Observation: `make lint`'s `lint-clippy` runs `cargo doc` with
+  `RUSTDOCFLAGS="--cfg docsrs -D warnings"`, which fails on a *redundant
+  explicit link target* that Clippy itself accepts. A local clippy run does not
+  cover it, so the first CI `lint-test` failed on
+  `[`IrDocument`](crate::IrDocument)` in the new module docs. Evidence: CI run
+  `49962203655`, step "Lint and dead-code detection", error at
+  `crates/stilyagi-ir/src/validation/mod.rs:3`. Impact: run `cargo doc` (or the
+  full `make lint`) before pushing Rustdoc, not just `cargo clippy`.
+- Observation: the scratch-crate lint-policy tests assume 240 s of compile
+  time; under a saturated shared pool they time out and read as empty lint
+  codes rather than a real diagnostic. Evidence: isolated re-run took
+  `240.47 s`, and a manual `cargo doc --cfg docsrs -D warnings` on the same
+  fixture produced `rustdoc::broken_intra_doc_links`. Impact: a local
+  lint-policy timeout is not a regression.
 - Observation: the schema-version check is stricter than the RFC, not merely
   incomplete. `hydrate_ir_json` demands `ir.schema_version == SCHEMA_VERSION`
   (`crates/stilyagi-extract/src/lib.rs:225`), so it rejects a same-major
