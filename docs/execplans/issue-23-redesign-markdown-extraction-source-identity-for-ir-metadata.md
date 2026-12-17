@@ -5,7 +5,11 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: IN PROGRESS
+Status: DELIVERED — merged to `main` as
+`99f2867175ad14629e3628f52169d8203f67a3a0` on 17 December 2026, with the
+post-merge `Smoke` (run 50163652299) and `Coverage (main)` (run 50163652226)
+jobs green. The plan records the delivery checkpoint and outcome below; it is
+otherwise the document as implemented.
 
 Branch: `issue-23-redesign-markdown-extraction-source-identity-for-ir-metadata`
 
@@ -265,8 +269,20 @@ informs the budgets below. No comparable plan shows repeated budget increases.
       `check_one_file`, and the cache path; user's-guide documentation for the
       `path`/`uri` keywords and the `dump-ir` stdin rule; and the RFC 0003 and
       developer's-guide wording fixes raised in the same review.
-- [ ] Wait for hosted CI and the CodeRabbit review on the review-fix head,
-      then merge PR #364 once the PR reaches equilibrium.
+- [x] (2026-12-17) Review-fix commit `054b18a0` pushed; hosted `smoke.yml`
+      run 50158333197 passed every job (`lint-test` and all six release-smoke
+      jobs, including `verify-wheel-install`), and CodeScene and Gecko passed.
+- [x] (2026-12-17) CodeRabbit hosted review on `054b18a0` approved after the
+      approval request in [issue comment
+      7821511527](https://github.com/leynos/stilyagi/pull/364#issuecomment-7821511527).
+      The two inline RFC-0003 comments were fixed in `054b18a0` and resolved;
+      the four pre-merge rows (one error, three warnings) were dispositioned
+      in the same comment and acknowledged by CodeRabbit in [issue comment
+      7821566529](https://github.com/leynos/stilyagi/pull/364#issuecomment-7821566529).
+- [x] (2026-12-17) PR #364 squash-merged to `main` as
+      `99f2867175ad14629e3628f52169d8203f67a3a0`, guarded by
+      `--match-head-commit 054b18a0`. Post-merge `Smoke` run 50163652299 and
+      `Coverage (main)` run 50163652226 both passed, and issue #23 closed.
 
 ## Surprises & discoveries
 
@@ -582,7 +598,10 @@ stream as anonymous; `fix` write authority is unchanged. Identity remains
 outside the content hash and IR schema `1.1.0` is unchanged. The local
 CodeRabbit review rounds ended with zero findings; the hosted pre-merge checks
 then raised one error and three warnings, all addressed in the review-fix round
-(D9–D12).
+(D9–D12). Hosted `smoke.yml` run 50158333197 passed all jobs on `054b18a0`,
+CodeRabbit approved that head, and PR #364 squash-merged to `main` as
+`99f2867175ad14629e3628f52169d8203f67a3a0`; the post-merge `Smoke` and
+`Coverage (main)` runs passed and issue #23 closed.
 
 Lessons:
 
@@ -942,3 +961,7 @@ empty-string stdin name, and the revised tolerances), updated the verification
 plan to rely on generated-input property tests for `INV-identity-verbatim`,
 `INV-identity-ir-independent`, the stdin mapping, and `L-identity-plumbing`,
 and marked the completed milestone gates in `Progress`.
+
+2026-12-17, delivery record: recorded PR #364's squash landing (`99f28671`),
+its post-merge `Smoke` and `Coverage (main)` runs, and updated the status line
+to DELIVERED.
