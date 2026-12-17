@@ -641,16 +641,19 @@ the ~700-line working estimate.
   Rust consumer would have to take a Git or path dependency, which pins the
   reader and the producer to the same revision. The published artefact is the
   Python wheel, and it bundles `engine.hydrate_ir_json` and the extractors in
-  one build, so upgrading `stilyagi` upgrades both together. The limit is
+  one build, so upgrading `stilyagi` upgrades both together. The limit is any
+  arrangement where a reader and a producer can move independently. One is
   cross-installation use: a `dump-ir` document from a newer installation can
   reach an older installed wheel, whose pre-change `hydrate_ir_json` required
-  exact equality and therefore rejects `1.2.0`. That is the reader-lag case the
-  ordering names, and the remedy is on the consumer: upgrade the reading
-  installation before feeding it a `1.2.0` document. This is documented in the
-  users' guide rather than enforced by a step here, because the producing
-  installation cannot know which readers will consume its output. This extends
-  `D4`, whose justification named only in-repository readers. Date/Author:
-  2026-12-17, implementation agent.
+  exact equality and therefore rejects `1.2.0`. Another is an application that
+  links two revisions of `stilyagi-ir` at once — Cargo permits that across
+  sources, so one dependency can produce `1.2.0` data that another, older
+  dependency reads. In every such case the reader-lag rule applies: upgrade the
+  reader before a producer that may emit `1.2.0` writes to it. This is
+  documented in the users' guide rather than enforced by a step here, because
+  the producing installation cannot know which readers will consume its output.
+  This extends `D4`, whose justification named only in-repository readers.
+  Date/Author: 2026-12-17, implementation agent.
 
 ## Outcomes & retrospective
 
