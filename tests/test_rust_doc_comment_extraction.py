@@ -33,7 +33,7 @@ MALFORMED_RUST_FIXTURE = pathlib.Path(
 )
 RUST_IR_SNAPSHOT = pathlib.Path(
     "crates/stilyagi-extract/tests/extract/snapshots/"
-    "extract_integration__ir_identity__extraction_tests__shared_rust_fixture_has_a_golden_ir_snapshot.snap",
+    "extract_integration__ir_snapshots__extraction_tests__shared_rust_fixture_has_a_golden_ir_snapshot.snap",
 )
 
 

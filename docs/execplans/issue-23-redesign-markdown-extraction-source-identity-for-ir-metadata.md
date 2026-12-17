@@ -237,6 +237,14 @@ informs the budgets below. No comparable plan shows repeated budget increases.
   Impact: the venv was recreated with `uv venv --python 3.14` and re-synced
   before any gate ran; otherwise `make test` would have failed on the wheel-tag
   snapshot for a reason unrelated to this change.
+- Observation: the same trap recurs after any `pyproject.toml` edit. The
+  `pyproject.toml` change in D6 made `make test` rebuild `.venv` from scratch,
+  and the rebuild again chose CPython 3.15.2+freethreaded. Evidence: the gate
+  log line `Using CPython 3.15.2+freethreaded`, and
+  `.venv/bin/python --version` after the rebuild. Impact: the run was stopped,
+  the venv repinned with `uv venv --python 3.14` and `uv sync --python 3.14`,
+  and `make test` restarted. A future edit to `pyproject.toml` must be followed
+  by the repin before the next gate.
 - Observation: `make typecheck` reached the compiler queue at roughly 470
   waiters and was still queue-bound after an hour. Evidence: the background
   task hit its time limit while `[build-limits] ... waiting for a compile slot`
@@ -258,6 +266,15 @@ informs the budgets below. No comparable plan shows repeated budget increases.
   `clippy::indexing-slicing`, and `clippy::missing-const-for-fn`. Impact: the
   fixes use an array with `get(..arity)` and `const fn`; the workspace lint
   table is stricter than the test code first assumed.
+- Observation: moving the snapshot tests from `ir_identity.rs` to
+  `ir_snapshots.rs` changed insta's auto-generated snapshot filenames, because
+  the module path is part of the name. Evidence: six `FAILED` results, each
+  reporting a new `.snap.new` file under
+  `extract_integration__ir_snapshots__...`. Impact: the six existing snapshots
+  were moved with `git mv` to the new names and the pending `.new` files
+  deleted, so the reviewed content is preserved rather than regenerated. Two
+  Python tests that read these snapshots by path were updated too; their own
+  comments already warned that moving the Rust test would break them.
 
 ## Decision log
 
