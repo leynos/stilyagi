@@ -14,14 +14,26 @@
 /// use stilyagi_ir::SourceIdentity;
 ///
 /// let anonymous = SourceIdentity::anonymous();
-/// assert_eq!((anonymous.path, anonymous.uri), (None, None));
+/// assert_eq!(
+///     (anonymous.path, anonymous.uri),
+///     (None, None),
+///     "anonymous identity must leave both components absent",
+/// );
 ///
 /// let identified = SourceIdentity::new(
 ///     Some("docs/guide.md".to_owned()),
 ///     Some("urn:stilyagi:guide".to_owned()),
 /// );
-/// assert_eq!(identified.path.as_deref(), Some("docs/guide.md"));
-/// assert_eq!(identified.uri.as_deref(), Some("urn:stilyagi:guide"));
+/// assert_eq!(
+///     identified.path.as_deref(),
+///     Some("docs/guide.md"),
+///     "the supplied path must be recorded verbatim",
+/// );
+/// assert_eq!(
+///     identified.uri.as_deref(),
+///     Some("urn:stilyagi:guide"),
+///     "the supplied URI must be recorded verbatim",
+/// );
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceIdentity {
@@ -46,7 +58,10 @@ impl SourceIdentity {
     /// use stilyagi_ir::SourceIdentity;
     ///
     /// let identity = SourceIdentity::anonymous();
-    /// assert!(identity.path.is_none() && identity.uri.is_none());
+    /// assert!(
+    ///     identity.path.is_none() && identity.uri.is_none(),
+    ///     "anonymous identity must not synthesize a path or URI",
+    /// );
     /// ```
     #[must_use]
     pub const fn anonymous() -> Self {
@@ -64,8 +79,15 @@ impl SourceIdentity {
     /// use stilyagi_ir::SourceIdentity;
     ///
     /// let identity = SourceIdentity::new(None, Some("urn:isbn:9780131103627".to_owned()));
-    /// assert_eq!(identity.uri.as_deref(), Some("urn:isbn:9780131103627"));
-    /// assert!(identity.path.is_none());
+    /// assert_eq!(
+    ///     identity.uri.as_deref(),
+    ///     Some("urn:isbn:9780131103627"),
+    ///     "the supplied URI must be recorded verbatim",
+    /// );
+    /// assert!(
+    ///     identity.path.is_none(),
+    ///     "an identity supplied without a path must keep the path absent",
+    /// );
     /// ```
     #[must_use]
     pub const fn new(path: Option<String>, uri: Option<String>) -> Self { Self { path, uri } }

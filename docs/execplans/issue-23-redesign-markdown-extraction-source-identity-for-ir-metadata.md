@@ -239,7 +239,17 @@ informs the budgets below. No comparable plan shows repeated budget increases.
       worktree's `target/` directory were removed by an external sweep before
       they could be inspected, so typecheck on the final head is confirmed by
       the hosted `smoke.yml` run rather than locally.
-- [ ] Run the hosted pull-request CI on the current head, request a second
+- [x] (2026-12-17) Hosted `smoke.yml` run 50126822856 on `903c17aa` failed at
+      `Check formatting`: `mdtablefix` wanted to reflow the ExecPlan edited in
+      the checkpoint commit. The fix is applied locally and the formatting
+      check passes.
+- [x] (2026-12-17) Second CodeRabbit review requested after that CI run and
+      its three findings addressed: diagnostic messages added to the ten doc
+      example assertions in `source_identity.rs` and `stilyagi-extract`'s
+      `lib.rs`, and the verification model's `R` and `INV-cli-mapping` updated
+      to read `stream_has_name` (D8) instead of comparing against the
+      placeholder spelling.
+- [ ] Run the hosted pull-request CI on the current head, request a confirming
       CodeRabbit review, mark the draft PR ready, and merge once the PR reaches
       equilibrium.
 
@@ -348,8 +358,8 @@ informs the budgets below. No comparable plan shows repeated budget increases.
   was still in progress, and the directory holds many other agents' logs whose
   timestamps keep changing. Impact: gate logs were moved to `target/` inside
   the worktree, which is ignored by Git. **Corrected on 2026-12-17**: that
-  directory is swept too. A `make typecheck` run reported success and then
-  both its `target/` log and the whole `target/` tree were gone, so the sweep
+  directory is swept too. A `make typecheck` run reported success and then both
+  its `target/` log and the whole `target/` tree were gone, so the sweep
   reaches ignored build directories as well. Final-state gate evidence is
   therefore taken from the hosted CI run, whose logs persist on GitHub, and
   local logs are written outside the worktree.
@@ -482,13 +492,12 @@ informs the budgets below. No comparable plan shows repeated budget increases.
   from a `stream_has_name` flag on `CheckInput` and `SourcedInput`, not from
   the reported spelling. Rationale: the first CodeRabbit review observed that
   `--stdin-filename <stdin>` would be read as unnamed, because the predicate
-  compared the reported path against the `STDIN_PLACEHOLDER` literal. That
-  name is rejected before extraction today because neither `check` nor
-  `dump-ir` accepts a filename without a registered Markdown suffix, so the
-  divergence is currently unreachable; the rule was nevertheless wrong in
-  principle, and the flag makes "a name was supplied" a fact the reader
-  records rather than a spelling the consumer infers. Date/Author:
-  2026-12-17, implementer.
+  compared the reported path against the `STDIN_PLACEHOLDER` literal. That name
+  is rejected before extraction today because neither `check` nor `dump-ir`
+  accepts a filename without a registered Markdown suffix, so the divergence is
+  currently unreachable; the rule was nevertheless wrong in principle, and the
+  flag makes "a name was supplied" a fact the reader records rather than a
+  spelling the consumer infers. Date/Author: 2026-12-17, implementer.
 
 ## Outcomes & retrospective
 
@@ -605,11 +614,13 @@ rust_doc_comment}, and identity `i = (p, u)` with `p, u` each `string | None`.
 Extraction is a function `E(s, y, i) -> D`. `D.document` carries `path = p`,
 `uri = u`, and `content_hash = H(s)`.
 
-The CLI adds a mapping `R(reported, from_stdin) -> i`:
+The CLI adds a mapping `R(reported, from_stdin, stream_has_name) -> i`, where
+`stream_has_name` records whether `--stdin-filename` supplied the stream's name:
 
 ```plaintext
-R(reported, from_stdin) = (None, None)      if from_stdin and reported == "<stdin>"
-                        = (reported, None)  otherwise
+R(reported, from_stdin, stream_has_name)
+    = (None, None)      if from_stdin and not stream_has_name
+    = (reported, None)  otherwise
 ```
 
 Write authority is a separate predicate
@@ -630,8 +641,11 @@ Write authority is a separate predicate
 - `INV-bridge-arity` (`REQ-bridge-identity`): the native function rejects
   keyword arguments, rejects any positional count other than four, and raises
   `TypeError` for a non-string, non-`None` `path` or `uri`.
-- `INV-cli-mapping` (`REQ-cli-reported`, `GAP-stdin-label`): `R` above, and
-  `R` is the only place `"<stdin>"` is interpreted.
+- `INV-cli-mapping` (`REQ-cli-reported`, `GAP-stdin-label`): `R` above reads
+  the supplied-name flag rather than the reported spelling, so an unnamed
+  stream is anonymous and every supplied name is preserved, including a name
+  spelled `"<stdin>"`. `STDIN_PLACEHOLDER` is the only place the diagnostic
+  label is produced, and `R` is the only place it is interpreted.
 - `INV-write-authority` (`REQ-write-authority`): a stream input is never
   written, whatever identity the IR carries, including a `--stdin-filename`
   that names a real file.

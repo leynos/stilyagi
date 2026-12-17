@@ -166,8 +166,14 @@ impl ExtractBoundary {
 ///     .expect("expected Markdown extraction");
 /// let ir = extracted.ir().expect("expected canonical Markdown IR");
 ///
-/// assert_eq!(ir.document.path, None);
-/// assert_eq!(ir.document.uri, None);
+/// assert_eq!(
+///     ir.document.path, None,
+///     "anonymous extraction must record no source path",
+/// );
+/// assert_eq!(
+///     ir.document.uri, None,
+///     "anonymous extraction must record no source URI",
+/// );
 /// ```
 pub fn extract_document(
     source: &str,
@@ -211,8 +217,16 @@ pub fn extract_document(
 ///         .expect("expected identity-aware Markdown extraction");
 /// let ir = extracted.ir().expect("expected canonical Markdown IR");
 ///
-/// assert_eq!(ir.document.path.as_deref(), Some("docs/guide.md"));
-/// assert_eq!(ir.document.uri.as_deref(), Some("urn:stilyagi:guide"));
+/// assert_eq!(
+///     ir.document.path.as_deref(),
+///     Some("docs/guide.md"),
+///     "the caller-supplied path must reach the IR metadata verbatim",
+/// );
+/// assert_eq!(
+///     ir.document.uri.as_deref(),
+///     Some("urn:stilyagi:guide"),
+///     "the caller-supplied URI must reach the IR metadata verbatim",
+/// );
 /// ```
 pub fn extract_document_with_source_identity(
     source: &str,
