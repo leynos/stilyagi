@@ -20,11 +20,12 @@ frontend and the Python analysis engine
 ([RFC 0001](../rfcs/rfc-0001-stilyagi-intermediate-representation.md) §4). PR
 [#15](https://github.com/leynos/stilyagi/pull/15) deliberately shipped a
 Markdown-first 2.1.1 slice: the envelope shape, the canonical JSON, and the
-region/segment model were all exercised by exactly one producer. Three more
-producers have since attached IR payloads — Python docstrings, Rust
-documentation comments, and the Markdown flattener — but none of them is
-Markdown, and the envelope's own guarantees are still only enforced by
-Markdown-specific code.
+region/segment model were all exercised by exactly one producer. Since then two
+more producers have attached IR payloads — Python docstrings and Rust
+documentation comments — alongside the original Markdown producer. Yet the
+envelope's own guarantees are still enforced only by Markdown-specific code, so
+the contract is exercised beyond Markdown without being validated
+syntax-neutrally.
 
 This plan makes the *envelope* sound independently of which extractor filled
 it. It does four things:
