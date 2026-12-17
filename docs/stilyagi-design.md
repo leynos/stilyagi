@@ -955,8 +955,9 @@ Current implementation note for roadmap item 3.1.1:
   format with no single extractor, rather than reading a format back through
   the extractor's own string table.
 - Canonical-IR hydration follows RFC 0001 §9: a reader rejects an unknown
-  major schema version and accepts a same-major document. `SCHEMA_VERSION` is
-  `1.2.0`.
+  major schema version and accepts a same-major document. `schema_version` is a
+  semantic version string, so a pre-release or build suffix does not change the
+  major. `SCHEMA_VERSION` is `1.2.0`.
 - Python docstring owner metadata is resolved by
   [ADR 0006](adrs/adr-0006-adopt-docstring-owner-metadata.md). Python regions
   use `owner.kind` values of `module`, `class`, or `function`; class and

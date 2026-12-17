@@ -33,6 +33,10 @@ fn clone_first_tree(document: &mut IrDocument) {
     }
 }
 
+fn give_document_foreign_syntax(document: &mut IrDocument) {
+    document.document.syntax = "scratch".to_owned();
+}
+
 fn point_node_at_missing_tree(document: &mut IrDocument) {
     // The first node is the tree root, whose tree id is cross-checked against
     // its declared tree; a non-root node exercises the dangling-reference check
@@ -137,6 +141,11 @@ fn add_unresolved_suppression(document: &mut IrDocument) {
 }
 
 #[rstest]
+#[case::document_syntax(
+    give_document_foreign_syntax,
+    "ir-document-syntax-unknown",
+    &["document syntax unknown scratch"]
+)]
 #[case::duplicate_tree(clone_first_tree, "ir-duplicate-tree-id", &["duplicate tree id"])]
 #[case::node_tree(
     point_node_at_missing_tree,

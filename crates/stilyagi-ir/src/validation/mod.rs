@@ -41,6 +41,11 @@ pub enum EnvelopeFinding {
         /// Line index recomputed from the source text.
         expected: Vec<usize>,
     },
+    /// The document declares a source format outside the known vocabulary.
+    DocumentSyntaxUnknown {
+        /// The unrecognized format spelling.
+        syntax: String,
+    },
     /// Two nodes share an identifier.
     DuplicateNodeId {
         /// The repeated identifier.
@@ -224,6 +229,7 @@ impl EnvelopeFinding {
         match self {
             Self::ContentHashMismatch { .. } => "content-hash-mismatch",
             Self::LineIndexMismatch { .. } => "line-index-mismatch",
+            Self::DocumentSyntaxUnknown { .. } => "document-syntax-unknown",
             Self::DuplicateNodeId { .. } => "duplicate-node-id",
             Self::DuplicateRegionId { .. } => "duplicate-region-id",
             Self::DuplicateTreeId { .. } => "duplicate-tree-id",
@@ -255,9 +261,9 @@ impl fmt::Display for EnvelopeFinding {
         // until it is routed to a family renderer. Each family renderer lives
         // beside the check that produces its findings.
         match self {
-            Self::ContentHashMismatch { .. } | Self::LineIndexMismatch { .. } => {
-                envelope::render(self, formatter)
-            }
+            Self::ContentHashMismatch { .. }
+            | Self::LineIndexMismatch { .. }
+            | Self::DocumentSyntaxUnknown { .. } => envelope::render(self, formatter),
             Self::DuplicateNodeId { .. }
             | Self::DuplicateRegionId { .. }
             | Self::DuplicateTreeId { .. }

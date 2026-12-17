@@ -93,8 +93,8 @@ def test_hydrate_ir_json_roundtrips_canonical_ir_from_every_producer(
 
 @pytest.mark.parametrize(
     "version",
-    ["1.0.0", "1.2.0", "1.9.0"],
-    ids=["oldest-minor", "mid-minor", "newest-minor"],
+    ["1.0.0", "1.2.0", "1.9.0", "1.2.0+build.1", "1.3.0-rc.1"],
+    ids=["oldest-minor", "mid-minor", "newest-minor", "build", "prerelease"],
 )
 def test_hydrate_ir_json_accepts_same_major_schema_versions(version: str) -> None:
     """Accept a same-major schema version, as RFC 0001 §9 requires."""

@@ -73,6 +73,12 @@ fn document_metadata_exposes_its_source_format(
 #[case::too_many_parts("1.2.3.4", false)]
 #[case::signed_major("+1.2.0", false)]
 #[case::signed_minor("1.+2.0", false)]
+#[case::build_metadata("1.2.0+build.1", true)]
+#[case::prerelease("1.3.0-rc.1", true)]
+#[case::other_major_prerelease("2.0.0-rc.1", false)]
+#[case::empty_build("1.2.0+", false)]
+#[case::empty_prerelease("1.2.0-", false)]
+#[case::dotted_build("1.2.0+build.1.sha.abc", true)]
 fn schema_version_compatibility_is_major_scoped(#[case] version: &str, #[case] expected: bool) {
     assert_eq!(
         crate::is_compatible_schema_version(version),

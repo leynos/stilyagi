@@ -102,6 +102,44 @@ fn pristine_document_passes_every_check(valid_document: IrDocument) {
     );
 }
 
+#[rstest]
+#[case::empty("")]
+#[case::markdown_like("# Heading\n\nBody")]
+#[case::crlf("a\r\nb")]
+fn metadata_findings_track_each_source_shape(#[case] source: &str) {
+    let document = IrDocument::empty(
+        DocumentMetadata::new("markdown", None, None, source),
+        Vec::new(),
+        source,
+    );
+
+    assert_eq!(
+        validate_envelope(&document, source),
+        Ok(()),
+        "a document built from {source:?} must validate cleanly"
+    );
+
+    let mut bad_hash = document.clone();
+    bad_hash.document.content_hash = "sha256:bad".to_owned();
+    assert_eq!(
+        validate_envelope(&bad_hash, source)
+            .err()
+            .map(|finding| finding.kind()),
+        Some("content-hash-mismatch"),
+        "a corrupted hash must be reported for {source:?}"
+    );
+
+    let mut bad_index = document;
+    bad_index.line_index.push(usize::MAX);
+    assert_eq!(
+        validate_envelope(&bad_index, source)
+            .err()
+            .map(|finding| finding.kind()),
+        Some("line-index-mismatch"),
+        "a corrupted line index must be reported for {source:?}"
+    );
+}
+
 /// Mutate a pristine document so exactly one invariant breaks.
 type Mutation = fn(&mut IrDocument);
 
@@ -117,6 +155,10 @@ fn finding_after(mutation: Mutation) -> Option<&'static str> {
 
 fn set_bad_content_hash(document: &mut IrDocument) {
     document.document.content_hash = "sha256:bad".to_owned();
+}
+
+fn give_document_foreign_syntax(document: &mut IrDocument) {
+    document.document.syntax = "scratch".to_owned();
 }
 
 fn push_line_index(document: &mut IrDocument) { document.line_index.push(usize::MAX); }
@@ -297,6 +339,7 @@ fn disconnected_cycle(document: &mut IrDocument) {
 #[rstest]
 #[case::content_hash(set_bad_content_hash, "content-hash-mismatch")]
 #[case::line_index(push_line_index, "line-index-mismatch")]
+#[case::document_syntax(give_document_foreign_syntax, "document-syntax-unknown")]
 #[case::duplicate_node(clone_first_node, "duplicate-node-id")]
 #[case::duplicate_region(clone_first_region, "duplicate-region-id")]
 #[case::duplicate_tree(clone_first_tree, "duplicate-tree-id")]

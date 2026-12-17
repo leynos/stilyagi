@@ -39,6 +39,7 @@ fn describe(finding: EnvelopeFinding) -> (&'static str, String) {
     match finding {
         EnvelopeFinding::ContentHashMismatch { .. }
         | EnvelopeFinding::LineIndexMismatch { .. }
+        | EnvelopeFinding::DocumentSyntaxUnknown { .. }
         | EnvelopeFinding::DuplicateNodeId { .. }
         | EnvelopeFinding::DuplicateRegionId { .. }
         | EnvelopeFinding::DuplicateTreeId { .. } => describe_identity(finding),
@@ -73,6 +74,10 @@ fn describe_identity(finding: EnvelopeFinding) -> (&'static str, String) {
         EnvelopeFinding::LineIndexMismatch { actual, expected } => (
             "ir-line-index-mismatch",
             format!("line_index mismatch expected={expected:?} actual={actual:?}"),
+        ),
+        EnvelopeFinding::DocumentSyntaxUnknown { syntax } => (
+            "ir-document-syntax-unknown",
+            format!("document syntax unknown {syntax}"),
         ),
         EnvelopeFinding::DuplicateNodeId { id } => {
             ("ir-duplicate-node-id", format!("duplicate node id {id}"))

@@ -50,6 +50,13 @@ fn metadata_findings() -> Vec<(EnvelopeFinding, &'static str, &'static str)> {
             "line_index mismatch expected=[0] actual=[1]",
         ),
         (
+            EnvelopeFinding::DocumentSyntaxUnknown {
+                syntax: "scratch".to_owned(),
+            },
+            "document-syntax-unknown",
+            "document syntax unknown scratch",
+        ),
+        (
             EnvelopeFinding::DuplicateNodeId {
                 id: "n1".to_owned(),
             },
@@ -260,6 +267,7 @@ const fn assert_exhaustive(finding: &EnvelopeFinding) {
     match finding {
         EnvelopeFinding::ContentHashMismatch { .. }
         | EnvelopeFinding::LineIndexMismatch { .. }
+        | EnvelopeFinding::DocumentSyntaxUnknown { .. }
         | EnvelopeFinding::DuplicateNodeId { .. }
         | EnvelopeFinding::DuplicateRegionId { .. }
         | EnvelopeFinding::DuplicateTreeId { .. }

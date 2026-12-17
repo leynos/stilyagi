@@ -142,6 +142,9 @@ The new extraction path is intentionally narrow in this slice:
   `engine.hydrate_ir_json`. Hydration follows the schema's minor-compatibility
   rule: a document whose major schema version matches is accepted, and one with
   an unknown major version is rejected.
+- `schema_version` is a semantic version. Only the major component decides
+  compatibility, so `1.2.0+build.7` and `1.3.0-rc.1` are both accepted by a
+  `1.x` reader. A string that is not a semantic version is rejected.
 - Upgrade the reading installation before passing it a document produced by a
   newer one. A `stilyagi` release older than this one required an exact schema
   version match, so it rejects a `1.2.0` document; an upgraded reader accepts

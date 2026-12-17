@@ -164,6 +164,9 @@ pub(super) fn render(finding: &EnvelopeFinding, formatter: &mut fmt::Formatter<'
                 "line_index mismatch expected={expected:?} actual={actual:?}"
             )
         }
+        EnvelopeFinding::DocumentSyntaxUnknown { syntax } => {
+            write!(formatter, "document syntax unknown {syntax}")
+        }
         _ => render_unexpected(finding, formatter),
     }
 }
@@ -177,11 +180,18 @@ pub(super) fn render_unexpected(
     write!(formatter, "unrendered envelope finding {finding:?}")
 }
 
-/// Check that the content hash and line index describe `source`.
+/// Check that the declared format is known, and that the content hash and line
+/// index describe `source`.
 pub(super) fn validate_metadata(
     document: &IrDocument,
     source: &str,
 ) -> Result<(), EnvelopeFinding> {
+    if document.document.source_format().is_none() {
+        return Err(EnvelopeFinding::DocumentSyntaxUnknown {
+            syntax: document.document.syntax.clone(),
+        });
+    }
+
     let expected_hash = content_hash_for(source);
     if document.document.content_hash != expected_hash {
         return Err(EnvelopeFinding::ContentHashMismatch {

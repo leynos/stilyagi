@@ -8,7 +8,9 @@ vocabularies; and canonical-JSON hydration follows RFC 0001 §9's major-only
 compatibility rule.
 
 Amended on 2026-12-17: the `ir-segment-source-mismatch` reason reports a byte
-length instead of the segment text. See [Amendments](#amendments).
+length instead of the segment text, and the validator now rejects an unknown
+document format while the version comparison reads semantic versions. See
+[Amendments](#amendments).
 
 ## Date
 
@@ -81,28 +83,34 @@ renders its own message: the Markdown adapter maps findings onto the eleven
 frozen `ir-*` rule ids listed above and reason fragments, and the tree-sitter
 producers record findings as recoverable `IrError`s. This keeps the domain free
 of any one adapter's vocabulary while removing the asymmetry that let release
-builds skip validation. The change adds twelve further `ir-*` ids for the
-findings the shared validator can now report (`ir-duplicate-tree-id`,
-`ir-node-link-asymmetry`, `ir-node-span-invalid`, `ir-node-tree-mismatch`,
-`ir-node-tree-unresolved`, `ir-node-unreachable`, `ir-region-syntax-mismatch`,
-`ir-root-node-has-parent`, `ir-segment-node-unresolved`,
-`ir-tree-root-unresolved`, `ir-tree-syntax-mismatch`, and the
-`ir-envelope-invalid` fallback); the original eleven are unchanged.
+builds skip validation. The change adds thirteen further `ir-*` ids for the
+findings the shared validator can now report (`ir-document-syntax-unknown`,
+`ir-duplicate-tree-id`, `ir-node-link-asymmetry`, `ir-node-span-invalid`,
+`ir-node-tree-mismatch`, `ir-node-tree-unresolved`, `ir-node-unreachable`,
+`ir-region-syntax-mismatch`, `ir-root-node-has-parent`,
+`ir-segment-node-unresolved`, `ir-tree-root-unresolved`,
+`ir-tree-syntax-mismatch`, and the `ir-envelope-invalid` fallback); the
+original eleven are unchanged.
 
 `document.syntax` remains the source *format* (`markdown`, `python`, `rust`),
 as RFC 0001 §4 defines it. Extractor identity stays in `ExtractSyntax` and
 Python's `model.Syntax`. Hydration maps format to extractor with an explicit
 total function that returns a documented error for a format with no single
 extractor, instead of overloading the extractor's own string table. A separate
-`SourceFormat` value object names the format set and its spellings.
+`SourceFormat` value object names the format set and its spellings, and the
+shared validator rejects a document whose declared format is outside that
+vocabulary, so a producer cannot label an envelope with a format no consumer
+recognizes.
 
-The schema-version check compares the major component only, and
-`SCHEMA_VERSION` advances to `1.2.0` in the same change so the new
-producer-visible guarantee is signalled in the version most consumers read. The
-compatibility guarantee is scoped to readers that compare the major component:
-such a reader accepts any same-major document, including the new `1.2.0`. Every
-reader in this repository compares the major component after this change, so no
-supported in-tree consumer rejects `1.2.0`.
+The schema-version check reads `schema_version` as the semantic version string
+RFC 0001 §4 declares it to be and compares the major component only, so a
+pre-release or build suffix does not affect compatibility. `SCHEMA_VERSION`
+advances to `1.2.0` in the same change so the new producer-visible guarantee is
+signalled in the version most consumers read. The compatibility guarantee is
+scoped to readers that compare the major component: such a reader accepts any
+same-major document, including the new `1.2.0`. Every reader in this repository
+compares the major component after this change, so no supported in-tree
+consumer rejects `1.2.0`.
 
 A consumer outside this repository that still compares the full version string
 would reject `1.2.0`. Upgrading is reader-first: such a consumer must adopt the
@@ -172,3 +180,24 @@ The `ir-segment-source-mismatch` rule id, the `source segment mismatch`
 fragment, and the `region id=` fragment are unchanged; a consumer that keys on
 the rule id is unaffected. A consumer that parsed the removed `segment text=` or
 `actual=` fragments must read the span instead.
+
+### 2026-12-17: the document format is validated, and versions are semantic
+
+Two review assessments found that the accepted decision under-delivered its own
+`INV-format` and `INV-version` obligations. Both gaps are closed here.
+
+`validate_envelope` checked that every tree and region syntax matched the
+document's, but never that the document's own `syntax` was a known format, so a
+consistent envelope labelled `scratch` validated cleanly. The shared validator
+now rejects an unknown format before any other metadata check, reporting
+`EnvelopeFinding::DocumentSyntaxUnknown` (kind `document-syntax-unknown`, and
+`ir-document-syntax-unknown` in the Markdown adapter). This is the thirteenth
+new `ir-*` id.
+
+The version comparison required exactly three numeric components, which rejected
+`1.2.0+build.1` despite its major being 1. RFC 0001 §4 declares
+`schema_version` a semantic version string, so the comparison now reads the
+numeric core and accepts a non-empty pre-release or build suffix of
+dot-separated identifiers. Only the major decides compatibility, and an empty
+or malformed suffix still rejects the whole string. This restores the
+compatibility the decision already promised rather than widening it.
