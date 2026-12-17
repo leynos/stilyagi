@@ -202,7 +202,14 @@ informs the budgets below. No comparable plan shows repeated budget increases.
       green in `smoke.yml` on `main`. Six earlier attempts exposed and fixed
       three separate obstacles: the venv rebuild to 3.15t, a transient `/tmp`
       write failure, and the e2e test's 180 s budget.
-- [ ] `make markdownlint` and `make nixie`.
+- [x] (2026-12-17) `make markdownlint` passed (87 files, 0 issues) and
+      `make spelling` reported a current `typos.toml`. `make nixie` is not
+      applicable: this change adds no Mermaid diagram.
+- [x] (2026-12-17) `cs delta main HEAD` reports zero new issues, after three
+      CodeScene-driven commits: the BDD helper extraction, the collapse of the
+      duplicated snapshot and identity assertions, and the parameterization of
+      the five production-IR golden snapshot tests into one `rstest` table whose
+      rows carry their reviewed snapshot names explicitly.
 - [ ] CodeRabbit review after the gates, then push and draft PR.
 - [ ] Merge once the PR reaches equilibrium.
 
