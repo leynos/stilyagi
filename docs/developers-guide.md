@@ -3666,6 +3666,131 @@ If a workflow's behaviour genuinely depends on a feature only present from a
 particular commit onwards, express that as a comment or a changelog note, not
 as a test assertion on the SHA string.
 
+### 6f-ter. The Concordat declaration and Dependabot dependency families
+
+`.concordat` at the repository root declares `language.rust.surfaces`, the
+Cargo manifests the estate's Rust rules may govern. The list holds the
+workspace root and every member crate. It is what the
+`dependency-family-contracts` rule needs before it can read a nested manifest.
+At Concordat `2a10f37`, the revision a Rust refresh audit ran, the rule without
+a declaration read the root `Cargo.toml` only and reported DF-006 indeterminate
+for any nested manifest that declared a package some recorded relationship
+named. That was the finding on `sha2` in `crates/stilyagi-ir` and `pyo3` in
+`crates/stilyagi-pyext`. A later Concordat reaches a workspace's members
+through the root manifest, so the fallback no longer needs the declaration;
+what the declaration still does is make the facts readable without depending on
+that fallback, and leave a manifest outside the workspace unable to slip past.
+
+The schema is Concordat's, and it accepts `path` plus an optional `role` of
+`workspace` or `crate`. There is no `language.python.surfaces`: the rule reads
+the root `pyproject.toml` and every nested one against the lock beside it, so a
+Python project needs no declaration. Do not invent a key an audit ignores.
+
+Declaring a member crate that has no `[profile]` table does not subject it to
+the development-build, footprint, or Makefile rules. Concordat stamps every
+resolved surface with `build_root` — true for the root manifest, and for
+another only when it declares a profile — and those rules judge build roots
+alone. Every surface stays in the resolution, so the dependency-family
+collector still reads them all.
+
+`tests/test_concordat_surfaces.py` holds the declaration to the manifests Cargo
+actually builds: the `members` globs less `exclude`, plus every crate reached
+transitively through an in-workspace path dependency. A crate reached only that
+way is built just as a globbed one is, so it needs a declaration too. A literal
+`members` entry survives an `exclude` that names it, because Cargo subtracts
+the exclusions from what the globs produce, and its path dependencies are
+followed like any other member's; `./vendor` and `vendor/` name the same
+excluded directory.
+
+Adding a crate under `crates/` therefore means adding one declaration entry,
+and forgetting it fails the suite rather than letting the crate escape the
+audit. The contract also refuses an undeclared block, an empty list, a path
+that does not exist, a path the workspace does not build, and a role the schema
+would reject. `tests/test_concordat_readers.py`,
+`tests/test_concordat_workspace.py`, `tests/test_concordat_path_members.py` and
+`tests/test_concordat_audit_target.py` drive the same readers over constructed
+texts, workspaces and the `make` target, because this repository exercises one
+path through each and cannot tell it from a broken one.
+`tests/test_concordat_workspace_properties.py` holds the workspace reading to
+an independent model of Cargo's rules over drawn workspaces — literal members,
+globs, `exclude` spellings and path-dependency chains — so combinations not
+listed in the named tests are covered too.
+
+#### The Concordat and Dependabot readers
+
+The contracts, like the workflow readers in section 6g, are split so that
+validation is shared and each filesystem boundary is narrow:
+
+- `concordat_documents.py` is the shared text layer: `read_text` is the
+  filesystem access, and `parse_yaml`, `mapping`, `sequence` and `strings`
+  validate decoded documents, raising `ReadingError` with the file named.
+- `concordat_manifest.py` parses the `.concordat` declaration through
+  `read_declared_surfaces`.
+- `concordat_dependencies.py` reads one Cargo manifest's dependency tables,
+  including inherited and target-specific path dependencies, and owns the
+  manifest read through `parse_manifest`.
+- `concordat_workspace.py` owns the workspace glob and path-dependency
+  traversal (`workspace_member_manifests`), through the filesystem only for the
+  workspace root's `Cargo.toml` and the crate manifests it resolves.
+- `concordat_workspace_model.py` draws generated workspaces and computes the
+  independent model of Cargo's member rules that
+  `tests/test_concordat_workspace_properties.py` compares the reading against;
+  it writes the drawn tree and never calls the production reading.
+- `concordat_declarations.py` composes the readers to answer `declares`.
+- `dependabot_config.py` reads `.github/dependabot.yml` into `updates` entries
+  and supplies `glob_match`, whose shape
+  `tests/test_dependabot_pattern_properties.py` pins with Hypothesis.
+- `dependabot_groups.py` reads one entry's groups, patterns, excludes and
+  ignore rules, and answers which group takes a member first.
+- `dependabot_group_admission.py` reads a group's `update-types` and
+  `applies-to` admission fields; `tests/test_dependabot_group_admission.py`
+  covers the omitted default and both explicit `applies-to` values.
+
+`.github/dependabot.yml` supplies the protection the same rule judges. Two
+recorded relationships apply to this repository:
+
+- `maturin-pyo3` (a tuple) is repaired by joining both members to one
+  `maturin-pyo3` multi-ecosystem group. Dependabot raises one pull request for
+  the group, so one CI run builds the pair together. The group's own schedule
+  supplies the cadence; each member's group entry carries the `patterns`, and
+  the plain entry for the same ecosystem carries an `ignore` of that member so
+  it is handled once. An exact pin is not a ceiling — it is the thing a version
+  update replaces — which is why the pin alone never satisfied DF-002.
+- `pytest-pytest-bdd` (a tuple) is protected by the explicit
+  `pytest-bdd>=9.0.0,<10.0.0` ceiling, which the rule accepts, so it needs no
+  group.
+
+`tests/test_dependency_family_contracts.py` asserts that arrangement in the
+rule's own terms: one group entry per member, that entry not also ignoring it,
+the plain entry ignoring it, and the group defined and scheduled.
+`tests/test_dependency_family_first_match.py` asserts the ordering, which the
+rule reads as "first group wins": the narrow groups precede the catch-all, and
+the same group takes every member of a family.
+`tests/test_dependabot_pattern_contracts.py` pins the pattern reading that
+decides both — `*` is the only wildcard, every other character including `?` is
+literal, matching is case-insensitive, and a group's `exclude-patterns` are
+applied before a member is credited to it.
+`tests/test_dependabot_group_admission.py` pins the group's admission fields:
+`update-types` is a list, while `applies-to` is a scalar naming
+`version-updates` or `security-updates` and defaulting to the former.
+
+`make concordat-audit` runs the dependency-family rule when the `concordat`
+command is installed. It is not part of `make lint`: Concordat is not a
+repository dependency, and a gate that silently skipped when it was absent
+would report compliance it had not established. The target fails with
+`concordat-not-installed` rather than passing when the command is missing. To
+run one package directly:
+
+```shell
+concordat artefact rule run dependency-family-contracts --repo . --format json
+```
+
+The `rust-toolchain` entry stays weekly, which `dependabot-update-shape`
+(DB-005) reports. That predates the declaration and is deliberate: a
+Thursday-dated nightly is published weekly, so a weekly check keeps pace with
+it. The entry carries no cooldown, and the cadence is not a substitute for one:
+a cadence sets _when_ Dependabot looks, a cooldown sets the minimum release age.
+
 ### 6f-bis. Whitaker in continuous integration
 
 `.github/workflows/smoke.yml` provisions Whitaker through the shared

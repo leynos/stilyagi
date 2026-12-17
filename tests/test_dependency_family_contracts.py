@@ -1,0 +1,371 @@
+"""Dependabot protects the dependency families this repository declares.
+
+The estate's `dependency-family-contracts` rule checks two things this
+repository cannot check from Cargo's manifest alone: that a family whose members
+must move together is taken by one narrow group ahead of the catch-all
+(DF-001/DF-003), and that an independently versioned tuple carries a bound or
+joins one multi-ecosystem group (DF-002). Those verdicts come from Concordat,
+which is not part of this repository's gates, so the configuration is asserted
+here in the same terms the rule uses. `make concordat-audit` runs the real rule
+when Concordat is installed; these contracts hold the arrangement it depends on.
+
+The tuple that matters here is `maturin-pyo3`. `maturin` builds the `cdylib`
+that PyO3 produces, and the two are versioned independently, so an update to
+either alone may not build against the other. This repository pinned `maturin`
+exactly (`==1.14.1`), and an exact pin is the thing a version update replaces,
+not a ceiling — which is why the audit reported DF-002 until the two joined one
+multi-ecosystem group.
+
+Run via `make test`.
+"""
+
+import tomllib
+import typing as typ
+from pathlib import PurePosixPath
+
+import pytest
+import yaml
+
+from tests.conftest import REPOSITORY_ROOT
+from tests.support.dependabot_config import (
+    DEPENDABOT_NAME,
+    ecosystem_entries,
+    multi_group_names,
+    read_update_entries,
+)
+from tests.support.dependabot_groups import (
+    entry_patterns,
+    entry_takes_member,
+    glob_match,
+    grouped_member_entries,
+    ignores_member,
+    joined_multi_group,
+)
+
+#: The extension's bindings and the build backend that compiles them. They are
+#: versioned independently and one build produces both halves of the wheel.
+PAIR: typ.Final[tuple[str, ...]] = ("maturin", "pyo3")
+
+#: The multi-ecosystem group the pair joins. A group is how Dependabot opens one
+#: pull request for packages from different ecosystems.
+PAIR_GROUP: typ.Final[str] = "maturin-pyo3"
+
+
+def _entries() -> list[dict[str, object]]:
+    """Return this repository's Dependabot `updates` entries."""
+    return read_update_entries(REPOSITORY_ROOT / DEPENDABOT_NAME)
+
+
+def _declared_directories(entry: dict[str, object]) -> list[str]:
+    """Return an entry's directory values under either accepted key.
+
+    Returns
+    -------
+    list[str]
+        The directory strings; empty when the entry declares none.
+    """
+    plural = entry.get("directories")
+    if isinstance(plural, list):
+        return [value for value in plural if isinstance(value, str)]
+    single = entry.get("directory")
+    return [single] if isinstance(single, str) else []
+
+
+def _covered_directories(entry: dict[str, object]) -> frozenset[str]:
+    """Return the directories an entry covers, normalized to one spelling.
+
+    Dependabot accepts both `directory` and `directories`, and a value may be
+    written with or without leading and trailing slashes. Comparing the raw
+    values would call `/` and `` different, or miss a `directories` entry
+    altogether, so both forms are folded to a leading-slash spelling here.
+    `PurePosixPath` does the folding so that any accepted spelling that names
+    the same directory compares equal, rather than this helper re-implementing
+    path normalization for the cases that occur today.
+
+    Returns
+    -------
+    frozenset[str]
+        The covered directories in one spelling.
+    """
+    return frozenset(
+        str(PurePosixPath("/") / value) for value in _declared_directories(entry)
+    )
+
+
+def _defined_groups() -> frozenset[str]:
+    """Return the multi-ecosystem groups the configuration defines."""
+    config = (REPOSITORY_ROOT / DEPENDABOT_NAME).read_text(encoding="utf-8")
+    return multi_group_names(config)
+
+
+@pytest.mark.parametrize("member", PAIR)
+def test_each_pair_member_joins_the_same_multi_ecosystem_group(member: str) -> None:
+    """A member outside the group arrives in a pull request of its own.
+
+    The rule counts the group only when every member joins it, because a group
+    that takes one half coordinates nothing: the other half still bumps alone.
+    """
+    joined = {
+        joined_multi_group(entry)
+        for entry in grouped_member_entries(_entries(), member)
+    }
+    assert joined == {PAIR_GROUP}, (
+        f"{member} is taken by multi-ecosystem groups {sorted(map(str, joined))}; "
+        f"the pair is protected only when every member joins {PAIR_GROUP!r}"
+    )
+
+
+@pytest.mark.parametrize("member", PAIR)
+def test_each_pair_member_has_exactly_one_group_entry(member: str) -> None:
+    """Two entries naming one member would build it twice, or not at all.
+
+    An entry that joins a group runs only that group over its own patterns, so
+    a second group entry for the same member is a second pull request for the
+    same bump. The plain entry stays, ignoring the member, to carry everything
+    else in the ecosystem.
+    """
+    entries = grouped_member_entries(_entries(), member)
+    assert len(entries) == 1, (
+        f"{len(entries)} entries take {member} into a multi-ecosystem group; "
+        f"exactly one group entry may select it, and it must not also ignore it"
+    )
+
+
+def _ignore_rules(entry: dict[str, object]) -> list[dict[str, object]]:
+    """Return the entry's `ignore` rules that are mappings.
+
+    Returns
+    -------
+    list[dict[str, object]]
+        The rules; empty when the entry declares none.
+    """
+    declared = entry.get("ignore")
+    if not isinstance(declared, list):
+        return []
+    return [rule for rule in declared if isinstance(rule, dict)]
+
+
+def _group_entry_for(member: str) -> dict[str, object]:
+    """Return the entry that takes *member* into the multi-ecosystem group."""
+    return next(iter(grouped_member_entries(_entries(), member)))
+
+
+def _plain_entries_covering(
+    holder: dict[str, object], member: str
+) -> list[dict[str, object]]:
+    """Return the same-ecosystem entries covering the group entry's directory."""
+    return [
+        entry
+        for entry in ecosystem_entries(_entries(), str(holder.get("package-ecosystem")))
+        if joined_multi_group(entry) is None
+        # Coverage, not equality: a plain entry covering the group entry's
+        # directory *plus others* still handles that directory's members.
+        and _covered_directories(holder) <= _covered_directories(entry)
+        and not entry_takes_member(entry, member)
+    ]
+
+
+@pytest.mark.parametrize("member", PAIR)
+def test_the_plain_entry_ignores_the_group_member(member: str) -> None:
+    """The member must not also reach the catch-all in a pull request of its own.
+
+    A group entry and a plain entry both cover the same directory. Without the
+    `ignore`, the plain entry's catch-all takes the member too, so the pair
+    arrives twice and the group buys nothing. The ecosystem has to match: a
+    `cargo` `ignore` of `maturin` does nothing, because Dependabot resolves an
+    ignored name within the ecosystem whose entry declares it.
+    """
+    holder = _group_entry_for(member)
+    ignoring = [
+        entry
+        for entry in _plain_entries_covering(holder, member)
+        if ignores_member(entry, member)
+    ]
+    assert ignoring, (
+        f"no {holder.get('package-ecosystem')} entry covering "
+        f"{_covered_directories(holder)!r} ignores {member!r}; the group entry "
+        f"updates it, so the catch-all must not raise a second pull request for "
+        f"it"
+    )
+
+
+@pytest.mark.parametrize("member", PAIR)
+def test_the_ignore_covers_every_update(member: str) -> None:
+    """An `ignore` qualified by `update-types` or `versions` leaves the rest loose.
+
+    The rule must be unqualified so no update slips past it and raises a second
+    pull request for a member the group already handles. Only rules naming the
+    member are judged: a qualified rule for some other dependency says nothing
+    about this one, and counting it would fail the contract for an innocent
+    entry.
+    """
+    holder = _group_entry_for(member)
+    qualified = [
+        rule
+        for entry in _plain_entries_covering(holder, member)
+        if ignores_member(entry, member)
+        for rule in _ignore_rules(entry)
+        if isinstance(rule.get("dependency-name"), str)
+        and glob_match(str(rule["dependency-name"]), member)
+        and ("update-types" in rule or "versions" in rule)
+    ]
+    assert not qualified, (
+        f"the {holder.get('package-ecosystem')} entry's ignore rule for "
+        f"{member!r} is qualified by "
+        f"{[sorted(set(rule) - {'dependency-name'}) for rule in qualified]}; an "
+        f"unqualified ignore is needed so the catch-all never takes the member "
+        f"again"
+    )
+
+
+def test_every_referenced_group_is_defined() -> None:
+    """An entry naming an undefined group is left outside it by Dependabot.
+
+    The rule reads the reference, not the intent, so a typo here degrades to no
+    protection at all while the configuration still looks deliberate.
+    """
+    referenced = {
+        joined
+        for entry in _entries()
+        if (joined := joined_multi_group(entry)) is not None
+    }
+    undefined = sorted(referenced - _defined_groups())
+    assert not undefined, (
+        f"these multi-ecosystem groups are referenced but not defined: "
+        f"{undefined}; Dependabot leaves their entries outside the group"
+    )
+
+
+def test_the_group_schedule_supplies_the_cadence() -> None:
+    """A group's own schedule runs its updates, so its cadence is the judged one.
+
+    Every entry that joins a group still declares a schedule of its own, and
+    Dependabot ignores it. Both are asserted daily here so the two cannot
+    disagree without a reader noticing.
+    """
+    config = (REPOSITORY_ROOT / DEPENDABOT_NAME).read_text(encoding="utf-8")
+    document = yaml.safe_load(config)
+    groups = document.get("multi-ecosystem-groups") or {}
+    assert PAIR_GROUP in groups, f"{PAIR_GROUP!r} is not a defined group"
+    interval = (groups[PAIR_GROUP].get("schedule") or {}).get("interval")
+    assert interval == "daily", (
+        f"{PAIR_GROUP!r} is scheduled {interval!r}; the estate baseline is daily"
+    )
+
+
+def test_no_pair_member_carries_a_ceiling_as_well() -> None:
+    """The group is the mechanism; a ceiling beside it is a second answer.
+
+    The estate rule accepts either, but a ceiling on `pyo3` written into the
+    workspace manifest would hold the extension back from every PyO3 release
+    the group exists to move it to. Checking it is absent keeps the two from
+    being added together.
+    """
+    manifest = (REPOSITORY_ROOT / "Cargo.toml").read_text(encoding="utf-8")
+    parsed = tomllib.loads(manifest)
+    workspace = parsed.get("workspace", {}).get("dependencies", {})
+    pyo3 = workspace.get("pyo3", {})
+    version = pyo3.get("version") if isinstance(pyo3, dict) else pyo3
+    assert isinstance(version, str), "the workspace declares no pyo3 version"
+    bounded = any(
+        clause.strip().startswith(("<", "~")) for clause in version.split(",")
+    )
+    assert not bounded, (
+        f"the workspace's pyo3 requirement {version!r} carries an upper bound; "
+        f"the {PAIR_GROUP!r} group is the protection and a bound would hold the "
+        f"extension back from the releases it exists to take"
+    )
+
+
+def test_the_configuration_parses_and_declares_updates() -> None:
+    """A file this reading cannot use fails as the reading, not as compliance.
+
+    Every assertion above is satisfied by an empty entry set, so the set being
+    non-empty is asserted once rather than assumed.
+    """
+    entries = _entries()
+    assert entries, f"{DEPENDABOT_NAME} declares no updates entries"
+    assert any(entry_patterns(entry) for entry in entries), (
+        f"no entry in {DEPENDABOT_NAME} declares patterns, so no group entry was read"
+    )
+
+
+@pytest.mark.parametrize(
+    ("entry", "expected", "why"),
+    [
+        pytest.param(
+            {"multi-ecosystem-group": PAIR_GROUP, "patterns": ["pyo3"]},
+            True,
+            "a group entry that selects the member protects it",
+            id="grouped",
+        ),
+        pytest.param(
+            {
+                "multi-ecosystem-group": PAIR_GROUP,
+                "patterns": ["pyo3"],
+                "ignore": [{"dependency-name": "pyo3"}],
+            },
+            False,
+            "an ignored member never reaches the group",
+            id="ignored",
+        ),
+        pytest.param(
+            {"patterns": ["pyo3"]},
+            False,
+            "a plain entry joins no group",
+            id="plain",
+        ),
+        pytest.param(
+            {"multi-ecosystem-group": PAIR_GROUP, "patterns": ["maturin"]},
+            False,
+            "a group entry that does not select the member",
+            id="other-member",
+        ),
+    ],
+)
+def test_a_grouped_member_must_not_also_be_ignored(
+    *, entry: dict[str, object], expected: bool, why: str
+) -> None:
+    """An `ignore` beats the group, so counting the entry would protect nothing.
+
+    Dependabot applies `ignore` before grouping: an entry that selects the member
+    and ignores it drops the update, and the group never runs over it. Counting
+    such an entry as protection would call the pair grouped on a configuration
+    that never updates either half. Driven over constructed entries because the
+    repository's own configuration is the clean case.
+    """
+    grouped = grouped_member_entries([entry], "pyo3")
+    assert (grouped == [entry]) is expected, why
+
+
+@pytest.mark.parametrize(
+    ("rule", "expected", "why"),
+    [
+        pytest.param("pyo3", True, "a literal ignore names the member", id="literal"),
+        pytest.param("pyo3*", True, "a wildcard ignore covers it too", id="wildcard"),
+        pytest.param("PyO3", True, "matching is case-insensitive", id="case"),
+        pytest.param(
+            "pyo3-ffi", False, "another package is not the member", id="other"
+        ),
+        pytest.param(
+            "mat*", False, "an unrelated wildcard does not match", id="unrelated"
+        ),
+    ],
+)
+def test_an_ignore_rule_matches_dependabot_wildcards(
+    *, rule: str, expected: bool, why: str
+) -> None:
+    """`dependency-name` accepts `*`, so a literal comparison under-reports.
+
+    Dependabot's options reference says the `ignore` option's `dependency-name`
+    supports `*`. A grouped entry whose ignore is written `pyo3*` drops every
+    pyo3 update; a contract that compared the string literally would credit
+    that entry as protecting the member, and the pair assertions would pass on
+    a configuration where the member receives no grouped updates at all.
+    """
+    entry: dict[str, object] = {
+        "multi-ecosystem-group": PAIR_GROUP,
+        "patterns": ["pyo3"],
+        "ignore": [{"dependency-name": rule}],
+    }
+    assert (entry not in grouped_member_entries([entry], "pyo3")) is expected, why

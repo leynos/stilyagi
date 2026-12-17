@@ -376,3 +376,20 @@ yamllint: ## Lint every tracked YAML file strictly
 
 actionlint: ## Lint the GitHub Actions workflows (and their shell scripts when ShellCheck is on PATH)
 	$(ACTIONLINT)
+
+CONCORDAT ?= concordat
+
+.PHONY: concordat-audit
+
+# Concordat is the estate's policy engine, not a dependency of this repository,
+# so it cannot be part of `make lint`: a gate that skipped when the tool was
+# absent would report compliance it never established. This target fails when
+# the command is missing, so an invocation either runs the audit or says why it
+# could not. `dependency-family-contracts` is the package that reads the
+# `.concordat` surface declaration and the Dependabot groups; see ADR 0016.
+concordat-audit: ## Audit the checkout against the estate's dependency-family rule
+	@command -v $(CONCORDAT) >/dev/null 2>&1 || { \
+		echo "concordat-not-installed: install $(CONCORDAT) to run the estate audit" >&2; \
+		exit 1; \
+	}
+	$(CONCORDAT) artefact rule run dependency-family-contracts --repo . --format json

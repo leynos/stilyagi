@@ -197,6 +197,12 @@
     destinations rather than the build, provenance verified in both
     directions before either destination receives a carried file, and the
     draft-then-publish GitHub Release that makes a re-run converge.
+  - [ADR 0016: Declare the Rust surfaces and join the maturin-pyo3 group](
+    adrs/adr-0016-declare-rust-surfaces-and-join-the-maturin-pyo3-group.md)
+    records the `.concordat` surface declaration that lets the estate's
+    dependency-family rule read every workspace manifest, and the
+    multi-ecosystem group that protects the independently versioned maturin
+    and PyO3 tuple.
 
 ## Requests for comments (RFCs)
 
