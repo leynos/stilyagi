@@ -328,15 +328,11 @@ the ~700-line working estimate.
       `make test` builds the extension into `.venv` (no venv exists yet), so
       Python gates follow it. Then `coderabbit review --agent` until clean,
       push, and open the draft PR.
-- [ ] (2026-12-16) The `stilyagi-extract` suite's only remaining test shells
-      out to `make update-snapshots` and a nested `cargo nextest`:
-
-      ```text
-      snapshot_update_e2e::make_update_snapshots_regenerates_stale_snapshots_for_both_crates
-      ```
-
-      It queued behind the same saturated pool. Every other test in the run
-      has passed.
+- [ ] (2026-12-16) The `stilyagi-extract` suite's only remaining test, the
+      `snapshot_update_e2e` case that regenerates stale snapshots for both
+      crates, shells out to `make update-snapshots` and a nested
+      `cargo nextest`. It queued behind the same saturated pool. Every other
+      test in the run has passed.
 - [ ] (2026-12-16) Compile admission: host load average is 76–112 on a
       6-core machine because many other agents are building, so
       `cargo test -p stilyagi-ir` has been queued for a long time. First
