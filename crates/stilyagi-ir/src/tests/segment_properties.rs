@@ -1,4 +1,10 @@
 //! Property tests for generated IR segment layout invariants.
+//!
+//! Mixed segment sequences must reconstruct the exact text with contiguous
+//! zero-based ranges. Each segment is either source-backed and equal to its
+//! source slice or synthetic, never both. Generating combinations exercises
+//! boundaries that individual fixtures miss. Slice 2.1.4 applied the same
+//! invariant-based reasoning to range polarity with table-driven verb cases.
 
 use std::collections::BTreeMap;
 

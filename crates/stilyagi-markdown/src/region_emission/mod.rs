@@ -1,4 +1,9 @@
 //! Markdown AST node to lintable IR region emission.
+//!
+//! This second inherent `impl` on `MarkdownIrBuilder` keeps the preorder and
+//! postorder mdast-to-region mappings together. Traversal stays in `builder.rs`
+//! and both files stay below the 400-line limit without a separate emitter.
+//! See the Decision Log in `docs/execplans/2-1-2-golden-fixture-coverage.md`.
 
 mod node_attrs;
 

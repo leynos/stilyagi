@@ -33,6 +33,15 @@ struct PositionedChunk<'a> {
 }
 
 /// Tracks progress while mapping decoded text back to source bytes.
+///
+/// Keep both offsets and their chunk starts together. A normalized line
+/// ending can advance the decoded value by one byte and raw CRLF by two.
+/// If the checks in `source_text.rs` find a mismatch, flattening emits
+/// synthetic `DecodedText` so it never claims an unverified source span.
+/// See `crlf_soft_break_fixture_contains_literal_crlf_bytes` in `tests/mod.rs`
+/// and `decoded_text_mapping_rejects_split_crlf_spans` and
+/// `decoded_text_mapping_rejects_source_chunks_past_span_end` in
+/// `tests/ir_consistency.rs`.
 struct SourceTextCursor {
     /// Byte offset in the decoded text where the current chunk starts.
     chunk_start: usize,

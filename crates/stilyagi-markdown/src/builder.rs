@@ -14,6 +14,17 @@ use stilyagi_ir::{
 use crate::{MarkdownDiagnosticContext, node_kind::node_kind, source_span};
 
 /// Accumulates IR nodes and regions while walking a Markdown AST.
+///
+/// One recursive walk shares three stacks and a depth counter. Preorder
+/// emission makes structural parents available before their children. The
+/// innermost list supplies item metadata, the current table row determines
+/// header status, and blockquote depth counts enclosing quotes.
+///
+/// Traversal restores these frames only on success. Errors propagate to
+/// `lib.rs`, which discards the partial document. Slice 2.1.3 extended this
+/// walk to collect suppression candidates. Slice 2.1.4 uses those candidates
+/// downstream to preserve range polarity without another tree walk.
+/// See the Decision Log in `docs/execplans/2-1-2-golden-fixture-coverage.md`.
 pub(super) struct MarkdownIrBuilder<'source> {
     /// The Markdown source text that node spans index into.
     pub(super) source: &'source str,
