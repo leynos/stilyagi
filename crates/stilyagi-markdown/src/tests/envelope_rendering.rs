@@ -20,7 +20,7 @@ use stilyagi_ir::{
 
 use super::{
     source_identity,
-    validation_support::{ValidationFailure, assert_validation_reports, validation_failure_for},
+    validation_support::{assert_validation_reports, validation_failure_for},
 };
 use crate::markdown_ir_document;
 
@@ -126,11 +126,6 @@ fn add_unresolved_suppression(document: &mut IrDocument) {
     });
 }
 
-/// Build the corrupted document and return the adapter diagnostic.
-fn failure_after(mutation: Mutation) -> ValidationFailure {
-    validation_failure_for(mutation).expect("the mutation should be rejected by validation")
-}
-
 #[rstest]
 #[case::duplicate_tree(clone_first_tree, "ir-duplicate-tree-id", &["duplicate tree id"])]
 #[case::node_tree(
@@ -193,7 +188,8 @@ fn every_graph_and_region_finding_keeps_its_rule_id(
     #[case] expected_rule_id: &str,
     #[case] expected_fragments: &[&str],
 ) {
-    let failure = failure_after(mutation);
+    let failure =
+        validation_failure_for(mutation).expect("the mutation should be rejected by validation");
 
     assert_validation_reports!(failure, expected_rule_id, expected_fragments);
 }

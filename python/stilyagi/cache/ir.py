@@ -45,20 +45,12 @@ def encode_cache_entry(key: str, canonical_json: str) -> bytes:
 
 
 def _request_source_format(request: ExtractionRequest) -> str:
-    """Return the source format the request's extractor reads.
-
-    The cache key must stay per extractor so a future second Python extractor
-    cannot collide with the docstring one. The IR envelope records the source
-    *format*, so the identity check compares like with like instead of
-    rejecting every non-Markdown entry as a mismatch.
-
-    Returns
-    -------
-    str
-        The source format spelling the envelope records in
-        ``document.syntax``. An unrecognized syntax is echoed unchanged, so the
-        comparison still rejects it.
-    """
+    """Return the source format the request's extractor reads."""
+    # The cache key stays per extractor, so a future second Python extractor
+    # cannot collide with the docstring one, while the IR envelope records the
+    # source *format*. Comparing format with format keeps the identity check
+    # from rejecting every non-Markdown entry. An unrecognized syntax is echoed
+    # unchanged, so the comparison still rejects it.
     try:
         return model.Syntax(request.syntax).source_format
     except ValueError:
