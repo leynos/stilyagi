@@ -146,7 +146,7 @@ pub fn is_compatible_schema_version(candidate: &str) -> bool {
 /// A semantic version is `major.minor.patch`, optionally followed by a
 /// pre-release (`-rc.1`) and build metadata (`+build.1`). Only the major
 /// decides compatibility, so the minor and patch are validated for form but
-/// not converted to integers: SemVer 2.0.0 sets no upper bound on a numeric
+/// not converted to integers: `SemVer` 2.0.0 sets no upper bound on a numeric
 /// component, and `1.18446744073709551616.0` is a valid same-major version. A
 /// malformed version rejects the whole string, so an invalid version never
 /// compares equal to a real major.
@@ -178,7 +178,7 @@ fn split_suffix(version: &str, marker: char) -> (&str, Option<&str>) {
 
 /// Whether a core component is digits with no leading zero.
 ///
-/// SemVer 2.0.0 forbids leading zeroes except for the value `0` itself, so
+/// `SemVer` 2.0.0 forbids leading zeroes except for the value `0` itself, so
 /// `01.2.0` and `1.02.0` are not semantic versions. The numeric value is not
 /// computed: only the major needs one, and an unbounded component would
 /// overflow it.
@@ -190,7 +190,7 @@ fn is_numeric_component(component: &str) -> bool {
 
 /// Whether optional build metadata is absent or a valid identifier sequence.
 ///
-/// Build identifiers are ASCII alphanumerics and hyphens, and SemVer 2.0.0
+/// Build identifiers are ASCII alphanumerics and hyphens, and `SemVer` 2.0.0
 /// permits leading zeroes here, so `1.2.0+01` is valid.
 fn build_is_valid(build: Option<&str>) -> bool {
     build.is_none_or(|value| identifiers_are_valid(value, false))
