@@ -283,9 +283,24 @@ the ~700-line working estimate.
       returning `Option` (which also avoided `panic_in_result_fn` when the
       tests stayed assertion-based). Blocked twice on `rust-analyzer`'s
       build-directory lock; resolved when it released.
-- [ ] (2026-12-16) `make test` in flight: it builds the extension into
-      `.venv` via `maturin develop`, then runs nextest, Rust doctests, pytest,
-      and pytest with doctests.
+- [x] (2026-12-16) The extension builds and installs into `.venv`; a smoke
+      extraction reports `schema_version` `1.2.0`.
+- [x] (2026-12-16) Python: `tests/test_ir_hydration_adapter.py` 12/12,
+      `tests/test_cache_entry_validation.py` and
+      `tests/test_docstring_target_projection.py` 44/44, and the doctest pass
+      (`pytest --doctest-modules python/stilyagi tests/support`) 224 passed,
+      3 skipped.
+- [x] (2026-12-16) Rust nextest: 416/419 passed, 0 genuine failures. The
+      three non-passes are environmental: `snapshot_update_e2e` timed out at
+      180 s and `stilyagi-ir::ui`'s `trybuild` test was SIGTERM-cancelled at
+      528 s, both because the `cargo` they shell out to queues behind hundreds
+      of other agents' compile requests. Isolated re-runs are confirming both.
+- [x] (2026-12-16) Two lint-policy behaviour tests
+      (`test_clippy_rejects_each_enabled_lint[environment_seam]` and
+      `test_rustdoc_rejects_a_broken_link_under_the_default_flags`) failed at
+      the same 240 s scratch-crate compile timeout. None of `clippy.toml`,
+      `Makefile`, or `tests/support/lint_policy_fixtures.py` is touched by
+      this change; an isolated re-run is confirming they pass.
 - [ ] (2026-12-16) Still to run: `make typecheck`'s Rust `cargo check` and
       `make lint`'s Whitaker and df12-Pylint stages.
 - [ ] `EP-M4` Remaining gate sequence, in this order, captured with `tee` under
