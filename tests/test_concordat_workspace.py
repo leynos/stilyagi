@@ -15,16 +15,13 @@ behaviour under test, so they stay in the test rather than a shared fixture.
 Run via `make test`.
 """
 
-import typing as typ
+from pathlib import Path
 
 import pytest
 
 from tests.support.concordat_declarations import declares
 from tests.support.concordat_workspace import workspace_member_manifests
 from tests.support.errors import ReadingError
-
-if typ.TYPE_CHECKING:
-    from pathlib import Path
 
 
 def test_the_workspace_glob_reading_follows_exclude(tmp_path: Path) -> None:
@@ -223,7 +220,43 @@ def test_a_literal_member_survives_an_exclude_of_the_same_path(
     alpha: the exclusion is subtracted from glob expansion only. A reading that
     filtered every included path would drop a crate Cargo builds, and the
     declaration contract would then accept a declaration that omits it.
-    Verified against `cargo metadata` on the same layout.
+    Alpha's path dependency is followed as well, because an exempt literal
+    member is not a traversal boundary. Verified against `cargo metadata` on the
+    same layout.
+    """
+    alpha = tmp_path / "crates" / "alpha"
+    alpha.mkdir(parents=True)
+    (alpha / "Cargo.toml").write_text(
+        '[package]\nname = "alpha"\nversion = "0.0.0"\n\n'
+        '[dependencies]\nextra = { path = "../../extra" }\n',
+        encoding="utf-8",
+    )
+    extra = tmp_path / "extra"
+    extra.mkdir()
+    (extra / "Cargo.toml").write_text(
+        '[package]\nname = "extra"\nversion = "0.0.0"\n', encoding="utf-8"
+    )
+    (tmp_path / "Cargo.toml").write_text(
+        '[workspace]\nmembers = ["crates/alpha"]\nexclude = ["crates/alpha"]\n',
+        encoding="utf-8",
+    )
+
+    assert workspace_member_manifests(tmp_path) == (
+        "crates/alpha/Cargo.toml",
+        "extra/Cargo.toml",
+    ), (
+        "a literal members entry is kept even when exclude names the same path, "
+        "and its path dependencies are members too"
+    )
+
+
+def test_a_relative_root_resolves_literal_members(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A relative root still resolves its literal members against itself.
+
+    The containment check resolves the candidate while `relative_to` used the
+    unresolved path, so `Path(".")` raised `ValueError` for a literal member.
     """
     alpha = tmp_path / "crates" / "alpha"
     alpha.mkdir(parents=True)
@@ -231,12 +264,35 @@ def test_a_literal_member_survives_an_exclude_of_the_same_path(
         '[package]\nname = "alpha"\nversion = "0.0.0"\n', encoding="utf-8"
     )
     (tmp_path / "Cargo.toml").write_text(
-        '[workspace]\nmembers = ["crates/alpha"]\nexclude = ["crates/alpha"]\n',
-        encoding="utf-8",
+        '[workspace]\nmembers = ["crates/alpha"]\n', encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+
+    assert workspace_member_manifests(Path()) == ("crates/alpha/Cargo.toml",), (
+        "a literal member under a relative root is reported repository-relative"
     )
 
-    assert workspace_member_manifests(tmp_path) == ("crates/alpha/Cargo.toml",), (
-        "a literal members entry is kept even when exclude names the same path"
+
+def test_a_symlinked_root_resolves_literal_members(tmp_path: Path) -> None:
+    """A symlinked checkout root resolves its literal members the same way.
+
+    Resolving the root but not the candidate left `manifest.relative_to` with
+    a symlinked prefix against the resolved repository root.
+    """
+    real = tmp_path / "real"
+    alpha = real / "crates" / "alpha"
+    alpha.mkdir(parents=True)
+    (alpha / "Cargo.toml").write_text(
+        '[package]\nname = "alpha"\nversion = "0.0.0"\n', encoding="utf-8"
+    )
+    (real / "Cargo.toml").write_text(
+        '[workspace]\nmembers = ["crates/alpha"]\n', encoding="utf-8"
+    )
+    link = tmp_path / "link"
+    link.symlink_to(real, target_is_directory=True)
+
+    assert workspace_member_manifests(link) == ("crates/alpha/Cargo.toml",), (
+        "a literal member under a symlinked root is reported repository-relative"
     )
 
 

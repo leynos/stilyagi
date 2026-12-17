@@ -98,39 +98,33 @@ def workspace_member_manifests(root: Path) -> tuple[str, ...]:
         reader=reader,
         path=str(manifest_path),
     )
-    seed, excluded_prefixes = _seed_members(
-        root, members, exclude, is_package="package" in manifest
-    )
-    governed = _close_over_path_dependencies(root, seed, excluded_prefixes)
-    # A path dependency may reach a crate whose own directory `exclude` names,
-    # so the boundary is applied once more here. A literal `members` entry is
-    # kept: Cargo applies `exclude` only to what the globs produce.
-    return tuple(
-        sorted(
-            path
-            for path in governed
-            if path != "Cargo.toml"
-            and (
-                path in _literal_member_manifests(root, members)
-                or not any(_is_excluded(path, prefix) for prefix in excluded_prefixes)
-            )
-        )
-    )
+    literal = _literal_member_manifests(root, members)
+    # Cargo's `exclude` names directories as well as manifests: `vendor` removes
+    # every crate beneath it, and a directory with no `Cargo.toml` of its own
+    # would otherwise contribute no exact manifest to subtract.
+    prefixes = frozenset(_excluded_prefix(pattern) for pattern in exclude)
+    seed = _seed_members(root, members, literal, prefixes)
+    # A manifest that is both `[package]` and `[workspace]` is itself a crate
+    # whose own path dependencies Cargo includes, so the seed carries it.
+    if "package" in manifest:
+        seed.add("Cargo.toml")
+    governed = _close_over_path_dependencies(root, seed, prefixes, literal)
+    # The closure applies `exclude` while sparing literal members, so only the
+    # root manifest is removed here: it is a surface, not a member.
+    return tuple(sorted(path for path in governed if path != "Cargo.toml"))
 
 
 def _seed_members(
     root: Path,
     members: cabc.Iterable[str],
-    exclude: cabc.Iterable[str],
-    *,
-    is_package: bool,
-) -> tuple[set[str], frozenset[str]]:
-    """Return the members to close over, and the exclusion prefixes.
+    literal: frozenset[str],
+    prefixes: frozenset[str],
+) -> set[str]:
+    """Return the members to close over.
 
     Cargo resolves members as ``members`` less ``exclude``, then includes every
     crate reached by an in-workspace path dependency. The seed is the first half
-    of that, so the subtraction happens here; the prefixes come back with it
-    because the closure has to apply the same rule.
+    of that, so the subtraction happens here.
 
     Parameters
     ----------
@@ -138,41 +132,32 @@ def _seed_members(
         The checkout the ``members`` globs are resolved against.
     members:
         The workspace's ``members`` globs.
-    exclude:
-        The workspace's ``exclude`` patterns.
-    is_package:
-        Whether the root manifest is itself a package as well as a workspace.
+    literal:
+        The manifests the ``members`` list names literally, which survive
+        `exclude`.
+    prefixes:
+        The excluded directory prefixes, normalized for comparison.
 
     Returns
     -------
-    tuple[set[str], frozenset[str]]
-        The member manifests to traverse from, and the excluded prefixes.
+    set[str]
+        The member manifests to traverse from.
     """
     # Cargo applies `exclude` to the paths its globs produce, not to a path
     # the `members` list names literally: `members = ["crates/alpha"]` with
     # `exclude = ["crates/alpha"]` still builds alpha. The two are therefore
     # expanded separately, and only the globbed paths are filtered.
-    literal = _literal_member_manifests(root, members)
     globbed = {
         path
         for pattern in members
         if not _is_literal_pattern(pattern)
         for path in _expand_glob(root, pattern)
     }
-    # Cargo's `exclude` names directories as well as manifests: `vendor` removes
-    # every crate beneath it, and a directory with no `Cargo.toml` of its own
-    # would otherwise contribute no exact manifest to subtract.
-    prefixes = frozenset(_excluded_prefix(pattern) for pattern in exclude)
-    seed = set(literal) | {
+    return set(literal) | {
         path
         for path in globbed
         if not any(_is_excluded(path, prefix) for prefix in prefixes)
     }
-    # A manifest that is both `[package]` and `[workspace]` is itself a crate
-    # whose own path dependencies Cargo includes, so the seed carries it.
-    if is_package:
-        seed.add("Cargo.toml")
-    return seed, prefixes
 
 
 def _is_literal_pattern(pattern: str) -> bool:
@@ -196,6 +181,10 @@ def _literal_member_manifests(
 ) -> frozenset[str]:
     """Return the manifests the `members` list names literally.
 
+    The candidate is built from the resolved root, so the containment check
+    and the relative path share one base: a relative or symlinked root would
+    otherwise leave `manifest` outside the resolved checkout lexically.
+
     Returns
     -------
     frozenset[str]
@@ -206,12 +195,13 @@ def _literal_member_manifests(
     for pattern in members:
         if not _is_literal_pattern(pattern):
             continue
-        candidate = root / pattern
+        candidate = repository / pattern
         manifest = (
             candidate if candidate.name == "Cargo.toml" else candidate / "Cargo.toml"
         )
-        if manifest.is_file() and manifest.resolve().is_relative_to(repository):
-            found.add(manifest.relative_to(repository).as_posix())
+        resolved = manifest.resolve()
+        if resolved.is_file() and resolved.is_relative_to(repository):
+            found.add(resolved.relative_to(repository).as_posix())
     return frozenset(found)
 
 
@@ -240,24 +230,49 @@ def _is_excluded(path: str, prefix: str) -> bool:
     return PurePosixPath(path).is_relative_to(prefix)
 
 
+def _is_boundary(path: str, excluded: frozenset[str], literal: frozenset[str]) -> bool:
+    """Return whether `exclude` removes a path, sparing a literal member.
+
+    Cargo subtracts `exclude` from what the globs produce, but keeps a path the
+    `members` list names literally and follows its path dependencies like any
+    other member's. A literal member is therefore never a boundary; anything
+    else under an excluded prefix is.
+
+    Returns
+    -------
+    bool
+        Whether the path lies beyond the workspace's exclusion boundary.
+    """
+    return path not in literal and any(
+        _is_excluded(path, prefix) for prefix in excluded
+    )
+
+
 def _close_over_path_dependencies(
-    root: Path, governed: set[str], excluded: frozenset[str]
+    root: Path,
+    governed: set[str],
+    excluded: frozenset[str],
+    literal: frozenset[str],
 ) -> set[str]:
     """Add every crate reached by a chain of in-workspace path dependencies.
 
     Cargo does not follow a path out of an excluded package, so an excluded
     manifest is a boundary: its own members are not reached, and neither is
     anything beyond it. Removing the excluded manifests only afterwards would
-    still admit crates reached *through* one.
+    still admit crates reached *through* one. A literal `members` entry is
+    exempt from `exclude`, so the traversal starts from it and follows its
+    paths too.
 
     Parameters
     ----------
     root:
         The checkout the workspace lives in.
     governed:
-        The members the globs resolved to.
+        The members the globs and literal entries resolved to.
     excluded:
         The directory prefixes the workspace excludes.
+    literal:
+        The manifests named literally in `members`, which `exclude` spares.
 
     Returns
     -------
@@ -265,19 +280,15 @@ def _close_over_path_dependencies(
         The members plus everything they reach by path, never through an
         excluded manifest.
     """
-    frontier = {
-        path
-        for path in governed
-        if not any(_is_excluded(path, prefix) for prefix in excluded)
-    }
+    frontier = {path for path in governed if not _is_boundary(path, excluded, literal)}
     reached = {
         path
         for path in _path_members(root, frontier)
-        if not any(_is_excluded(path, prefix) for prefix in excluded)
+        if not _is_boundary(path, excluded, literal)
     }
     if reached <= governed:
         return governed
-    return _close_over_path_dependencies(root, governed | reached, excluded)
+    return _close_over_path_dependencies(root, governed | reached, excluded, literal)
 
 
 def _path_members(root: Path, manifests: cabc.Iterable[str]) -> set[str]:

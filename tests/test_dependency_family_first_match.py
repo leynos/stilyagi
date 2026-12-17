@@ -104,7 +104,7 @@ def test_the_rstest_bdd_family_precedes_the_catch_all() -> None:
             f"every group"
         )
         applies = group_applies_to(entry, "rstest-bdd")
-        assert "version" in applies, (
-            f"the rstest-bdd group applies to {sorted(applies)}; version "
-            f"updates are what the family is grouped for"
+        assert applies == "version-updates", (
+            f"the rstest-bdd group applies to {applies!r}; version updates "
+            f"are what the family is grouped for"
         )

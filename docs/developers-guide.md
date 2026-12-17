@@ -3698,8 +3698,9 @@ actually builds: the `members` globs less `exclude`, plus every crate reached
 transitively through an in-workspace path dependency. A crate reached only that
 way is built just as a globbed one is, so it needs a declaration too. A literal
 `members` entry survives an `exclude` that names it, because Cargo subtracts
-the exclusions from what the globs produce, and `./vendor` and `vendor/` name
-the same excluded directory.
+the exclusions from what the globs produce, and its path dependencies are
+followed like any other member's; `./vendor` and `vendor/` name the same
+excluded directory.
 
 Adding a crate under `crates/` therefore means adding one declaration entry,
 and forgetting it fails the suite rather than letting the crate escape the
@@ -3734,6 +3735,9 @@ the same group takes every member of a family.
 decides both — `*` is the only wildcard, every other character including `?` is
 literal, matching is case-insensitive, and a group's `exclude-patterns` are
 applied before a member is credited to it.
+`tests/test_dependabot_group_admission.py` pins the group's admission fields:
+`update-types` is a list, while `applies-to` is a scalar naming
+`version-updates` or `security-updates` and defaulting to the former.
 
 `make concordat-audit` runs the dependency-family rule when the `concordat`
 command is installed. It is not part of `make lint`: Concordat is not a
