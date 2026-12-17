@@ -101,7 +101,11 @@ def workspace_member_manifests(root: Path) -> tuple[str, ...]:
     )
     included = {path for pattern in members for path in _expand_glob(root, pattern)}
     excluded = {path for pattern in exclude for path in _expand_glob(root, pattern)}
-    return tuple(sorted(_close_over_path_dependencies(root, included - excluded)))
+    governed = _close_over_path_dependencies(root, included - excluded)
+    # A path dependency may reach a crate the workspace excludes. Applying
+    # `exclude` once before the closure would let it rejoin, so the exclusion
+    # is enforced after the closure as well.
+    return tuple(sorted(governed - excluded))
 
 
 def _close_over_path_dependencies(root: Path, governed: set[str]) -> set[str]:

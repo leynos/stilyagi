@@ -3674,8 +3674,12 @@ workspace root and every member crate. It is what the
 `dependency-family-contracts` rule needs before it can read a nested manifest:
 without it, the rule reads the root `Cargo.toml` only and reports DF-006
 indeterminate for a nested manifest that declares a package some recorded
-relationship names. That was the finding a Rust refresh audit raised, on `sha2`
-in `crates/stilyagi-ir` and `pyo3` in `crates/stilyagi-pyext`.
+relationship names. That was the finding a Rust refresh audit raised at
+Concordat `2a10f37`, on `sha2` in `crates/stilyagi-ir` and `pyo3` in
+`crates/stilyagi-pyext`. Newer Concordat reaches a workspace's members through
+the root manifest, so the declaration is what makes the facts readable without
+depending on that fallback — and what a manifest outside the workspace cannot
+slip past.
 
 The schema is Concordat's, and it accepts `path` plus an optional `role` of
 `workspace` or `crate`. There is no `language.python.surfaces`: the rule reads

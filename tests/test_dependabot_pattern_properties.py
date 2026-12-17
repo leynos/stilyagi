@@ -137,3 +137,28 @@ def test_matching_ignores_case(name: str) -> None:
     assert glob_match(name, name.upper()) is True, (
         f"the pattern {name!r} must match the uppercased name {name.upper()!r}"
     )
+
+
+@given(
+    st.text(alphabet="abc", min_size=1, max_size=6),
+    st.text(alphabet="abc", min_size=1, max_size=6),
+)
+def test_a_pattern_is_anchored_at_both_ends(prefix: str, suffix: str) -> None:
+    """A literal pattern matches only the whole name, not a substring of it.
+
+    `re.match`, `re.search` and `startswith` differ precisely when the name has
+    text on one side of the pattern. Asserting that a name with an extra prefix
+    or suffix is rejected is what distinguishes anchoring from a substring or
+    prefix reading; the disjoint-alphabet property cannot, because those
+    readings also reject a name sharing no character.
+    """
+    pattern = "abc"
+    assert glob_match(pattern, f"{prefix}{pattern}") is False, (
+        f"{pattern!r} must not match {prefix + pattern!r}: the pattern is "
+        f"anchored at the start"
+    )
+    assert glob_match(pattern, f"{pattern}{suffix}") is False, (
+        f"{pattern!r} must not match {pattern + suffix!r}: the pattern is "
+        f"anchored at the end"
+    )
+    assert glob_match(pattern, pattern) is True, f"{pattern!r} must match itself"

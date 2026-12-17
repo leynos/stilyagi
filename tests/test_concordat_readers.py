@@ -333,3 +333,36 @@ def test_declares_resolves_a_renamed_package(tmp_path: Path) -> None:
     assert declares(tmp_path, "crates/alpha/Cargo.toml", "bindings") is False, (
         "the dependency key is not the published package name"
     )
+
+
+def test_an_excluded_crate_is_not_rejoined_by_a_path_dependency(
+    tmp_path: Path,
+) -> None:
+    """`exclude` wins over a path dependency that reaches the crate.
+
+    Cargo resolves members as the globs less `exclude`, and applies that
+    subtraction after path-dependency reach is considered. Applying it only
+    before the closure would let an excluded crate return to the member set
+    through a `path =` dependency, so the declaration would demand an entry for
+    a crate the build does not include.
+    """
+    alpha = tmp_path / "crates" / "alpha"
+    alpha.mkdir(parents=True)
+    (alpha / "Cargo.toml").write_text(
+        '[package]\nname = "alpha"\nversion = "0.0.0"\n\n'
+        '[dependencies]\nextra = { path = "../../extra" }\n',
+        encoding="utf-8",
+    )
+    extra = tmp_path / "extra"
+    extra.mkdir()
+    (extra / "Cargo.toml").write_text(
+        '[package]\nname = "extra"\nversion = "0.0.0"\n', encoding="utf-8"
+    )
+    (tmp_path / "Cargo.toml").write_text(
+        '[workspace]\nmembers = ["crates/*"]\nexclude = ["extra"]\n',
+        encoding="utf-8",
+    )
+
+    assert workspace_member_manifests(tmp_path) == ("crates/alpha/Cargo.toml",), (
+        "the workspace excludes extra, so a path dependency must not rejoin it"
+    )

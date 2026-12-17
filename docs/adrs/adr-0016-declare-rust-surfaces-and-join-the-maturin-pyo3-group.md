@@ -41,7 +41,7 @@ neither is answered by copying another repository's file:
   declaration the audit ignores is worse than none.
 - Declaring surfaces must not silently widen other rules.
   `rust-makefile-baseline`, `rust-build-defaults` and
-  `rust-dev-build-footprint` judge a surface as a build root[^3], and a member
+  `rust-dev-build-footprint` judge a surface as a build root[^2], and a member
   crate is not one.
 - A dependency relationship that applies and is unprotected is a real finding.
   Suppressing it with an exception, or writing a speculative ceiling, would
@@ -63,7 +63,7 @@ leaves the declaration and the workspace free to diverge.
 the build produces, and a contract test can hold it to the workspace's
 `members` globs. Declaring a member whose manifest carries no `[profile]` table
 is a scope decision rather than a finding: Concordat stamps each surface with
-`build_root`[^2] and the development-build and Makefile rules judge only build
+`build_root`[^3] and the development-build and Makefile rules judge only build
 roots, so no gate is demanded of a nested crate.
 
 **Record a reviewed exception for `maturin-pyo3`.** The schema supports it, and
@@ -182,10 +182,10 @@ the mechanism named above — the `maturin-pyo3` group for the first, and the
     [`dependency-family-contracts`](https://github.com/leynos/concordat/tree/main/platform-standards/canon/lint-rules/dependency-family-contracts)
     rule package records the checks, the exception schema, and the relationship
     data.
-[^2]: The
+[^2]: [ADR 0011](adr-0011-pinned-nightly-and-build-standard.md) records the
+    build standard that a declared nested surface does not acquire.
+[^3]: The
     [Concordat design](https://github.com/leynos/concordat/blob/main/docs/concordat-design.md)
     document gives the `.concordat` schema and the `build_root` distinction.
-[^3]: [ADR 0011](adr-0011-pinned-nightly-and-build-standard.md) records the
-    build standard that a declared nested surface does not acquire.
 [^4]: [ADR 0002](adr-0002-ratify-the-packaging-boundary.md) records the
     in-process PyO3 plus maturin packaging boundary the tuple serves.
