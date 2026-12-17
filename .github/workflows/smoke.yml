@@ -19,6 +19,8 @@ env:
   BUILD_PROFILE: debug
   RUFF_VERSION: '0.16.4'
   TY_VERSION: '0.0.74'
+  NIXIE_CLI_VERSION: '1.1.0'
+  MERMAN_CLI_VERSION: '0.7.0'
   # The 56-minute Nextest budget, termination allowance and cold build need
   # headroom under the shared-actions cargo wall-clock cap.
   RUN_RUST_CARGO_WAIT_TIMEOUT: '4080'
@@ -115,23 +117,11 @@ jobs:
           makeutil parse Makefile | python3 -c \
             'import json, sys; assert json.load(sys.stdin)["parse"]["status"] == "complete"'
 
-      - name: Install bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with:
-          bun-version: "1.2.21"
-
-      - name: Install Mermaid CLI
-        run: |
-          set -euxo pipefail
-          bun install --no-progress --global @mermaid-js/mermaid-cli@11.9.0
-          # Pin the browser installer: v3 dropped the `browsers` subcommand, so
-          # an unpinned `bun x` broke this step once v3 was published.
-          bun x @puppeteer/browsers@2.10.10 install chrome-headless-shell
-          mmdc --version
-
       - name: Install Nixie
-        run: |
-          uv tool install nixie-cli==1.0.0
+        uses: leynos/shared-actions/.github/actions/install-nixie@2d901a5632dcd7540800be299ce56f3251945a21
+        with:
+          nixie-version: ${{ env.NIXIE_CLI_VERSION }}
+          merman-version: ${{ env.MERMAN_CLI_VERSION }}
 
       - name: Install mdtablefix
         # `make check-fmt` runs `mdtablefix --check --git`; 0.6.0 is the

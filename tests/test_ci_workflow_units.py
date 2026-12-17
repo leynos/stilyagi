@@ -319,21 +319,6 @@ def test_ci_workflow_resolves_interrogate_and_formatting_from_makefile(
     )
 
 
-def test_ci_workflow_installs_versioned_nixie_cli(
-    smoke_workflow: SmokeWorkflow,
-) -> None:
-    """CI must install a versioned nixie-cli release for the Mermaid gate."""
-    _jobs, workflow_steps, _run_commands = smoke_workflow
-    assert_with_context(
-        any(
-            re.search(r"\buv tool install nixie-cli==\S+", str(step.get("run", "")))
-            is not None
-            for step in workflow_steps
-        ),
-        "expected a versioned nixie-cli installation command",
-    )
-
-
 def test_ci_workflow_installs_test_runner_and_whitaker(
     smoke_workflow: SmokeWorkflow,
 ) -> None:

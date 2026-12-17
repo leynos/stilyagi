@@ -309,7 +309,7 @@ spelling: ## Enforce en-GB-oxendict spelling in every tracked file
 	$(TYPOS_CONFIG_BUILDER) gate --repository . --scope all
 
 nixie: tools-docs ## Validate Mermaid diagrams
-	$(MD_FILES_FIND) | xargs -0 $(NIXIE) --no-sandbox
+	$(MD_FILES_FIND) | xargs -0 $(NIXIE) --renderer merman
 
 test: check-build-tools build tools-lint ## Run tests (nextest if available, otherwise cargo test)
 	$(CARGO) fmt --manifest-path $(WORKSPACE_MANIFEST) --all -- --check
