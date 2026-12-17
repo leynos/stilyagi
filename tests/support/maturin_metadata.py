@@ -83,10 +83,11 @@ def parse_metadata(raw_metadata: str) -> dict[str, object]:
     ``requires_dist`` and ``classifiers``. The three scalar fields keep only
     the first occurrence, as :func:`header_value` does; the two list fields
     keep every occurrence, sorted so the order a document happens to state
-    them in cannot churn the snapshot. A line beginning with a space or tab is
-    folded onto the header before it, so it need not carry a colon; the first
-    line that is both unfolded and without a colon ends the headers, so a body
-    is never read as one.
+    them in cannot churn the snapshot. A line beginning with a space or tab
+    continues the header before it, and needs no colon of its own; with no
+    header yet to continue, it is read as a header if it carries a colon and
+    ends the scan if it does not. The first line that is neither a continuation
+    nor a header ends the block, so a body is never read as one.
 
     Parameters
     ----------
