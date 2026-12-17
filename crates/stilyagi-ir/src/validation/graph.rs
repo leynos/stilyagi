@@ -66,6 +66,9 @@ struct GraphIndex<'document> {
     trees: BTreeMap<&'document str, &'document str>,
     /// Declared nodes by identifier.
     nodes: BTreeMap<&'document str, &'document IrNode>,
+    /// Every `(parent, child)` edge, so parent membership is an O(1) lookup
+    /// rather than a linear scan of the parent's child list per node.
+    edges: BTreeSet<(&'document str, &'document str)>,
 }
 
 /// Check the tree and node graph of `document` for self-consistency.
@@ -87,6 +90,15 @@ pub(super) fn validate_graph(document: &IrDocument) -> Result<(), EnvelopeFindin
             .nodes
             .iter()
             .map(|node| (node.id.as_str(), node))
+            .collect(),
+        edges: document
+            .nodes
+            .iter()
+            .flat_map(|node| {
+                node.children
+                    .iter()
+                    .map(move |child| (node.id.as_str(), child.as_str()))
+            })
             .collect(),
     };
 
@@ -210,11 +222,10 @@ fn validate_parent_links(index: &GraphIndex<'_>, node: &IrNode) -> Result<(), En
     let Some(parent_id) = &node.parent else {
         return Ok(());
     };
-    let listed = index
-        .nodes
-        .get(parent_id.as_str())
-        .is_some_and(|parent| parent.children.iter().any(|child| child == &node.id));
-    if listed {
+    if index
+        .edges
+        .contains(&(parent_id.as_str(), node.id.as_str()))
+    {
         return Ok(());
     }
     Err(EnvelopeFinding::ParentChildAsymmetry {

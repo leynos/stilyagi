@@ -23,8 +23,16 @@ use crate::{
 /// ```
 /// use stilyagi_ir::validation::SourceFormat;
 ///
-/// assert_eq!(SourceFormat::try_from("python"), Ok(SourceFormat::Python));
-/// assert_eq!(SourceFormat::Markdown.as_str(), "markdown");
+/// assert_eq!(
+///     SourceFormat::try_from("python"),
+///     Ok(SourceFormat::Python),
+///     "python must convert to the Python format",
+/// );
+/// assert_eq!(
+///     SourceFormat::Markdown.as_str(),
+///     "markdown",
+///     "the Markdown format spells itself markdown",
+/// );
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SourceFormat {

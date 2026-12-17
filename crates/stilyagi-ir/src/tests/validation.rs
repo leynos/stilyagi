@@ -357,6 +357,8 @@ fn document_metadata_exposes_its_source_format(
 #[case::one_part("1", false)]
 #[case::non_numeric_minor("1.x.0", false)]
 #[case::too_many_parts("1.2.3.4", false)]
+#[case::signed_major("+1.2.0", false)]
+#[case::signed_minor("1.+2.0", false)]
 fn schema_version_compatibility_is_major_scoped(#[case] version: &str, #[case] expected: bool) {
     assert_eq!(
         crate::is_compatible_schema_version(version),

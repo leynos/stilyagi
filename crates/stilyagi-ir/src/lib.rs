@@ -99,6 +99,10 @@ pub const SCHEMA_VERSION: &str = "1.2.0";
 ///     !is_compatible_schema_version("1.invalid"),
 ///     "a non-numeric component is rejected"
 /// );
+/// assert!(
+///     !is_compatible_schema_version("+1.2.0"),
+///     "a signed component is rejected"
+/// );
 /// ```
 #[must_use]
 pub fn is_compatible_schema_version(candidate: &str) -> bool {
@@ -113,13 +117,24 @@ pub fn is_compatible_schema_version(candidate: &str) -> bool {
 /// components, so a malformed version never compares equal to a real major.
 fn major_of(version: &str) -> Option<u64> {
     let mut parts = version.split('.');
-    let major = parts.next()?.parse().ok()?;
-    parts.next()?.parse::<u64>().ok()?;
-    parts.next()?.parse::<u64>().ok()?;
+    let major = parse_component(parts.next()?)?;
+    parse_component(parts.next()?)?;
+    parse_component(parts.next()?)?;
     if parts.next().is_some() {
         return None;
     }
     Some(major)
+}
+
+/// Parse one unsigned decimal version component.
+///
+/// `u64::from_str` accepts a leading `+` (and surrounding whitespace), so the
+/// digits are checked before parsing to keep the contract strictly numeric.
+fn parse_component(component: &str) -> Option<u64> {
+    if component.is_empty() || !component.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    component.parse().ok()
 }
 
 /// Marker type for the future IR crate boundary.
