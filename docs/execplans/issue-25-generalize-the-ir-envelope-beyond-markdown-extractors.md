@@ -295,12 +295,20 @@ the ~700-line working estimate.
       180 s and `stilyagi-ir::ui`'s `trybuild` test was SIGTERM-cancelled at
       528 s, both because the `cargo` they shell out to queues behind hundreds
       of other agents' compile requests. Isolated re-runs are confirming both.
-- [x] (2026-12-16) Two lint-policy behaviour tests
-      (`test_clippy_rejects_each_enabled_lint[environment_seam]` and
-      `test_rustdoc_rejects_a_broken_link_under_the_default_flags`) failed at
-      the same 240 s scratch-crate compile timeout. None of `clippy.toml`,
-      `Makefile`, or `tests/support/lint_policy_fixtures.py` is touched by
-      this change; an isolated re-run is confirming they pass.
+- [x] (2026-12-16) The two lint-policy behaviour failures are confirmed
+      environmental, not regressions:
+      - `test_clippy_rejects_each_enabled_lint[environment_seam]` passes on an
+        isolated re-run (`1 failed, 4 passed` there was only the rustdoc case).
+      - `test_rustdoc_rejects_a_broken_link_under_the_default_flags` timed out
+        at exactly 240.47 s (`COMPILE_TIMEOUT_SECONDS = 240`), so the scratch
+        `cargo doc` never returned and `lint_codes` was empty. A manual
+        reproduction of that crate under `RUSTDOCFLAGS="--cfg docsrs -D
+        warnings"` produced `rustdoc::broken_intra_doc_links` with exit 101,
+        proving the fixture, flags, and lint still behave as the test expects.
+      None of `clippy.toml`, `Makefile`, or
+      `tests/support/lint_policy_fixtures.py` is touched by this change.
+- [ ] (2026-12-16) The `trybuild` `stilyagi-ir::ui` test is still queued in
+      isolation (its nested `cargo` compiles behind the shared pool).
 - [ ] (2026-12-16) Still to run: `make typecheck`'s Rust `cargo check` and
       `make lint`'s Whitaker and df12-Pylint stages.
 - [ ] `EP-M4` Remaining gate sequence, in this order, captured with `tee` under
