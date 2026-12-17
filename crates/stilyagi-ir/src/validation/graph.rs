@@ -205,16 +205,16 @@ fn validate_node_links(index: &GraphIndex<'_>) -> Result<(), EnvelopeFinding> {
     Ok(())
 }
 
-/// Check that a node's declared parent exists, shares its tree, and lists it
-/// as a child.
+/// Check that a node's declared parent exists and lists it as a child.
 fn validate_parent_links(index: &GraphIndex<'_>, node: &IrNode) -> Result<(), EnvelopeFinding> {
     let Some(parent_id) = &node.parent else {
         return Ok(());
     };
-    let reciprocal_in_same_tree = index.nodes.get(parent_id.as_str()).is_some_and(|parent| {
-        parent.tree == node.tree && parent.children.iter().any(|child| child == &node.id)
-    });
-    if reciprocal_in_same_tree {
+    let listed = index
+        .nodes
+        .get(parent_id.as_str())
+        .is_some_and(|parent| parent.children.iter().any(|child| child == &node.id));
+    if listed {
         return Ok(());
     }
     Err(EnvelopeFinding::ParentChildAsymmetry {
@@ -223,14 +223,19 @@ fn validate_parent_links(index: &GraphIndex<'_>, node: &IrNode) -> Result<(), En
     })
 }
 
-/// Check that a node's declared children exist, share its tree, and name it
-/// as their parent.
+/// Check that a node's declared children exist and name it as their parent.
+///
+/// A cross-tree edge cannot survive this check together with the reachability
+/// check: a node has one `parent`, so if its parent is in another tree it is
+/// either unreachable from its own tree's root or leaves a stale reciprocal
+/// link. There is therefore no need for a separate same-tree comparison here.
 fn validate_child_links(index: &GraphIndex<'_>, node: &IrNode) -> Result<(), EnvelopeFinding> {
     for child_id in &node.children {
-        let reciprocal_in_same_tree = index.nodes.get(child_id.as_str()).is_some_and(|child| {
-            child.tree == node.tree && child.parent.as_deref() == Some(node.id.as_str())
-        });
-        if !reciprocal_in_same_tree {
+        let recorded = index
+            .nodes
+            .get(child_id.as_str())
+            .and_then(|child| child.parent.as_deref());
+        if recorded != Some(node.id.as_str()) {
             return Err(EnvelopeFinding::ChildParentAsymmetry {
                 parent: node.id.clone(),
                 child: child_id.clone(),

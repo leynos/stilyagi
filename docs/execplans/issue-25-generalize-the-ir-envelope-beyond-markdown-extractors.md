@@ -584,7 +584,7 @@ and pytest with doctests.
 Upstream artefacts inspected at `7aeb6106`:
 
 - [RFC 0001: Stilyagi intermediate representation](
-  rfcs/rfc-0001-stilyagi-intermediate-representation.md), Status `Proposed`,
+  ../rfcs/rfc-0001-stilyagi-intermediate-representation.md), Status `Proposed`,
   created 2026-04-14. §4 (envelope and `syntax` meaning), §5 (trees and nodes),
   §6 (regions), §7 (region invariants), §9 (serialization and compatibility).
 - [Stilyagi design](../stilyagi-design.md) §7.1 (intermediate

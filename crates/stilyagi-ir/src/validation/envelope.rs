@@ -41,6 +41,10 @@ impl SourceFormat {
     pub const ALL: &'static [Self] = &[Self::Markdown, Self::Python, Self::Rust];
 
     /// Return the stable serialized spelling for this format.
+    ///
+    /// # Returns
+    ///
+    /// The stable lowercase spelling, such as `"markdown"`.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -66,6 +70,10 @@ pub struct InvalidSourceFormat {
 
 impl InvalidSourceFormat {
     /// Return the rejected format spelling.
+    ///
+    /// # Returns
+    ///
+    /// The spelling that failed to parse, so callers can echo it back.
     #[must_use]
     pub fn value(&self) -> &str { &self.value }
 }
@@ -104,16 +112,28 @@ impl TryFrom<&str> for SourceFormat {
 impl DocumentMetadata {
     /// Return the declared source format when it is a known format.
     ///
+    /// # Returns
+    ///
+    /// The [`SourceFormat`] matching `syntax`, or `None` when it is unknown.
+    ///
     /// # Examples
     ///
     /// ```
     /// use stilyagi_ir::{DocumentMetadata, validation::SourceFormat};
     ///
     /// let metadata = DocumentMetadata::new("python", None, None, "");
-    /// assert_eq!(metadata.source_format(), Some(SourceFormat::Python));
+    /// assert_eq!(
+    ///     metadata.source_format(),
+    ///     Some(SourceFormat::Python),
+    ///     "python metadata must expose the Python format",
+    /// );
     ///
     /// let unknown = DocumentMetadata::new("scratch", None, None, "");
-    /// assert_eq!(unknown.source_format(), None);
+    /// assert_eq!(
+    ///     unknown.source_format(),
+    ///     None,
+    ///     "an unknown syntax has no declared format",
+    /// );
     /// ```
     #[must_use]
     pub fn source_format(&self) -> Option<SourceFormat> {

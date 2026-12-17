@@ -187,6 +187,10 @@ impl EnvelopeFinding {
     /// Adapters and tests use this as a machine-readable identity that does
     /// not depend on the human-readable detail string.
     ///
+    /// # Returns
+    ///
+    /// The stable kebab-case kind, such as `"duplicate-node-id"`.
+    ///
     /// # Examples
     ///
     /// ```
@@ -195,7 +199,11 @@ impl EnvelopeFinding {
     /// let finding = EnvelopeFinding::DuplicateNodeId {
     ///     id: "n1".to_owned(),
     /// };
-    /// assert_eq!(finding.kind(), "duplicate-node-id");
+    /// assert_eq!(
+    ///     finding.kind(),
+    ///     "duplicate-node-id",
+    ///     "the kind must be the stable kebab-case slug",
+    /// );
     /// ```
     #[must_use]
     pub const fn kind(&self) -> &'static str {
@@ -266,10 +274,18 @@ impl std::error::Error for EnvelopeFinding {}
 /// each region in document order, then suppressions. Suppression validation
 /// reuses the directive module's existing source-backed checks.
 ///
+/// # Parameters
+///
+/// - `document`: the envelope to validate.
+/// - `source`: the exact text the envelope was built from.
+///
+/// # Returns
+///
+/// `Ok(())` when every invariant holds.
+///
 /// # Errors
 ///
-/// Returns the first [`EnvelopeFinding`] encountered. A valid envelope returns
-/// `Ok(())`.
+/// Returns the first [`EnvelopeFinding`] encountered.
 ///
 /// # Examples
 ///
@@ -283,11 +299,17 @@ impl std::error::Error for EnvelopeFinding {}
 ///     source,
 /// );
 ///
-/// assert!(validate_envelope(&document, source).is_ok());
+/// assert!(
+///     validate_envelope(&document, source).is_ok(),
+///     "a consistent envelope must validate cleanly",
+/// );
 ///
 /// let mut corrupted = document;
 /// corrupted.line_index.push(usize::MAX);
-/// assert!(validate_envelope(&corrupted, source).is_err());
+/// assert!(
+///     validate_envelope(&corrupted, source).is_err(),
+///     "a corrupted line index must be rejected",
+/// );
 /// ```
 pub fn validate_envelope(document: &IrDocument, source: &str) -> Result<(), EnvelopeFinding> {
     envelope::validate_metadata(document, source)?;

@@ -66,9 +66,13 @@ fn render_segment(finding: &EnvelopeFinding, formatter: &mut fmt::Formatter<'_>)
             ),
             region, source_present, synthetic_present
         ),
+        // The segment text is source prose, so the rendered diagnostic names
+        // only the region, span, and text length. Producers persist this
+        // string in `IrError.message`, which must not leak document content.
         EnvelopeFinding::SegmentSourceMismatch { region, text, span } => write!(
             formatter,
-            "source segment mismatch region id={region} segment text={text} span={span:?}"
+            "source segment mismatch region id={region} segment_text_bytes={} span={span:?}",
+            text.len()
         ),
         EnvelopeFinding::OriginNodeInvalid { region, origin } => match origin {
             Some(node) => write!(

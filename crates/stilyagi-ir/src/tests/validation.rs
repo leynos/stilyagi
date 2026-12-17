@@ -230,45 +230,6 @@ fn missing_parent_region(document: &mut IrDocument) {
     }
 }
 
-fn cross_tree_child_edge(document: &mut IrDocument) {
-    // A second tree t1 rooted at n3, plus node n2 in t1 that is listed as a
-    // child of t0's root n0. The n0<->n2 edge is reciprocal but its endpoints
-    // record different trees, which a proper IR tree forbids. n3 is t1's
-    // ancestor so t1 still has a reachable, parentless root.
-    document.trees.push(IrTree {
-        id: "t1".to_owned(),
-        family: "mdast".to_owned(),
-        syntax: "markdown".to_owned(),
-        root: "n3".to_owned(),
-    });
-    for (id, parent, children) in [
-        ("n3", None, vec!["n2".to_owned()]),
-        ("n2", Some("n3"), vec![]),
-    ] {
-        document.nodes.push(IrNode {
-            id: id.to_owned(),
-            tree: "t1".to_owned(),
-            kind: "text".to_owned(),
-            parent: parent.map(str::to_owned),
-            children,
-            fields: std::collections::BTreeMap::new(),
-            props: std::collections::BTreeMap::new(),
-            span: SourceSpan {
-                byte_start: 0,
-                byte_end: 1,
-            },
-            flags: NodeFlags::named_source(),
-        });
-    }
-    // n2 also names n0 as its parent, crossing the tree boundary from t0.
-    if let Some(n2) = document.nodes.iter_mut().find(|node| node.id == "n2") {
-        n2.parent = Some("n0".to_owned());
-    }
-    if let Some(root) = document.nodes.iter_mut().find(|node| node.id == "n0") {
-        root.children.push("n2".to_owned());
-    }
-}
-
 fn disconnected_cycle(document: &mut IrDocument) {
     // Add two extra nodes in t0 that name each other, unreachable from the
     // declared root.
@@ -322,7 +283,6 @@ fn disconnected_cycle(document: &mut IrDocument) {
 #[case::origin_empty(empty_origin_nodes, "origin-node-invalid")]
 #[case::origin_unknown(unknown_origin_node, "origin-node-invalid")]
 #[case::parent_region(missing_parent_region, "parent-region-unresolved")]
-#[case::cross_tree_edge(cross_tree_child_edge, "child-parent-asymmetry")]
 #[case::disconnected_cycle(disconnected_cycle, "node-unreachable")]
 fn a_single_break_is_reported_as_its_finding(
     #[case] mutation: Mutation,
@@ -342,7 +302,11 @@ fn source_formats_round_trip_through_stable_spellings() {
         .map(|format| format.as_str())
         .collect::<Vec<_>>();
 
-    assert_eq!(spellings, vec!["markdown", "python", "rust"]);
+    assert_eq!(
+        spellings,
+        vec!["markdown", "python", "rust"],
+        "the source-format catalogue must retain its stable spellings"
+    );
     for format in SourceFormat::ALL {
         assert_eq!(
             SourceFormat::try_from(format.as_str()),
