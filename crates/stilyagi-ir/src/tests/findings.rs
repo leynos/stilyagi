@@ -27,10 +27,17 @@ const SPAN: SourceSpan = SourceSpan {
 
 /// One instance of every finding, paired with its kind and rendered text.
 ///
-/// Adding a variant without adding a row stops this test compiling only if the
-/// variant is also missing from `kind`; otherwise the row list is the review
-/// point that keeps the vocabulary complete.
+/// The variants are split by family so each builder stays inside the
+/// function-length limit; together the three lists are the vocabulary.
 fn every_finding() -> Vec<(EnvelopeFinding, &'static str, &'static str)> {
+    let mut findings = metadata_findings();
+    findings.extend(graph_findings());
+    findings.extend(region_findings());
+    findings
+}
+
+/// One row per metadata and duplicate-identity finding.
+fn metadata_findings() -> Vec<(EnvelopeFinding, &'static str, &'static str)> {
     vec![
         (
             EnvelopeFinding::ContentHashMismatch {
@@ -69,6 +76,12 @@ fn every_finding() -> Vec<(EnvelopeFinding, &'static str, &'static str)> {
             "duplicate-tree-id",
             "duplicate tree id t1",
         ),
+    ]
+}
+
+/// One row per tree and node graph finding.
+fn graph_findings() -> Vec<(EnvelopeFinding, &'static str, &'static str)> {
+    vec![
         (
             EnvelopeFinding::NodeTreeUnresolved {
                 node: "n1".to_owned(),
@@ -134,6 +147,12 @@ fn every_finding() -> Vec<(EnvelopeFinding, &'static str, &'static str)> {
             "node-span-invalid",
             "node id=n1 span=SourceSpan { byte_start: 0, byte_end: 1 } does not address the source",
         ),
+    ]
+}
+
+/// One row per region and segment finding.
+fn region_findings() -> Vec<(EnvelopeFinding, &'static str, &'static str)> {
+    let mut findings = vec![
         (
             EnvelopeFinding::RegionTextMismatch {
                 region: "r1".to_owned(),
@@ -196,6 +215,14 @@ fn every_finding() -> Vec<(EnvelopeFinding, &'static str, &'static str)> {
             "tree-syntax-mismatch",
             "tree id=t1 syntax mismatch expected=markdown actual=python",
         ),
+    ];
+    findings.extend(suppression_findings());
+    findings
+}
+
+/// One row per suppression finding.
+fn suppression_findings() -> Vec<(EnvelopeFinding, &'static str, &'static str)> {
+    vec![
         (
             EnvelopeFinding::SuppressionOriginUnresolved {
                 suppression: "s1".to_owned(),
