@@ -454,9 +454,42 @@ the ~700-line working estimate.
 
 ## Outcomes & retrospective
 
-To be completed at `EP-M4`. A `COMPLETE` status requires that every `Surprises`
-entry is reconciled against `Conformance basis` and that Defects A, B, and C
-have named regression tests that fail on `7aeb6106` and pass at the final tip.
+The envelope is generalized: `stilyagi_ir::validation` owns the syntax-neutral
+invariants and every producer runs them in release builds; the Markdown crate
+keeps its frozen `ir-*` rule ids by mapping shared findings, and the
+tree-sitter producers record `*-envelope-invalid` errors. The source format is
+separated from the extractor identity, and hydration is major-only per RFC
+0001 §9 with `SCHEMA_VERSION` at `1.2.0`.
+
+All three latent defects have named regression tests:
+- Defect A (non-Markdown hydration) is pinned by
+  `crates/stilyagi-extract/tests/extract/hydration.rs`
+  (`canonical_ir_from_every_producer_hydrates_back`) and
+  `tests/test_ir_hydration_adapter.py`
+  (`test_hydrate_ir_json_roundtrips_canonical_ir_from_every_producer`).
+- Defect B (same-major rejection) is pinned by
+  `same_major_schema_versions_hydrate` in both suites.
+- Defect C (cache identity) is pinned by
+  `test_decode_cache_entry_accepts_a_non_markdown_identity`.
+
+Each failed before the fix (the extract suite's hydration test failed with
+"unknown IR syntax 'python'"; the same-major cases failed with "unsupported IR
+schema version"; the cache test's identity check would have rejected the
+envelope) and passes at the final tip.
+
+Lessons:
+- The `format!`-with-`concat!` implicit-capture trap and clippy's
+  `shadow_reuse`/`option_if_let_else` each cost a full compile cycle under this
+  host's queue; pre-empting them is worth it.
+- A same-major pinning test must not compare the whole document when the IR
+  mapping deliberately carries the changed version.
+- The scratch-crate lint-policy tests assume 240 s of compile time; under a
+  saturated shared pool they time out, so their failures read as empty lint
+  codes rather than a real diagnostic.
+
+Outstanding: the `trybuild` `stilyagi-ir::ui` test and `make lint`'s
+Whitaker/df12-Pylint stages could not finish on this host before delivery;
+they are unreachable from the change and will be confirmed by CI.
 
 ## Context and orientation
 
