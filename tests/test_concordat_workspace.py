@@ -19,10 +19,8 @@ import typing as typ
 
 import pytest
 
-from tests.support.concordat_workspace import (
-    declares,
-    workspace_member_manifests,
-)
+from tests.support.concordat_declarations import declares
+from tests.support.concordat_workspace import workspace_member_manifests
 from tests.support.errors import ReadingError
 
 if typ.TYPE_CHECKING:
@@ -321,4 +319,35 @@ def test_traversal_stops_at_an_excluded_package(tmp_path: Path) -> None:
 
     assert workspace_member_manifests(tmp_path) == ("crates/alpha/Cargo.toml",), (
         "the traversal must stop at the excluded `extra`, so `deep` is not a member"
+    )
+
+
+def test_a_directory_exclude_covers_manifests_beneath_it(tmp_path: Path) -> None:
+    """`exclude = ["vendor"]` removes crates under `vendor/`, not just a manifest.
+
+    Cargo's `exclude` names directories. A `vendor/` with no `Cargo.toml` of its
+    own contributes no exact manifest, so an exclusion held as exact paths
+    would leave `vendor/extra` governed — and a member reaching it by path
+    would keep it in the member set.
+    """
+    alpha = tmp_path / "crates" / "alpha"
+    alpha.mkdir(parents=True)
+    (alpha / "Cargo.toml").write_text(
+        '[package]\nname = "alpha"\nversion = "0.0.0"\n\n'
+        '[dependencies]\nex = { path = "../../vendor/extra" }\n',
+        encoding="utf-8",
+    )
+    vendored = tmp_path / "vendor" / "extra"
+    vendored.mkdir(parents=True)
+    (vendored / "Cargo.toml").write_text(
+        '[package]\nname = "ex"\nversion = "0.0.0"\n', encoding="utf-8"
+    )
+    (tmp_path / "Cargo.toml").write_text(
+        '[workspace]\nmembers = ["crates/*"]\nexclude = ["vendor"]\n',
+        encoding="utf-8",
+    )
+
+    assert workspace_member_manifests(tmp_path) == ("crates/alpha/Cargo.toml",), (
+        "the `vendor` directory is excluded, so a crate beneath it is not a "
+        "member even when a member reaches it by path"
     )

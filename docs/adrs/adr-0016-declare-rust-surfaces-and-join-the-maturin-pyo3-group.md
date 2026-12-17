@@ -157,13 +157,17 @@ the mechanism named above — the `maturin-pyo3` group for the first, and the
   installed, and fails with `concordat-not-installed` when it is not, so the
   estate's verdict is available locally without becoming a gate that silently
   skips when an optional tool is absent.
-- The Dependabot arrangement is asserted by
-  `tests/test_dependency_family_contracts.py` in the rule's own terms: one
-  group entry per member, the plain entry ignoring the group member, the group
-  defined and scheduled, and the pattern reading treating `*` as the only
-  wildcard and every other character, `?` included, as literal. A regression
-  that would split the pair fails there rather than waiting for the next estate
-  audit.
+- The Dependabot arrangement is asserted in the rule's own terms:
+  `tests/test_dependency_family_contracts.py` holds the grouping — one group
+  entry per member, that entry not also ignoring it, the plain entry ignoring
+  it, and the group defined and scheduled —
+  `tests/test_dependency_family_first_match.py` holds the ordering that decides
+  which group actually takes a member, and
+  `tests/test_dependabot_pattern_contracts.py` holds the pattern reading those
+  rest on: `*` as the only wildcard, every other character including `?`
+  literal, case-insensitive matching, and `exclude-patterns` applied before a
+  member is credited to a group. A regression that would split the pair fails
+  there rather than waiting for the next estate audit.
 - The `rust-toolchain` entry remains weekly, which the estate's
   `dependabot-update-shape` rule (DB-005) reports. That predates this decision,
   is deliberate: a Thursday-dated nightly is published weekly, so a weekly

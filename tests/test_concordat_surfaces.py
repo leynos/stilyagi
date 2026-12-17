@@ -22,14 +22,12 @@ import typing as typ
 import pytest
 
 from tests.conftest import REPOSITORY_ROOT
+from tests.support.concordat_declarations import declares
 from tests.support.concordat_manifest import (
     DECLARATION_NAME,
     read_declared_surfaces,
 )
-from tests.support.concordat_workspace import (
-    declares,
-    workspace_member_manifests,
-)
+from tests.support.concordat_workspace import workspace_member_manifests
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc

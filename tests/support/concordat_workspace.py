@@ -99,23 +99,86 @@ def workspace_member_manifests(root: Path) -> tuple[str, ...]:
         reader=reader,
         path=str(manifest_path),
     )
-    included = {path for pattern in members for path in _expand_glob(root, pattern)}
-    excluded = {path for pattern in exclude for path in _expand_glob(root, pattern)}
-    # A manifest that is both `[package]` and `[workspace]` is itself a crate
-    # whose own path dependencies Cargo includes, so the seed carries it.
-    seed = included - excluded
-    if "package" in manifest:
-        seed |= {"Cargo.toml"}
-    governed = _close_over_path_dependencies(root, seed, excluded)
+    seed, excluded_prefixes = _seed_members(
+        root, members, exclude, is_package="package" in manifest
+    )
+    governed = _close_over_path_dependencies(root, seed, excluded_prefixes)
     # The root manifest is a declared surface in its own right, not a member,
     # so it is dropped from the member list after seeding the traversal.
     # `exclude` is enforced again here because a path dependency may reach a
     # crate the workspace excludes.
-    return tuple(sorted(governed - excluded - {"Cargo.toml"}))
+    return tuple(
+        sorted(
+            path
+            for path in governed
+            if path != "Cargo.toml"
+            and not any(_is_excluded(path, prefix) for prefix in excluded_prefixes)
+        )
+    )
+
+
+def _seed_members(
+    root: Path,
+    members: cabc.Iterable[str],
+    exclude: cabc.Iterable[str],
+    *,
+    is_package: bool,
+) -> tuple[set[str], frozenset[str]]:
+    """Return the members to close over, and the exclusion prefixes.
+
+    Cargo resolves members as ``members`` less ``exclude``, then includes every
+    crate reached by an in-workspace path dependency. The seed is the first half
+    of that, so the subtraction happens here; the prefixes come back with it
+    because the closure has to apply the same rule.
+
+    Parameters
+    ----------
+    root:
+        The checkout the ``members`` globs are resolved against.
+    members:
+        The workspace's ``members`` globs.
+    exclude:
+        The workspace's ``exclude`` patterns.
+    is_package:
+        Whether the root manifest is itself a package as well as a workspace.
+
+    Returns
+    -------
+    tuple[set[str], frozenset[str]]
+        The member manifests to traverse from, and the excluded prefixes.
+    """
+    included = {path for pattern in members for path in _expand_glob(root, pattern)}
+    # Cargo's `exclude` names directories as well as manifests: `vendor` removes
+    # every crate beneath it, and a directory with no `Cargo.toml` of its own
+    # would otherwise contribute no exact manifest to subtract.
+    prefixes = frozenset(_excluded_prefix(pattern) for pattern in exclude)
+    seed = {
+        path
+        for path in included
+        if not any(_is_excluded(path, prefix) for prefix in prefixes)
+    }
+    # A manifest that is both `[package]` and `[workspace]` is itself a crate
+    # whose own path dependencies Cargo includes, so the seed carries it.
+    if is_package:
+        seed.add("Cargo.toml")
+    return seed, prefixes
+
+
+def _excluded_prefix(pattern: str) -> str:
+    """Return the repository-relative directory prefix one exclude names."""
+    trimmed = pattern.strip("/")
+    return trimmed if trimmed and trimmed != "." else ""
+
+
+def _is_excluded(path: str, prefix: str) -> bool:
+    """Return whether a manifest path lies at or beneath an excluded prefix."""
+    if not prefix:
+        return False
+    return path == prefix or path.startswith(prefix + "/")
 
 
 def _close_over_path_dependencies(
-    root: Path, governed: set[str], excluded: set[str]
+    root: Path, governed: set[str], excluded: frozenset[str]
 ) -> set[str]:
     """Add every crate reached by a chain of in-workspace path dependencies.
 
@@ -131,7 +194,7 @@ def _close_over_path_dependencies(
     governed:
         The members the globs resolved to.
     excluded:
-        The manifests the workspace excludes.
+        The directory prefixes the workspace excludes.
 
     Returns
     -------
@@ -139,8 +202,16 @@ def _close_over_path_dependencies(
         The members plus everything they reach by path, never through an
         excluded manifest.
     """
-    frontier = governed - excluded
-    reached = _path_members(root, frontier) - excluded
+    frontier = {
+        path
+        for path in governed
+        if not any(_is_excluded(path, prefix) for prefix in excluded)
+    }
+    reached = {
+        path
+        for path in _path_members(root, frontier)
+        if not any(_is_excluded(path, prefix) for prefix in excluded)
+    }
     if reached <= governed:
         return governed
     return _close_over_path_dependencies(root, governed | reached, excluded)
@@ -321,56 +392,6 @@ def _path_dependency_manifest(
     return candidate.resolve().relative_to(repository).as_posix()
 
 
-def _published_name(key: str, value: object, inherited: dict[str, object]) -> str:
-    """Return the published package name behind a Cargo dependency key.
-
-    A dependency may be renamed with `package = "..."`, so the key is not
-    necessarily the name a relationship records. Cargo allows the rename on the
-    member and on an inherited `[workspace.dependencies]` entry, so both are
-    consulted before falling back to the key itself.
-
-    Returns
-    -------
-    str
-        The published package name.
-    """
-    table, _inherited = _resolved_dependency(value, key, inherited)
-    declared = table.get("package")
-    return declared if isinstance(declared, str) else key
-
-
-def declares(root: Path, manifest: str, package: str) -> bool:
-    """Return whether one manifest declares *package* in any dependency table.
-
-    A member of a recorded relationship is what makes the audit read a
-    manifest at all, so a contract asking "does this crate use sha2" has to see
-    `dependencies`, `dev-dependencies`, and `build-dependencies` alike: a
-    member used only in tests still forms the relationship.
-
-    Parameters
-    ----------
-    root:
-        The checkout the manifest path is relative to.
-    manifest:
-        The manifest's repository-relative path.
-    package:
-        The published package name to look for.
-
-    Returns
-    -------
-    bool
-        Whether the manifest declares the package directly.
-    """
-    parsed = _parse_manifest(root / manifest, reader="declares")
-    inherited = _workspace_dependencies(root)
-    return any(
-        _published_name(key, value, inherited) == package
-        for table in _dependency_tables(parsed)
-        for key, value in table.items()
-    )
-
-
 __all__ = [
-    "declares",
     "workspace_member_manifests",
 ]

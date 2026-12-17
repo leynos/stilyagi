@@ -9,9 +9,15 @@ relationships this repository declares; the Hypothesis properties in
 Run via `make test`.
 """
 
+import typing as typ
+
 import pytest
 
-from tests.support.dependabot_config import glob_match
+from tests.support.dependabot_groups import first_matching_group, glob_match
+
+#: The catch-all the constructed entry lists after its narrow group, so an
+#: excluded member falls through to a real sibling rather than to nothing.
+CATCH_ALL: typ.Final[str] = "minor-and-patch"
 
 
 @pytest.mark.parametrize(
@@ -52,3 +58,60 @@ def test_the_pattern_reading_matches_dependabot(
     on a configuration that splits the pair.
     """
     assert glob_match(pattern, name) is expected, f"{pattern!r} vs {name!r}: {why}"
+
+
+@pytest.mark.parametrize(
+    ("group", "member", "expected", "why"),
+    [
+        pytest.param(
+            {"patterns": ["pyo3*"]},
+            "pyo3",
+            "narrow",
+            "a plain match takes it",
+            id="match",
+        ),
+        pytest.param(
+            {"patterns": ["pyo3*"], "exclude-patterns": ["pyo3"]},
+            "pyo3",
+            CATCH_ALL,
+            "a member excluded from the group falls through to the next one",
+            id="excluded",
+        ),
+        pytest.param(
+            {"patterns": ["pyo3*"], "exclude-patterns": ["PyO3"]},
+            "pyo3",
+            CATCH_ALL,
+            "exclude-patterns match case-insensitively too",
+            id="excluded-case",
+        ),
+        pytest.param(
+            {"patterns": ["pyo3*"], "exclude-patterns": ["pyo3-ffi"]},
+            "pyo3",
+            "narrow",
+            "an exclusion of another package does not remove this one",
+            id="other-excluded",
+        ),
+        pytest.param(
+            {"patterns": ["maturin"]},
+            "pyo3",
+            CATCH_ALL,
+            "no pattern matches",
+            id="no-match",
+        ),
+    ],
+)
+def test_a_group_that_excludes_the_member_does_not_take_it(
+    *, group: dict[str, object], member: str, expected: str, why: str
+) -> None:
+    """`exclude-patterns` removes a member a group's own `patterns` selected.
+
+    Dependabot takes a dependency out of a group when it matches both the
+    group's `patterns` and its `exclude-patterns`, and then the next group is
+    consulted. A reading that ignored the exclusions would report the narrow
+    group as taking a member Dependabot hands to the catch-all, and the
+    family-ordering contract would pass on a configuration that splits it.
+    """
+    entry: dict[str, object] = {
+        "groups": {"narrow": group, CATCH_ALL: {"patterns": ["*"]}}
+    }
+    assert first_matching_group(entry, member) == expected, why

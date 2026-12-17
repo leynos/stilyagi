@@ -21,6 +21,7 @@ Run via `make test`.
 
 import tomllib
 import typing as typ
+from pathlib import PurePosixPath
 
 import pytest
 import yaml
@@ -29,15 +30,15 @@ from tests.conftest import REPOSITORY_ROOT
 from tests.support.dependabot_config import (
     DEPENDABOT_NAME,
     ecosystem_entries,
-    entry_patterns,
-    entry_takes_member,
-    glob_match,
-    group_names,
-    group_patterns,
-    ignored_names,
-    joined_multi_group,
     multi_group_names,
     read_update_entries,
+)
+from tests.support.dependabot_groups import (
+    entry_patterns,
+    entry_takes_member,
+    grouped_member_entries,
+    ignored_names,
+    joined_multi_group,
 )
 
 #: The extension's bindings and the build backend that compiles them. They are
@@ -47,11 +48,6 @@ PAIR: typ.Final[tuple[str, ...]] = ("maturin", "pyo3")
 #: The multi-ecosystem group the pair joins. A group is how Dependabot opens one
 #: pull request for packages from different ecosystems.
 PAIR_GROUP: typ.Final[str] = "maturin-pyo3"
-
-#: The catch-all a narrow group must precede. Dependabot assigns a dependency to
-#: the first group that matches it, so a narrow group listed after this one
-#: never sees the member it was written for.
-CATCH_ALL: typ.Final[str] = "minor-and-patch"
 
 
 def _entries() -> list[dict[str, object]]:
@@ -81,13 +77,18 @@ def _covered_directories(entry: dict[str, object]) -> frozenset[str]:
     written with or without leading and trailing slashes. Comparing the raw
     values would call `/` and `` different, or miss a `directories` entry
     altogether, so both forms are folded to a leading-slash spelling here.
+    `PurePosixPath` does the folding so that any accepted spelling that names
+    the same directory compares equal, rather than this helper re-implementing
+    path normalization for the cases that occur today.
 
     Returns
     -------
     frozenset[str]
         The covered directories in one spelling.
     """
-    return frozenset("/" + value.strip("/") for value in _declared_directories(entry))
+    return frozenset(
+        str(PurePosixPath("/") / value) for value in _declared_directories(entry)
+    )
 
 
 def _defined_groups() -> frozenset[str]:
@@ -105,8 +106,7 @@ def test_each_pair_member_joins_the_same_multi_ecosystem_group(member: str) -> N
     """
     joined = {
         joined_multi_group(entry)
-        for entry in _entries()
-        if entry_takes_member(entry, member)
+        for entry in grouped_member_entries(_entries(), member)
     }
     assert joined == {PAIR_GROUP}, (
         f"{member} is taken by multi-ecosystem groups {sorted(map(str, joined))}; "
@@ -123,14 +123,13 @@ def test_each_pair_member_has_exactly_one_group_entry(member: str) -> None:
     same bump. The plain entry stays, ignoring the member, to carry everything
     else in the ecosystem.
     """
-    entries = [entry for entry in _entries() if entry_takes_member(entry, member)]
+    entries = grouped_member_entries(_entries(), member)
     assert len(entries) == 1, (
         f"{len(entries)} entries take {member} into a multi-ecosystem group; "
-        f"exactly one group entry may select it"
+        f"exactly one group entry may select it, and it must not also ignore it"
     )
 
 
-@pytest.mark.parametrize("member", PAIR)
 def _ignore_rules(entry: dict[str, object]) -> list[dict[str, object]]:
     """Return the entry's `ignore` rules that are mappings.
 
@@ -147,11 +146,7 @@ def _ignore_rules(entry: dict[str, object]) -> list[dict[str, object]]:
 
 def _group_entry_for(member: str) -> dict[str, object]:
     """Return the entry that takes *member* into the multi-ecosystem group."""
-    return next(
-        entry
-        for entry in _entries()
-        if entry_takes_member(entry, member) and joined_multi_group(entry) is not None
-    )
+    return next(iter(grouped_member_entries(_entries(), member)))
 
 
 def _plain_entries_covering(
@@ -256,84 +251,6 @@ def test_the_group_schedule_supplies_the_cadence() -> None:
     )
 
 
-@pytest.mark.parametrize("ecosystem", ["cargo", "uv"])
-def test_the_narrow_groups_precede_the_catch_all(ecosystem: str) -> None:
-    """Dependabot takes the first group that matches, so order is the contract.
-
-    A narrow group listed after the catch-all is shadowed by it and takes
-    nothing, which is DF-003. Each ecosystem here keeps a catch-all, and the
-    assertion is that it is last wherever one is declared. The `uv` entry has no
-    narrow group of its own, so for it this checks the catch-all's position
-    rather than a preceding sibling; the narrow-group ordering that matters is
-    asserted for `cargo`, which is where the families live.
-    """
-    checked = 0
-    for entry in ecosystem_entries(_entries(), ecosystem):
-        names = list(group_names(entry))
-        if CATCH_ALL not in names:
-            continue
-        checked += 1
-        assert names[-1] == CATCH_ALL, (
-            f"the {ecosystem} entry lists {names}; the catch-all must be last "
-            f"so every narrow group is consulted before it"
-        )
-    assert checked, (
-        f"no {ecosystem} entry declares a {CATCH_ALL!r} group, so this test "
-        f"asserted nothing; the ecosystem's grouping has changed shape"
-    )
-
-
-def _first_matching_group(entry: dict[str, object], member: str) -> str | None:
-    """Return the first group whose patterns take *member*, in document order.
-
-    Dependabot assigns a dependency to the first group that matches it, so this
-    is the group that actually handles the dependency.
-
-    Returns
-    -------
-    str | None
-        The first group's name, or `None` when no group takes the member.
-    """
-    for name in group_names(entry):
-        patterns = group_patterns(entry, name)
-        if any(glob_match(pattern, member) for pattern in patterns):
-            return name
-    return None
-
-
-def test_the_rstest_bdd_family_precedes_the_catch_all() -> None:
-    """These crates release in lockstep and one bumped alone does not build.
-
-    Cargo counts a 0.x minor as a major, which the catch-all's `update-types`
-    leaves ungrouped, so the family needs its own narrow group ahead of it —
-    DF-001 for a family, whose repair is exactly this.
-    """
-    entries = [
-        entry
-        for entry in ecosystem_entries(_entries(), "cargo")
-        if "rstest-bdd" in group_names(entry)
-    ]
-    assert entries, "no cargo entry declares an rstest-bdd group"
-    for entry in entries:
-        names = list(group_names(entry))
-        assert names.index("rstest-bdd") < names.index(CATCH_ALL), (
-            f"rstest-bdd is listed after the catch-all in {names}, so the "
-            f"catch-all takes the family first"
-        )
-        # The group's name does not select anything: Dependabot matches the
-        # patterns, and assigns a dependency to the *first* group that matches
-        # it. So the family is grouped only when one group takes every member
-        # first, which is what is asserted rather than one positive match.
-        first = {
-            member: _first_matching_group(entry, member)
-            for member in ("rstest-bdd", "rstest-bdd-macros")
-        }
-        assert set(first.values()) == {"rstest-bdd"}, (
-            f"the family members are taken first by {first}; one group must "
-            f"take every member for the family to move together"
-        )
-
-
 def test_no_pair_member_carries_a_ceiling_as_well() -> None:
     """The group is the mechanism; a ceiling beside it is a second answer.
 
@@ -369,3 +286,51 @@ def test_the_configuration_parses_and_declares_updates() -> None:
     assert any(entry_patterns(entry) for entry in entries), (
         f"no entry in {DEPENDABOT_NAME} declares patterns, so no group entry was read"
     )
+
+
+@pytest.mark.parametrize(
+    ("entry", "expected", "why"),
+    [
+        pytest.param(
+            {"multi-ecosystem-group": PAIR_GROUP, "patterns": ["pyo3"]},
+            True,
+            "a group entry that selects the member protects it",
+            id="grouped",
+        ),
+        pytest.param(
+            {
+                "multi-ecosystem-group": PAIR_GROUP,
+                "patterns": ["pyo3"],
+                "ignore": [{"dependency-name": "pyo3"}],
+            },
+            False,
+            "an ignored member never reaches the group",
+            id="ignored",
+        ),
+        pytest.param(
+            {"patterns": ["pyo3"]},
+            False,
+            "a plain entry joins no group",
+            id="plain",
+        ),
+        pytest.param(
+            {"multi-ecosystem-group": PAIR_GROUP, "patterns": ["maturin"]},
+            False,
+            "a group entry that does not select the member",
+            id="other-member",
+        ),
+    ],
+)
+def test_a_grouped_member_must_not_also_be_ignored(
+    *, entry: dict[str, object], expected: bool, why: str
+) -> None:
+    """An `ignore` beats the group, so counting the entry would protect nothing.
+
+    Dependabot applies `ignore` before grouping: an entry that selects the member
+    and ignores it drops the update, and the group never runs over it. Counting
+    such an entry as protection would call the pair grouped on a configuration
+    that never updates either half. Driven over constructed entries because the
+    repository's own configuration is the clean case.
+    """
+    grouped = grouped_member_entries([entry], "pyo3")
+    assert (grouped == [entry]) is expected, why
