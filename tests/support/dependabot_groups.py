@@ -283,11 +283,10 @@ def first_matching_group(entry: dict[str, object], member: str) -> str | None:
     """Return the first group whose patterns take *member*, in document order.
 
     Dependabot assigns a dependency to the first group that matches it, so this
-    is the group that actually handles the dependency. The group's
+    is the group that actually handles the dependency. A group's
     `exclude-patterns` are applied before it is credited: a member excluded from
-    a group that its patterns select is handed to the next group. A group that lists the
-    member in its `exclude-patterns` as well does not take it, so the search
-    continues to the next group rather than reporting a match that never runs.
+    a group whose patterns select it is handed to the next group rather than
+    reported as handled by one that will not run over it.
 
     Parameters
     ----------
