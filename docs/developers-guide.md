@@ -2054,11 +2054,11 @@ The envelope invariants live in `stilyagi_ir::validation`
 `EnvelopeFinding`; adapters render findings in their own vocabulary. The
 validator checks the document's own `syntax` against the `SourceFormat`
 vocabulary before anything else, so an envelope labelled with an unrecognized
-format is rejected rather than carried forward. The
-Markdown crate maps them onto its frozen `ir-*` diagnostic rule ids and reason
-fragments, while the tree-sitter producers record them as recoverable
-`python-envelope-invalid` or `rust-envelope-invalid` errors. Add a new envelope
-check to `stilyagi_ir::validation` and a rendering arm in
+format is rejected rather than carried forward. The Markdown crate maps them
+onto its frozen `ir-*` diagnostic rule ids and reason fragments, while the
+tree-sitter producers record them as recoverable `python-envelope-invalid` or
+`rust-envelope-invalid` errors. Add a new envelope check to
+`stilyagi_ir::validation` and a rendering arm in
 `crates/stilyagi-markdown/src/validation.rs`; do not re-implement a check in a
 producer.
 

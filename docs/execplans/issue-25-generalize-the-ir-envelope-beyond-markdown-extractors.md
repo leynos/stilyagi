@@ -450,8 +450,14 @@ the ~700-line working estimate.
       `1.3.0-rc.1` are accepted while an empty or malformed suffix is not. The
       verification gaps are closed in the same pass: the PyO3 hydration suite
       gains same-major and Python-producer cases, the metadata table now covers
-      empty, Markdown-like, and CRLF sources, and the release-mode run of a
-      tree-sitter envelope test is the one remaining evidence item.
+      empty, Markdown-like, and CRLF sources. The release-mode run is recorded
+      below.
+- [x] (2026-12-17) The release-mode evidence the assessments asked for:
+      `cargo test --release -p stilyagi-tree-sitter --lib
+      validate_ir_consistency_records_suppression_findings_in_release_builds`
+      reports `2 passed; 0 failed; 69 filtered out` — both the Python and Rust
+      producers record their `*-envelope-invalid` finding with `debug_assert!`
+      compiled out, so the release-build guarantee is evidenced, not assumed.
 - [x] `EP-M4` Remaining gate sequence, run sequentially and captured under
       `/tmp`: `make check-fmt`, `make typecheck`, `make lint`, `make test`,
       `make markdownlint`, `make nixie`, then `coderabbit review --agent`
@@ -690,11 +696,11 @@ the ~700-line working estimate.
   `M.syntax` to be a known format, and `validate_envelope` never checked it, so
   a consistent `scratch` envelope passed; the new
   `EnvelopeFinding::DocumentSyntaxUnknown` is checked first in
-  `validate_metadata`, which also makes the failure deterministic. `INV-version`
-  and RFC 0001 §4 call `schema_version` a semantic version, but `major_of`
-  accepted only three numeric components, so `1.2.0+build.1` was rejected. Both
-  are repaired at the domain boundary, with the Markdown adapter gaining
-  `ir-document-syntax-unknown` and the version table gaining the suffix
+  `validate_metadata`, which also makes the failure deterministic.
+  `INV-version` and RFC 0001 §4 call `schema_version` a semantic version, but
+  `major_of` accepted only three numeric components, so `1.2.0+build.1` was
+  rejected. Both are repaired at the domain boundary, with the Markdown adapter
+  gaining `ir-document-syntax-unknown` and the version table gaining the suffix
   boundaries. Rejected: relaxing the plan's invariants to match the code, which
   would have removed the guarantees the issue exists to establish. The
   `ir-document-syntax-unknown` id is additive and does not move a frozen id.
@@ -766,11 +772,11 @@ Assessment loop: the ExecPlan and original-issue assessments independently
 reported the same two correctness gaps, and both were real. The shared
 validator did not check the document's own format, and the version comparison
 rejected valid semantic versions carrying a pre-release or build suffix. Both
-are fixed with regression cases. The verification asks are met by the same-major
-and Python-producer hydration cases at the PyO3 boundary, the three-source
-metadata table, and a reconciled closure record (the tolerance now points at
-`D10`, and the stale unchecked items carry their outcomes); the release-mode
-tree-sitter run is recorded under `Progress` when it completes.
+are fixed with regression cases. The verification asks are met: same-major and
+Python-producer hydration cases at the PyO3 boundary, the three-source metadata
+table, a release-mode tree-sitter run reporting `2 passed; 0 failed` with
+assertions compiled out, and a reconciled closure record (the tolerance now
+points at `D10`, and the stale unchecked items carry their outcomes).
 
 ## Context and orientation
 
