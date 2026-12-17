@@ -350,6 +350,11 @@ the ~700-line working estimate.
       misses are the `_ =>` arms that route a misrouted finding to
       `render_unexpected`; they are reachable only from a logic error in the
       family dispatch, so covering them would mean asserting a bug.
+- [x] (2026-12-17) CI confirms the ratchet is satisfied: on run `50032591973`
+      (commit `648f0bec`) `lint-test` passed every step, and the coverage step
+      reports Rust 92.32% against the 91.48% baseline (was 89.71%) and Python
+      93.93% against 93.94%. The earlier failure was 89.71%, so the new
+      vocabulary tests recovered the deficit with 0.84 points to spare.
 - [x] (2026-12-17) Clippy's `too-many-lines-threshold = 70` rejected the
       186-line vocabulary table; splitting it by family
       (`metadata_/graph_/region_/suppression_findings`) brings every builder
@@ -391,13 +396,14 @@ the ~700-line working estimate.
 
 - Observation: Whitaker treats the 400-line file limit as a lint over *test*
   modules too, and its message names the parent module ("Module findings spans
-  408 lines") rather than the file. A 408-line `crates/stilyagi-ir/src/tests/
-  findings.rs` therefore failed the `Lint and dead-code detection` CI step even
-  though `cargo clippy` and `whitaker` on the developer's own toolchain had
-  passed. Evidence: CI run `50028613690`, job log line "Module findings spans
-  408 lines, exceeding the allowed 400". Resolution: split into `findings.rs`
-  (287) and `findings_suppression.rs` (130). Lesson: run the Whitaker stage
-  against new test files locally before pushing a milestone, not just Clippy.
+  408 lines") rather than the file. A 408-line
+  `crates/stilyagi-ir/src/tests/ findings.rs` therefore failed the
+  `Lint and dead-code detection` CI step even though `cargo clippy` and
+  `whitaker` on the developer's own toolchain had passed. Evidence: CI run
+  `50028613690`, job log line "Module findings spans 408 lines, exceeding the
+  allowed 400". Resolution: split into `findings.rs` (287) and
+  `findings_suppression.rs` (130). Lesson: run the Whitaker stage against new
+  test files locally before pushing a milestone, not just Clippy.
 - Observation: `make lint`'s `lint-clippy` runs `cargo doc` with
   `RUSTDOCFLAGS="--cfg docsrs -D warnings"`, which fails on a *redundant
   explicit link target* that Clippy itself accepts. A local clippy run does not

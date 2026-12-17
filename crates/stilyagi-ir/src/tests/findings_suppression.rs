@@ -16,7 +16,7 @@ use crate::{
     NodeFlags,
     SourceSpan,
     SuppressionKind,
-    validation::{SourceFormat, validate_envelope},
+    validation::{EnvelopeFinding, SourceFormat, validate_envelope},
 };
 
 /// Source text shared by the suppression fixtures.
@@ -81,9 +81,12 @@ fn an_unknown_suppression_origin_is_reported() {
     };
 
     assert_eq!(
-        finding.kind(),
-        "suppression-origin-unresolved",
-        "the finding must name the suppression's own identity"
+        finding,
+        EnvelopeFinding::SuppressionOriginUnresolved {
+            suppression: "s0".to_owned(),
+            origin: "n0".to_owned(),
+        },
+        "the finding must carry the suppression id and its unresolved origin"
     );
 }
 
@@ -102,9 +105,16 @@ fn an_out_of_bounds_suppression_span_is_reported() {
     };
 
     assert_eq!(
-        finding.kind(),
-        "suppression-span-invalid",
-        "the finding must name the suppression's own identity"
+        finding,
+        EnvelopeFinding::SuppressionSpanInvalid {
+            suppression: "s0".to_owned(),
+            origin: "n0".to_owned(),
+            span: SourceSpan {
+                byte_start: SOURCE.len() + 1,
+                byte_end: SOURCE.len() + 2,
+            },
+        },
+        "the finding must carry the suppression id, origin, and bad span"
     );
 }
 

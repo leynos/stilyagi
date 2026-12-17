@@ -8,7 +8,7 @@
 
 use rstest::rstest;
 use serde_json::Value;
-use stilyagi_extract::{ExtractSyntax, extract_document, hydrate_ir_json};
+use stilyagi_extract::{ExtractSyntax, IrHydrationError, extract_document, hydrate_ir_json};
 
 /// Source text for each producer's smallest representative input.
 const fn producer_source(syntax: ExtractSyntax) -> &'static str {
@@ -77,9 +77,21 @@ fn same_major_schema_versions_hydrate(#[case] version: &str) {
     )
     .expect("canonical IR should rewrite");
 
-    assert!(
-        hydrate_ir_json(&canonical_json).is_ok(),
-        "a same-major schema version ({version}) must hydrate per RFC 0001 §9"
+    let Ok(restored) = hydrate_ir_json(&canonical_json) else {
+        panic!("a same-major schema version ({version}) must hydrate per RFC 0001 §9");
+    };
+    assert_eq!(
+        restored.syntax(),
+        ExtractSyntax::Markdown,
+        "hydration must still recover the Markdown extractor identity for {version}"
+    );
+    assert_eq!(
+        restored
+            .ir()
+            .map(|ir| ir.schema_version.as_str())
+            .unwrap_or_default(),
+        version,
+        "hydration must preserve the document's own schema version for {version}"
     );
 }
 
@@ -100,8 +112,12 @@ fn other_major_schema_versions_are_rejected(#[case] version: &str) {
     )
     .expect("canonical IR should rewrite");
 
-    assert!(
-        hydrate_ir_json(&canonical_json).is_err(),
-        "schema version {version:?} has an incompatible major and must be rejected"
+    let Err(error) = hydrate_ir_json(&canonical_json) else {
+        panic!("schema version {version:?} has an incompatible major and must be rejected");
+    };
+    assert_eq!(
+        error,
+        IrHydrationError::UnsupportedSchemaVersion(version.to_owned()),
+        "schema version {version:?} must be rejected by the compatibility check, not by parsing"
     );
 }

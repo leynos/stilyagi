@@ -5,6 +5,8 @@ import json
 import pytest
 from stilyagi import engine, model
 
+from tests.support.assertions import assert_with_context
+
 
 def test_hydrate_ir_json_roundtrips_typed_document_and_canonical_bytes() -> None:
     """Restore the typed document and retain Rust's canonical JSON bytes."""
@@ -79,11 +81,13 @@ def test_hydrate_ir_json_roundtrips_canonical_ir_from_every_producer(
 
     hydrated = engine.hydrate_ir_json(extracted.canonical_json)
 
-    assert hydrated.document == extracted.document, (
-        f"hydration must restore the same typed IR for {syntax.value}"
+    assert_with_context(
+        hydrated.document == extracted.document,
+        f"hydration must restore the same typed IR for {syntax.value}",
     )
-    assert hydrated.document.syntax is syntax, (
-        f"hydration must recover the {syntax.value} extractor identity"
+    assert_with_context(
+        hydrated.document.syntax is syntax,
+        f"hydration must recover the {syntax.value} extractor identity",
     )
 
 
@@ -95,9 +99,7 @@ def test_hydrate_ir_json_roundtrips_canonical_ir_from_every_producer(
 def test_hydrate_ir_json_accepts_same_major_schema_versions(version: str) -> None:
     """Accept a same-major schema version, as RFC 0001 §9 requires."""
     original = engine.extract_document_result("# Title", model.Syntax.MARKDOWN)
-    assert original.canonical_json is not None, (
-        "the source payload must be canonical IR"
-    )
+    assert original.canonical_json is not None, "the payload must be canonical IR"
     payload = json.loads(original.canonical_json)
     payload["schema_version"] = version
 
@@ -106,15 +108,15 @@ def test_hydrate_ir_json_accepts_same_major_schema_versions(version: str) -> Non
     # The schema version is carried in ``document.ir``, so a whole-document
     # comparison would flag the deliberately changed version. The contract
     # that must hold is that the regions and extractor identity are preserved.
-    assert hydrated.document.regions == original.document.regions, (
-        f"a same-major schema version ({version}) must restore the same regions"
+    assert_with_context(
+        hydrated.document.regions == original.document.regions,
+        f"a same-major schema version ({version}) must restore the same regions",
     )
-    assert hydrated.document.syntax is original.document.syntax, (
-        f"a same-major schema version ({version}) must keep the extractor identity"
+    assert_with_context(
+        hydrated.document.syntax is original.document.syntax,
+        f"a same-major schema version ({version}) must keep the extractor identity",
     )
-    assert hydrated.document.ir is not None, (
-        "a same-major schema version must yield a typed IR mapping"
-    )
+    assert hydrated.document.ir is not None, "a same-major version must yield IR"
 
 
 @pytest.mark.parametrize(
@@ -125,9 +127,7 @@ def test_hydrate_ir_json_accepts_same_major_schema_versions(version: str) -> Non
 def test_hydrate_ir_json_rejects_other_major_schema_versions(version: str) -> None:
     """Reject an incompatible schema major, as RFC 0001 §9 requires."""
     original = engine.extract_document_result("# Title", model.Syntax.MARKDOWN)
-    assert original.canonical_json is not None, (
-        "the source payload must be canonical IR"
-    )
+    assert original.canonical_json is not None, "the payload must be canonical IR"
     payload = json.loads(original.canonical_json)
     payload["schema_version"] = version
 

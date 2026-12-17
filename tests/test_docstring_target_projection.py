@@ -311,6 +311,7 @@ class TestSourceFormatProjection:
 
         view = rule_projection.project(document)
 
-        assert [region.syntax for region in view.regions] == [expected], (
-            f"a {syntax.value} region without syntax must project as {expected!r}"
+        assert_with_context(
+            [region.syntax for region in view.regions] == [expected],
+            f"a {syntax.value} region without syntax must project as {expected!r}",
         )

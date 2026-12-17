@@ -19,7 +19,7 @@ mod region;
 
 use std::fmt;
 
-pub use envelope::SourceFormat;
+pub use envelope::{InvalidSourceFormat, SourceFormat};
 
 use crate::{IrDocument, SourceSpan};
 

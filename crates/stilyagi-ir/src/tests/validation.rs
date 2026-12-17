@@ -175,6 +175,22 @@ fn give_region_foreign_syntax(document: &mut IrDocument) {
     }
 }
 
+fn share_root_between_trees(document: &mut IrDocument) {
+    // A second tree that names the first tree's root as its own. The root
+    // resolves, but it records the other tree, so the second tree's root check
+    // reports the mismatch. The first tree is still well formed.
+    let (tree_id, root) = match document.trees.first() {
+        Some(tree) => (tree.id.clone(), tree.root.clone()),
+        None => return,
+    };
+    document.trees.push(IrTree {
+        id: format!("{tree_id}-copy"),
+        family: "mdast".to_owned(),
+        syntax: "markdown".to_owned(),
+        root,
+    });
+}
+
 fn give_tree_foreign_syntax(document: &mut IrDocument) {
     if let Some(tree) = document.trees.first_mut() {
         tree.syntax = "python".to_owned();
@@ -285,6 +301,7 @@ fn disconnected_cycle(document: &mut IrDocument) {
 #[case::child_link(clear_child_parent, "child-parent-asymmetry")]
 #[case::region_syntax(give_region_foreign_syntax, "region-syntax-mismatch")]
 #[case::tree_syntax(give_tree_foreign_syntax, "tree-syntax-mismatch")]
+#[case::node_tree_mismatch(share_root_between_trees, "node-tree-mismatch")]
 #[case::region_text(drift_region_text, "region-text-mismatch")]
 #[case::segment_no_origin(strip_segment_source, "segment-origin-invalid")]
 #[case::segment_both_origins(add_segment_synthetic, "segment-origin-invalid")]

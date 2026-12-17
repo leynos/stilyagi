@@ -47,8 +47,13 @@ already depend on both.
   types; adapters own only producer-specific checks.
 - `stilyagi-ir` sits below the producers and cannot depend on them, so a
   validator there cannot create a cycle.
-- The nine existing Markdown diagnostic rule ids and their message fragments
-  are user-visible and snapshot-pinned; they must not move.
+- The eleven existing Markdown diagnostic rule ids and their message fragments
+  are user-visible and snapshot-pinned; they must not move. They are
+  `ir-content-hash-mismatch`, `ir-duplicate-node-id`, `ir-duplicate-region-id`,
+  `ir-line-index-mismatch`, `ir-origin-nodes-invalid`,
+  `ir-parent-region-unresolved`, `ir-region-text-mismatch`,
+  `ir-segment-origin-invalid`, `ir-segment-source-mismatch`,
+  `ir-suppression-origin-unresolved`, and `ir-suppression-source-mismatch`.
 - Two public spellings already coexist for one Python document
   (`Document.syntax == "python_docstring"`, IR `document.syntax == "python"`),
   and `RegionTarget(syntaxes=("python",))` matches on the format.
@@ -69,11 +74,17 @@ already depend on both.
 
 Envelope validation lives in `crates/stilyagi-ir/src/validation/` and returns a
 structured `EnvelopeFinding` rather than a rendered string. Each adapter
-renders its own message: the Markdown adapter maps findings onto its nine frozen
-`ir-*` rule ids and reason fragments, and the tree-sitter producers record
-findings as recoverable `IrError`s. This keeps the domain free of any one
-adapter's vocabulary while removing the asymmetry that let release builds skip
-validation.
+renders its own message: the Markdown adapter maps findings onto the eleven
+frozen `ir-*` rule ids listed above and reason fragments, and the tree-sitter
+producers record findings as recoverable `IrError`s. This keeps the domain free
+of any one adapter's vocabulary while removing the asymmetry that let release
+builds skip validation. The change adds eleven further `ir-*` ids for the
+findings the shared validator can now report (`ir-duplicate-tree-id`,
+`ir-node-link-asymmetry`, `ir-node-span-invalid`, `ir-node-tree-mismatch`,
+`ir-node-tree-unresolved`, `ir-node-unreachable`, `ir-region-syntax-mismatch`,
+`ir-root-node-has-parent`, `ir-tree-root-unresolved`,
+`ir-tree-syntax-mismatch`, and the `ir-envelope-invalid` fallback); the
+original eleven are unchanged.
 
 `document.syntax` remains the source *format* (`markdown`, `python`, `rust`),
 as RFC 0001 §4 defines it. Extractor identity stays in `ExtractSyntax` and
@@ -83,9 +94,13 @@ extractor, instead of overloading the extractor's own string table. A separate
 `SourceFormat` value object names the format set and its spellings.
 
 The schema-version check compares the major component only, and
-`SCHEMA_VERSION` advances to `1.2.0` in the same change, so the new
-producer-visible guarantee is signalled and no reader exists that would accept
-`1.2.0` data while rejecting `1.2.0` documents.
+`SCHEMA_VERSION` advances to `1.2.0` in the same change so the new
+producer-visible guarantee is signalled in the version most consumers read. The
+compatibility guarantee is stated in terms of majors: any `1.x.y` reader
+accepts a `1.a.b` document, and a reader that still compares the full version
+string is the only kind that would reject a same-major document. All in-tree
+readers use the major-only comparison after this change, so no supported
+consumer rejects `1.2.0`.
 
 The extraction cache key keeps hashing the extractor identity, so a future
 non-docstring Python extractor cannot collide with the docstring one, while the

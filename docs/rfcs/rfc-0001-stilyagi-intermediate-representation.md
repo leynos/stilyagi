@@ -495,10 +495,19 @@ three ambiguities.
   vocabulary. Hydration maps one onto the other and errors on a format that
   more than one extractor consumes, rather than reading a format back as an
   extractor identity.
-- §7's region invariants and §5's multi-tree structure are enforced by a single
-  shared validator in `stilyagi_ir::validation` for every producer, in release
-  builds as well as debug builds. The invariants are unchanged; only their
-  enforcement was unified.
+- The envelope-checkable parts of §7 and §5's multi-tree structure are enforced
+  by a single shared validator in `stilyagi_ir::validation` for every producer,
+  in release builds as well as debug builds. What the validator checks is: §7
+  invariant 1 (segments reconstruct `text`), invariant 4 (markup elision and
+  inserted whitespace are explicit), the presence and resolvability of
+  `origin_nodes` (part of invariant 2 — completeness, that every contributing
+  node is listed, stays the producer's responsibility), and §5's tree, node,
+  and link structure. Invariant 3 permits a simplification and needs no check.
+  Invariants 5 (diagnostic spans resolve to source bytes) and 6 (fixes apply
+  only to source-backed spans) depend on diagnostics and edits the envelope
+  does not carry, so they remain the analysis and fix layers' responsibility.
+  The invariants themselves are unchanged; only the enforcement of the
+  envelope-checkable ones was unified.
 - §9's major-only compatibility rule is now what the implementation enforces:
   a reader rejects an unknown major version and accepts a same-major document.
   `SCHEMA_VERSION` advances to `1.2.0` to signal the new producer-visible

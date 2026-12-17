@@ -6,9 +6,10 @@
 //! the id and reason fragments, so renaming or rerouting a renderer arm fails
 //! here rather than in a consumer.
 
+use std::path::Path;
+
 use rstest::rstest;
 use stilyagi_ir::{
-    DocumentMetadata,
     IrDocument,
     IrSuppression,
     IrTree,
@@ -17,11 +18,11 @@ use stilyagi_ir::{
     validation::{EnvelopeFinding, validate_envelope},
 };
 
-use super::validation_support::{
-    ValidationFailure,
-    assert_validation_reports,
-    validation_failure_for,
+use super::{
+    source_identity,
+    validation_support::{ValidationFailure, assert_validation_reports, validation_failure_for},
 };
+use crate::markdown_ir_document;
 
 /// Mutate a pristine Markdown document so exactly one invariant breaks.
 type Mutation = fn(&mut IrDocument);
@@ -199,29 +200,25 @@ fn every_graph_and_region_finding_keeps_its_rule_id(
 
 #[rstest]
 fn every_rendered_finding_matches_the_shared_detail() {
-    // The adapter's reason must contain the shared renderer's detail verbatim,
-    // so a user can correlate a Markdown diagnostic with the IR finding.
-    let document = {
-        let mut document = IrDocument::empty(
-            DocumentMetadata::new("markdown", None, None, ""),
-            Vec::new(),
-            "",
-        );
-        document.trees.push(IrTree {
-            id: "t0".to_owned(),
-            family: "mdast".to_owned(),
-            syntax: "markdown".to_owned(),
-            root: "n0".to_owned(),
-        });
-        document
-    };
-    let shared = validate_envelope(&document, "")
+    // The adapter must not paraphrase the shared detail: a user correlating a
+    // Markdown diagnostic with a tree-sitter `IrError` needs the same text.
+    // Build one corrupted document, take the shared rendering from it, and
+    // require the adapter's reason to contain that rendering verbatim.
+    const SOURCE: &str = "# Heading\n\nBody";
+    let mut document = markdown_ir_document(SOURCE, source_identity(Path::new("docs/example.md")))
+        .expect("the Markdown fixture must extract");
+    clone_first_tree(&mut document);
+
+    let shared = validate_envelope(&document, SOURCE)
         .err()
         .map(|finding: EnvelopeFinding| finding.to_string())
-        .expect("an empty tree must fail validation");
+        .expect("a duplicated tree must fail the shared validator");
+    let failure =
+        validation_failure_for(|document| clone_first_tree(document)).expect("adapter rejection");
 
     assert!(
-        shared.contains("does not resolve"),
-        "the shared renderer must describe the unresolved root, got {shared:?}"
+        failure.reason.contains(&shared),
+        "adapter reason {:?} must contain the shared detail {shared:?}",
+        failure.reason
     );
 }

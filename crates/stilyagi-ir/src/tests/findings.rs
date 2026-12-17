@@ -2,8 +2,10 @@
 //!
 //! `EnvelopeFinding` exposes two machine- and human-facing surfaces: the
 //! kebab-case [`kind`] slug and the rendered `Display` text. Adapters map one
-//! or both into their own diagnostics, so an arm that is added, renamed, or
-//! left unrendered must fail here rather than in a consumer's log.
+//! or both into their own diagnostics, so a renamed or unrendered arm must
+//! fail here rather than in a consumer's log. A new variant fails to compile:
+//! [`assert_exhaustive`] matches it with no wildcard, so the author cannot add
+//! one without visiting this table.
 
 use rstest::rstest;
 
@@ -236,9 +238,41 @@ fn suppression_findings() -> Vec<(EnvelopeFinding, &'static str, &'static str)> 
     ]
 }
 
+/// Force the compiler to reject a new variant until it has a table row.
+///
+/// The match is exhaustive with no wildcard arm, so adding a variant to
+/// `EnvelopeFinding` fails to compile here rather than shipping untested.
+const fn assert_exhaustive(finding: &EnvelopeFinding) {
+    match finding {
+        EnvelopeFinding::ContentHashMismatch { .. }
+        | EnvelopeFinding::LineIndexMismatch { .. }
+        | EnvelopeFinding::DuplicateNodeId { .. }
+        | EnvelopeFinding::DuplicateRegionId { .. }
+        | EnvelopeFinding::DuplicateTreeId { .. }
+        | EnvelopeFinding::NodeTreeUnresolved { .. }
+        | EnvelopeFinding::TreeRootUnresolved { .. }
+        | EnvelopeFinding::RootNodeHasParent { .. }
+        | EnvelopeFinding::ParentChildAsymmetry { .. }
+        | EnvelopeFinding::ChildParentAsymmetry { .. }
+        | EnvelopeFinding::NodeTreeMismatch { .. }
+        | EnvelopeFinding::NodeUnreachable { .. }
+        | EnvelopeFinding::NodeSpanInvalid { .. }
+        | EnvelopeFinding::RegionTextMismatch { .. }
+        | EnvelopeFinding::SegmentOriginInvalid { .. }
+        | EnvelopeFinding::SegmentSourceMismatch { .. }
+        | EnvelopeFinding::OriginNodeInvalid { .. }
+        | EnvelopeFinding::ParentRegionUnresolved { .. }
+        | EnvelopeFinding::RegionSyntaxMismatch { .. }
+        | EnvelopeFinding::TreeSyntaxMismatch { .. }
+        | EnvelopeFinding::SuppressionOriginUnresolved { .. }
+        | EnvelopeFinding::SuppressionSpanInvalid { .. } => {}
+    }
+}
+
 #[rstest]
 fn every_finding_reports_its_kind_and_renders_its_detail() {
     for (finding, kind, rendered) in every_finding() {
+        assert_exhaustive(&finding);
         assert_eq!(
             finding.kind(),
             kind,
