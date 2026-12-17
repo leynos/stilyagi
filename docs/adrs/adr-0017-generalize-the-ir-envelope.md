@@ -99,11 +99,17 @@ extractor, instead of overloading the extractor's own string table. A separate
 The schema-version check compares the major component only, and
 `SCHEMA_VERSION` advances to `1.2.0` in the same change so the new
 producer-visible guarantee is signalled in the version most consumers read. The
-compatibility guarantee is stated in terms of majors: any `1.x.y` reader
-accepts a `1.a.b` document, and a reader that still compares the full version
-string is the only kind that would reject a same-major document. All in-tree
-readers use the major-only comparison after this change, so no supported
-consumer rejects `1.2.0`.
+compatibility guarantee is scoped to readers that compare the major component:
+such a reader accepts any same-major document, including the new `1.2.0`. Every
+reader in this repository compares the major component after this change, so no
+supported in-tree consumer rejects `1.2.0`.
+
+A consumer outside this repository that still compares the full version string
+would reject `1.2.0`. Upgrading is reader-first: such a consumer must adopt the
+major-scoped comparison before a producer it reads emits `1.2.0`. The ordering
+matters because the reverse — emitting `1.2.0` first — makes a full-string
+reader reject a document it could otherwise handle safely, and the version has
+no field changes to justify that rejection.
 
 The extraction cache key keeps hashing the extractor identity, so a future
 non-docstring Python extractor cannot collide with the docstring one, while the

@@ -117,7 +117,12 @@ the RFC promises.
   `ir-region-text-mismatch`, `ir-parent-region-unresolved`,
   `ir-origin-nodes-invalid`, `ir-segment-origin-invalid`,
   `ir-segment-source-mismatch`, plus the two suppression codes) keep their
-  exact ids and message fragments, so no existing consumer or snapshot moves.
+  exact ids, so no consumer that keys on an id moves. Ten also keep their
+  message fragments verbatim. The exception is `ir-segment-source-mismatch`, an
+  intentional privacy redaction recorded in `D11` and the ADR 0016 amendment:
+  its `source segment mismatch` and `region id=` fragments stay, while the old
+  `segment text=` and `actual=` fragments are replaced with
+  `segment_text_bytes=`.
 
 ## Constraints
 
@@ -133,11 +138,16 @@ escalation, not a workaround.
   change; they appear in committed snapshots under `tests/__snapshots__/` and
   in the committed golden IR snapshots under
   `crates/stilyagi-extract/tests/extract/snapshots/`.
-- **The eleven Markdown validation rule ids and their message fragments are
-  frozen** (eleven ids; `crates/stilyagi-markdown/src/validation.rs`, asserted
-  by `crates/stilyagi-markdown/src/tests/ir_consistency.rs` and
+- **The eleven Markdown validation rule ids are frozen, and so are their
+  message fragments except for one documented redaction** (eleven ids;
+  `crates/stilyagi-markdown/src/validation.rs`, asserted by
+  `crates/stilyagi-markdown/src/tests/ir_consistency.rs` and
   `crates/stilyagi-markdown/src/tests/segment_validation.rs`). Moving the
   checks into `stilyagi-ir` means mapping shared findings back onto these ids.
+  `ir-segment-source-mismatch` keeps its id and the `source segment mismatch`
+  and `region id=` fragments, but reports `segment_text_bytes=` instead of the
+  segment text and the compared source slice; see `D11` and the ADR 0016
+  amendment. Every other fragment is unchanged.
 - **No new crate dependencies.** `stilyagi-ir` depends only on `serde`,
   `serde_json`, and `sha2` (`crates/stilyagi-ir/Cargo.toml`); the validator
   must use `std` collections only.

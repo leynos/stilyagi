@@ -143,12 +143,15 @@ The new extraction path is intentionally narrow in this slice:
   rule: a document whose major schema version matches is accepted, and one with
   an unknown major version is rejected.
 - Every producer validates its IR envelope against the source before returning
-  it. A document whose nodes, trees, regions, or segments disagree with the
-  source is rejected with a rule id that names the fault. Truncated or
-  corrupted envelopes are reported this way, and the diagnostics never echo
-  segment prose: `ir-segment-source-mismatch` names the region, byte length,
-  and span instead of the disputed bytes, so a log or snapshot cannot reproduce
-  rejected document content.
+  it, in release builds as well as debug. Markdown rejects a document whose
+  nodes, trees, regions, or segments disagree with the source, naming the fault
+  in a specific `ir-*` rule id. The Python and Rust docstring producers instead
+  record a recoverable `python-envelope-invalid` or `rust-envelope-invalid`
+  error on the document, like the other extraction anomalies, and return the
+  partial document. Neither path echoes segment prose:
+  `ir-segment-source-mismatch` names the region, byte length, and span instead
+  of the disputed bytes, so a log or snapshot cannot reproduce rejected
+  document content.
 - Markdown IR regions currently include text-bearing `heading`, `paragraph`,
   and `table_cell` regions; structural `list_item` and `blockquote` container
   regions; source-backed whole-block `frontmatter`; and synthetic decoded
