@@ -108,6 +108,13 @@ pub enum EnvelopeFinding {
         /// Unreachable node identifier.
         node: String,
     },
+    /// A node's span is out of bounds or not on UTF-8 character boundaries.
+    NodeSpanInvalid {
+        /// Node whose span does not address the source.
+        node: String,
+        /// Span that does not address the source.
+        span: SourceSpan,
+    },
     /// A region's segments do not reconstruct its text contiguously.
     RegionTextMismatch {
         /// Region whose text drifted.
@@ -220,6 +227,7 @@ impl EnvelopeFinding {
             Self::ChildParentAsymmetry { .. } => "child-parent-asymmetry",
             Self::NodeTreeMismatch { .. } => "node-tree-mismatch",
             Self::NodeUnreachable { .. } => "node-unreachable",
+            Self::NodeSpanInvalid { .. } => "node-span-invalid",
             Self::RegionTextMismatch { .. } => "region-text-mismatch",
             Self::SegmentOriginInvalid { .. } => "segment-origin-invalid",
             Self::SegmentSourceMismatch { .. } => "segment-source-mismatch",
@@ -251,7 +259,8 @@ impl fmt::Display for EnvelopeFinding {
             | Self::ParentChildAsymmetry { .. }
             | Self::ChildParentAsymmetry { .. }
             | Self::NodeTreeMismatch { .. }
-            | Self::NodeUnreachable { .. } => graph::render(self, formatter),
+            | Self::NodeUnreachable { .. }
+            | Self::NodeSpanInvalid { .. } => graph::render(self, formatter),
             Self::RegionTextMismatch { .. }
             | Self::SegmentOriginInvalid { .. }
             | Self::SegmentSourceMismatch { .. }
@@ -313,7 +322,7 @@ impl std::error::Error for EnvelopeFinding {}
 /// ```
 pub fn validate_envelope(document: &IrDocument, source: &str) -> Result<(), EnvelopeFinding> {
     envelope::validate_metadata(document, source)?;
-    graph::validate_graph(document)?;
+    graph::validate_graph(document, source)?;
     region::validate_regions(document, source)?;
     Ok(())
 }

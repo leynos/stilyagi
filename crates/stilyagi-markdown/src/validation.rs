@@ -48,7 +48,8 @@ fn describe(finding: EnvelopeFinding) -> (&'static str, String) {
         | EnvelopeFinding::ParentChildAsymmetry { .. }
         | EnvelopeFinding::ChildParentAsymmetry { .. }
         | EnvelopeFinding::NodeTreeMismatch { .. }
-        | EnvelopeFinding::NodeUnreachable { .. } => describe_graph(finding),
+        | EnvelopeFinding::NodeUnreachable { .. }
+        | EnvelopeFinding::NodeSpanInvalid { .. } => describe_graph(finding),
         EnvelopeFinding::SegmentOriginInvalid { .. }
         | EnvelopeFinding::SegmentSourceMismatch { .. }
         | EnvelopeFinding::OriginNodeInvalid { .. } => describe_segments(finding),
@@ -120,6 +121,10 @@ fn describe_graph(finding: EnvelopeFinding) -> (&'static str, String) {
         EnvelopeFinding::NodeUnreachable { tree, node } => (
             "ir-node-unreachable",
             format!("node id={node} cannot be reached from tree {tree} root"),
+        ),
+        EnvelopeFinding::NodeSpanInvalid { node, span } => (
+            "ir-node-span-invalid",
+            format!("node id={node} span={span:?} does not address the source"),
         ),
         other => unreachable_finding(&other),
     }

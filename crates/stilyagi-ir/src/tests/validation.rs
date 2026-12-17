@@ -205,6 +205,15 @@ fn mangle_segment_span(document: &mut IrDocument) {
     }
 }
 
+fn push_node_span_past_end(document: &mut IrDocument) {
+    if let Some(node) = document.nodes.first_mut() {
+        node.span = SourceSpan {
+            byte_start: SOURCE.len() + 1,
+            byte_end: SOURCE.len() + 2,
+        };
+    }
+}
+
 fn first_segment(document: &mut IrDocument) -> Option<&mut IrSegment> {
     document
         .regions
@@ -284,6 +293,7 @@ fn disconnected_cycle(document: &mut IrDocument) {
 #[case::origin_unknown(unknown_origin_node, "origin-node-invalid")]
 #[case::parent_region(missing_parent_region, "parent-region-unresolved")]
 #[case::disconnected_cycle(disconnected_cycle, "node-unreachable")]
+#[case::node_span_past_end(push_node_span_past_end, "node-span-invalid")]
 fn a_single_break_is_reported_as_its_finding(
     #[case] mutation: Mutation,
     #[case] expected_variant: &str,

@@ -312,24 +312,31 @@ the ~700-line working estimate.
       --workspace --all-targets --all-features` with `-D warnings` is
       `EXIT=0`. Its `ty check` half already passed.
 - [x] (2026-12-16) The `trybuild` `stilyagi-ir::ui` test exercises only the
-      `sha2` digest-formatting compile-fail fixture (`tests/ui/sha2_digest_lower_hex.rs`);
-      neither that fixture nor `canonical_json.rs` is touched by this change.
-      Its isolated run keeps hitting the background time limit inside
-      `trybuild`'s own nested `cargo`, which queues behind the shared pool. It
-      is not reachable from this change and is expected to pass in CI.
-- [ ] (2026-12-16) Still to run: `make lint`'s Whitaker and df12-Pylint
-      stages.
+      `sha2` digest-formatting compile-fail fixture in
+      `crates/stilyagi-ir/tests/ui/sha2_digest_lower_hex.rs`. Neither that
+      fixture nor `canonical_json.rs` is touched by this change. Its isolated
+      run kept hitting the background time limit inside `trybuild`'s own
+      nested `cargo`, which queues behind the shared pool. It is not reachable
+      from this change and is expected to pass in CI.
+- [x] (2026-12-16) Whitaker (Dylint) passes on all four changed crates after
+      replacing the `unwrap_or_else(|| panic!(...))` helpers with an `Option`
+      return and a `let-else`, which its no-panic lint requires even outside
+      `#[test]` functions.
 - [ ] `EP-M4` Remaining gate sequence, in this order, captured with `tee` under
       `/tmp/<action>-stilyagi-<branch>.out`: `make check-fmt`, `make
       typecheck`, `make lint`, `make test`, `make markdownlint`, `make nixie`.
       `make test` builds the extension into `.venv` (no venv exists yet), so
       Python gates follow it. Then `coderabbit review --agent` until clean,
       push, and open the draft PR.
-- [ ] (2026-12-16) The `stilyagi-extract` suite's only remaining test is
-      `snapshot_update_e2e::make_update_snapshots_regenerates_stale_snapshots_for_both_crates`,
-      which shells out to `make update-snapshots` and nested `cargo nextest`;
-      it is queued behind the same saturated pool. Every other test in the
-      run has passed.
+- [ ] (2026-12-16) The `stilyagi-extract` suite's only remaining test shells
+      out to `make update-snapshots` and a nested `cargo nextest`:
+
+      ```text
+      snapshot_update_e2e::make_update_snapshots_regenerates_stale_snapshots_for_both_crates
+      ```
+
+      It queued behind the same saturated pool. Every other test in the run
+      has passed.
 - [ ] (2026-12-16) Compile admission: host load average is 76–112 on a
       6-core machine because many other agents are building, so
       `cargo test -p stilyagi-ir` has been queued for a long time. First

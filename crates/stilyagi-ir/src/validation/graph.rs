@@ -56,6 +56,10 @@ pub(super) fn render(finding: &EnvelopeFinding, formatter: &mut fmt::Formatter<'
             formatter,
             "node id={node} cannot be reached from tree {tree} root"
         ),
+        EnvelopeFinding::NodeSpanInvalid { node, span } => write!(
+            formatter,
+            "node id={node} span={span:?} does not address the source"
+        ),
         _ => super::envelope::render_unexpected(finding, formatter),
     }
 }
@@ -72,7 +76,7 @@ struct GraphIndex<'document> {
 }
 
 /// Check the tree and node graph of `document` for self-consistency.
-pub(super) fn validate_graph(document: &IrDocument) -> Result<(), EnvelopeFinding> {
+pub(super) fn validate_graph(document: &IrDocument, source: &str) -> Result<(), EnvelopeFinding> {
     reject_duplicate(document.trees.iter().map(|tree| tree.id.as_str()), |id| {
         EnvelopeFinding::DuplicateTreeId { id }
     })?;
@@ -105,8 +109,29 @@ pub(super) fn validate_graph(document: &IrDocument) -> Result<(), EnvelopeFindin
     validate_tree_syntax(document, &index)?;
     validate_tree_roots(document, &index)?;
     validate_node_trees(&index)?;
+    validate_node_spans(document, source)?;
     validate_node_links(&index)?;
     validate_reachability(document, &index)?;
+    Ok(())
+}
+
+/// Check that every node's span is in bounds and on UTF-8 boundaries.
+///
+/// Rules and diagnostics anchor to node spans, so a span past the end of the
+/// source or one that splits a character would misaddress the file.
+fn validate_node_spans(document: &IrDocument, source: &str) -> Result<(), EnvelopeFinding> {
+    for node in &document.nodes {
+        let span = node.span;
+        let in_bounds = span.byte_end <= source.len() && span.byte_start <= span.byte_end;
+        let aligned =
+            source.is_char_boundary(span.byte_start) && source.is_char_boundary(span.byte_end);
+        if !in_bounds || !aligned {
+            return Err(EnvelopeFinding::NodeSpanInvalid {
+                node: node.id.clone(),
+                span,
+            });
+        }
+    }
     Ok(())
 }
 
