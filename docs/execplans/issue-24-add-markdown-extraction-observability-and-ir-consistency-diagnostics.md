@@ -379,10 +379,17 @@ identifier the producer can emit and for any foreign identifier that
   `crates/stilyagi-ir/src/tests/mod.rs`,
   `crates/stilyagi-extract/tests/extract/ir_metadata_consistency.rs`, and
   `tests/test_markdown_ir_metadata_consistency.py`, plus a `proptest` over a
-  source-shape strategy in `src/tests/properties.rs`. Evidence: the tests fail
-  if the gate is removed or the helper changes. Non-vacuity: `"a\r\nb"` yields
-  `[0, 3, 4]`, distinguishing CRLF handling from LF; the LF/CRLF and
-  trailing-newline hash tests fail if line endings normalize.
+  source-shape strategy in `src/tests/properties.rs`. These are
+  **metadata-agreement** checks: each constructs the document from the original
+  source and then compares its metadata with the canonical helpers. They fail
+  if a helper or a producer computation drifts. They do **not** detect the
+  removal of the `validate_ir_consistency` call, because construction already
+  writes correct metadata before the gate runs; the gate's own rejection path
+  is covered separately by the `validate_ir_consistency_reports_*` cases in
+  `src/tests/ir_consistency.rs`, which corrupt a built document and assert each
+  diagnostic. Non-vacuity: `"a\r\nb"` yields `[0, 3, 4]`, distinguishing CRLF
+  handling from LF; the LF/CRLF and trailing-newline hash tests fail if line
+  endings normalize.
 - `INV-multiset`: fixed tests over authored-only, anomaly-only, and mixed error
   lists; same shape as the tree-sitter precedent.
 - `INV-output-stability`: build one malformed fixture twice, once inside the

@@ -2268,19 +2268,24 @@ The counters are:
 
 Both labels are bounded. `phase` is one of `parse`, `build`, `validate`, or
 `other`, and `category` is a catalogue rule identifier or `other`. Source paths
-and URIs are event fields only; they must never become metric labels, because
-they are unbounded.
+and URIs are never metric labels, and the fatal-error event omits them too,
+because they are unbounded and the reason text already carries them.
 
 The public `markdown_ir_document` function carries a `markdown_extraction` span
 with the fields `syntax = "markdown"` and `source_len`. The span skips the
 `source` and `identity` arguments so that document text and source identity do
 not enter span data. A fatal failure emits one `tracing::error!` event with the
-fields `phase`, `rule_id`, `path`, `uri`, and `error`; parse, build, and
-validation failures all report through the single point in
-`markdown_ir_document_with_parser`. A successful extraction emits one
-`tracing::debug!` event with `node_count`, `region_count`, `suppression_count`,
-and `directive_error_count`; a non-zero recovery count also emits a
-`tracing::warn!` event with `recovery_error_count`.
+bounded fields `phase` and `rule_id`; parse, build, and validation failures all
+report through the single point in `markdown_ir_document_with_parser`. The
+event deliberately omits the source path, the URI, and the raw reason text.
+Every parser and validation reason already embeds the path and URI, so
+repeating them would place document identity in the log twice, and the raw
+reason is arbitrary text rather than a bounded field. A host that needs to
+locate a failing document correlates this event with the document it is already
+processing. A successful extraction emits one `tracing::debug!` event with
+`node_count`, `region_count`, `suppression_count`, and `directive_error_count`;
+a non-zero recovery count also emits a `tracing::warn!` event with
+`recovery_error_count`.
 
 Skipped emission work is diagnostic only. A frontmatter node without a
 position, a node span that cannot be derived, and an HTML span outside the

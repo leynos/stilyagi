@@ -13,11 +13,14 @@ use crate::{MarkdownIrPhase, rule_ids};
 /// Emit a log and metric for a fatal extraction failure at the document
 /// boundary.
 ///
-/// The metric carries only the bounded `phase` and `category` labels. Source
-/// `path` and `uri` are unbounded, so they stay in the event fields, where a
-/// log pipeline can correlate a failure without creating a metric series per
-/// file.
-pub(super) fn record_fatal_error(error: &Message, path: &str, uri: &str) {
+/// The metric and the event both carry only bounded classification: the
+/// `phase` label, the catalogue `category`, and the rule identifier. Source
+/// paths, URIs, and the raw reason text are deliberately omitted. The reason
+/// embeds the path and URI on every parser and validation diagnostic, so
+/// repeating them here would duplicate document identity in the log, and the
+/// raw text is arbitrary. Callers that need to locate the failing document
+/// correlate the event with the document they are already processing.
+pub(super) fn record_fatal_error(error: &Message) {
     let phase = MarkdownIrPhase::from_rule_id(&error.rule_id);
     let category = rule_ids::rule_category(&error.rule_id);
     metrics::counter!(
@@ -29,9 +32,6 @@ pub(super) fn record_fatal_error(error: &Message, path: &str, uri: &str) {
     tracing::error!(
         phase = phase.as_str(),
         rule_id = error.rule_id.as_ref(),
-        path,
-        uri,
-        error = %error.reason,
         "markdown extraction failed before IR construction"
     );
 }

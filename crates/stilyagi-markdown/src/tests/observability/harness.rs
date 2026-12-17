@@ -85,8 +85,19 @@ impl Recorder for RecordingMetrics {
 /// Return the metric name portion of a rendered key.
 fn metric_name(key: &str) -> &str { key.split_once('[').map_or(key, |(name, _labels)| name) }
 
-/// Return the rendered labels of a key as `[a=b,c=d]`, or an empty string.
-fn rendered_labels(key: &str) -> &str { key.split_once('[').map_or("", |(_name, labels)| labels) }
+/// Return the labels of a key as a sorted vector of rendered pairs.
+fn actual_labels(key: &str) -> Vec<String> {
+    let Some((_name, labels)) = key.split_once('[') else {
+        return Vec::new();
+    };
+    let mut pairs = labels
+        .trim_end_matches(']')
+        .split(',')
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    pairs.sort_unstable();
+    pairs
+}
 
 /// Render a metric key and its labels into one lookup string.
 fn metric_key(key: &Key) -> String {
@@ -152,19 +163,22 @@ impl<T> Observation<T> {
         self.counters.get(name).copied().unwrap_or(0)
     }
 
-    /// Return the total for counters that carry exactly the supplied labels.
+    /// Return the total for counters carrying exactly the supplied labels.
     ///
-    /// Values compare for equality rather than as substrings, so `phase=parse`
-    /// cannot match a hypothetical `phase=parse_extra` label.
+    /// The rendered pairs compare as a sorted set with equal length, so
+    /// `phase=parse` cannot match `phase=parse_extra` and an extra label
+    /// cannot slip through.
     pub(super) fn labelled_counter(&self, name: &str, labels: &[(&str, &str)]) -> u64 {
+        let mut expected = labels
+            .iter()
+            .map(|(label, value)| format!("{label}={value}"))
+            .collect::<Vec<_>>();
+        expected.sort_unstable();
+
         self.counters
             .iter()
-            .filter(|(key, _value)| {
-                metric_name(key) == name
-                    && labels.iter().all(|(label, value)| {
-                        rendered_labels(key).contains(&format!("{label}={value}"))
-                    })
-            })
+            .filter(|(key, _value)| metric_name(key) == name)
+            .filter(|(key, _value)| actual_labels(key) == expected)
             .map(|(_key, value)| *value)
             .sum()
     }
@@ -199,5 +213,46 @@ pub(super) fn observe<T>(run: impl FnOnce() -> T) -> Observation<T> {
         value,
         events,
         counters: recorder.snapshot(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Tests for exact label matching in the observation harness.
+
+    use rstest::rstest;
+
+    use super::actual_labels;
+
+    #[rstest]
+    fn actual_labels_splits_rendered_pairs_in_sorted_order() {
+        assert_eq!(
+            actual_labels("name[phase=parse,category=parser-panic]"),
+            ["category=parser-panic", "phase=parse"],
+            "labels must render as sorted key=value pairs"
+        );
+    }
+
+    #[rstest]
+    fn actual_labels_is_empty_for_an_unlabelled_key() {
+        assert!(
+            actual_labels("name").is_empty(),
+            "an unlabelled key must yield no pairs"
+        );
+    }
+
+    /// Guards the negative cases `labelled_counter` must reject: a value that
+    /// extends the requested one, and an extra label beyond the request.
+    #[rstest]
+    #[case::suffixed_value("name[phase=parse_extra,category=parser-panic]")]
+    #[case::extra_label("name[phase=parse,category=parser-panic,path=x.md]")]
+    fn actual_labels_differs_from_a_shorter_expectation(#[case] key: &str) {
+        let expected = ["category=parser-panic", "phase=parse"];
+
+        assert_ne!(
+            actual_labels(key),
+            expected,
+            "a longer or differently valued label set must not compare equal"
+        );
     }
 }

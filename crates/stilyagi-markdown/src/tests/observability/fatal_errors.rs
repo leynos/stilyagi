@@ -65,7 +65,7 @@ fn fatal_event_count(events: &str) -> usize {
 }
 
 #[rstest]
-fn fatal_error_events_carry_source_fields_but_not_metric_labels() {
+fn fatal_error_events_carry_only_bounded_fields() {
     let observation = observe(|| {
         markdown_ir_document_with_parser("content", SourceIdentity::anonymous(), |_| {
             panic!("forced parser panic")
@@ -74,13 +74,15 @@ fn fatal_error_events_carry_source_fields_but_not_metric_labels() {
 
     let events = observation.events();
     assert!(
-        events.contains("path=\"<anonymous>\""),
-        "expected the anonymous path in the event, got {events:?}"
+        events.contains("rule_id=\"parser-panic\""),
+        "the event must carry the bounded rule identifier, got {events:?}"
     );
-    assert!(
-        events.contains("uri=\"<anonymous>\""),
-        "expected the anonymous URI in the event, got {events:?}"
-    );
+    for unbounded in ["path=", "uri=", "error="] {
+        assert!(
+            !events.contains(unbounded),
+            "the event must not carry the unbounded field {unbounded:?}, got {events:?}"
+        );
+    }
     for key in observation.counter_keys() {
         assert!(
             !key.contains("path=") && !key.contains("uri="),
@@ -169,7 +171,7 @@ fn validation_failure_records_validate_phase() {
         .expect_err("expected a content hash validation failure");
 
     let observation = observe(|| {
-        record_fatal_error(&error, "docs/example.md", "file:///repo/docs/example.md");
+        record_fatal_error(&error);
     });
 
     assert_eq!(
