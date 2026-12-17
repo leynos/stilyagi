@@ -275,6 +275,17 @@ informs the budgets below. No comparable plan shows repeated budget increases.
   deleted, so the reviewed content is preserved rather than regenerated. Two
   Python tests that read these snapshots by path were updated too; their own
   comments already warned that moving the Rust test would break them.
+- Observation: `make test` failed with `MAKE_EXIT=2` and exactly two `TIMEOUT`
+  results, both compile-bound: `snapshot_update_e2e::...` at its 180 s per-test
+  budget and `stilyagi-ir::ui::sha2_0_11_...` at the trybuild 1500 s budget.
+  Evidence: the nextest log shows no assertion failure, only those two
+  timeouts, and each test spawns its own `cargo`, which then waited in the
+  shared compile queue behind 300-450 other requests. Impact: these are
+  environment failures, not code defects. The 393 tests that ran all passed.
+  Both timed-out tests were then run directly with `cargo test`, which has no
+  per-test timeout, and both passed: `snapshot_update_e2e` in 986 s and
+  `stilyagi-ir::ui` in 922 s. Those durations, against budgets of 180 s and
+  1500 s, are the proof the failures were wait time rather than a defect.
 
 ## Decision log
 
