@@ -4660,8 +4660,9 @@ step and so outside the watchdog.
 
 Issue 137[^8] sampled ten successful runs per lane separately. The longest
 coverage steps were 273 s for smoke (run 33818072977[^9]) and 235 s for trunk
-(run 33999270470[^10]). Neither sample included a genuinely cold build, so
-these measurements cannot replace the cold-build reserve.
+(run 33999270470[^10]). None of the 60 smoke runs, 25 trunk runs or ten
+successful runs per lane in issue 137 included a genuinely cold build. The
+measurements therefore cannot replace the cold-build reserve.
 
 ### The contract
 
