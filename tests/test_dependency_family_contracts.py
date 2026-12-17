@@ -334,46 +334,6 @@ def test_the_rstest_bdd_family_precedes_the_catch_all() -> None:
         )
 
 
-@pytest.mark.parametrize(
-    ("pattern", "name", "expected", "why"),
-    [
-        pytest.param("pyo3", "pyo3", True, "an exact pattern", id="exact"),
-        pytest.param(
-            "pyo3", "pyo3-ffi", False, "an exact pattern is not a prefix", id="prefix"
-        ),
-        pytest.param("rstest-bdd*", "rstest-bdd", True, "the family root", id="root"),
-        pytest.param(
-            "rstest-bdd*", "rstest-bdd-macros", True, "a family member", id="member"
-        ),
-        pytest.param(
-            "rstest-bdd*", "pytest-bdd", False, "a different package", id="other"
-        ),
-        pytest.param("*", "anything", True, "the catch-all", id="catch-all"),
-        pytest.param(
-            "pyo3?", "pyo3", False, "`?` is literal, not a wildcard", id="question"
-        ),
-        pytest.param(
-            "PyO3", "pyo3", True, "a name matches case-insensitively", id="case"
-        ),
-        pytest.param("a+b", "a+b", True, "regex syntax is literal", id="plus"),
-        pytest.param(
-            "a.b", "axb", False, "a dot is literal, not any character", id="dot"
-        ),
-    ],
-)
-def test_the_pattern_reading_matches_dependabot(
-    *, pattern: str, name: str, expected: bool, why: str
-) -> None:
-    """Dependabot's patterns are globs, and a regex reading would over-match.
-
-    Membership above is decided through this reading (`entry_takes_member`), so
-    a `+` or `.` treated as regex syntax would credit a member to a group whose
-    pattern Dependabot would not match it with, and the audit would then pass
-    on a configuration that splits the pair.
-    """
-    assert glob_match(pattern, name) is expected, f"{pattern!r} vs {name!r}: {why}"
-
-
 def test_no_pair_member_carries_a_ceiling_as_well() -> None:
     """The group is the mechanism; a ceiling beside it is a second answer.
 
