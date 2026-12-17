@@ -89,6 +89,8 @@ macro_rules! assert_decoded_text_regions_contain {
     }};
 }
 
+// This corpus assertion replaces the single Markdown BDD scenario from
+// 2.1.2. Behavioural scenarios exercise the `stilyagi-extract` boundary.
 #[rstest]
 fn valid_markdown_corpus_covers_promised_markdown_region_kinds() {
     let emitted_kinds = emitted_region_kinds_for_valid_markdown_corpus()

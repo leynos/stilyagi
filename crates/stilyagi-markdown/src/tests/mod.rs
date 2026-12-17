@@ -6,12 +6,10 @@
 
 use std::path::Path;
 
+/// Distinguishes expected prose from fixture paths, snapshot names and
+/// Markdown source at fixture and segment assertion sites.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct ExpectedText<'a>(pub &'a str);
-
-impl<'a> From<&'a str> for ExpectedText<'a> {
-    fn from(s: &'a str) -> Self { Self(s) }
-}
 
 mod coverage;
 mod ir_consistency;

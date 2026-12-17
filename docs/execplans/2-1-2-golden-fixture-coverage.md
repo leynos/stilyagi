@@ -1241,6 +1241,42 @@ mirroring `supported_syntaxes`. No new external crate dependency is expected.
   maintainability cleanup removed. Date/Author: 2026-06-25, implementation
   agent.
 
+- Decision: retain six abstractions and confirm the earlier collapse of the
+  Markdown scenario for issue #32.[^1] Rationale: neither the checkout nor
+  DeepWiki yielded the original complexity review or a verified eighth item.
+  The archived PR #31 warning[^2] names `RegionKind` in its list and mentions
+  `region_emission` separately. The issue lists seven items. The enum also
+  earns its place because emission and serialization share a checked vocabulary
+  that free-form strings lose.
+
+  - One `MarkdownIrBuilder` per walk keeps three stacks and a blockquote depth
+    counter consistent across recursive calls. Slice 2.1.3 added suppression
+    candidates and 2.1.4 derived range polarity downstream from those results.
+  - Keep `region_emission/mod.rs` with its single builder. Combining its two
+    traversal hooks and mapping helpers with traversal would obscure their
+    separate responsibilities and exceed 400 lines.
+  - One `SourceTextCursor` keeps paired chunk starts and offsets together
+    across line endings. Independent locals make provenance harder to audit.
+  - Slice 2.1.2 replaced the single BDD scenario with a direct `rstest` corpus
+    assertion and removed both BDD dependencies from Markdown alone. Neither
+    later slice needed those steps. Extraction still uses the workspace DSL.
+  - Keep `proptest` for combinations of segment boundaries and suppression
+    inputs that examples cannot cover economically. Slice 2.1.3 reused it
+    for parsing. Slice 2.1.4 checked finite polarity cases with `rstest`.
+  - Five crates share the fixture readers in `stilyagi-test-fixtures` through
+    direct use or `stilyagi-test-support`. Plain file reads would duplicate
+    root discovery and lose confinement. To qualify the earlier decision,
+    `cap-std` guarantees repository confinement and local tests do not prove it.
+  - Keep `ExpectedText` at fixture and segment checks to distinguish prose
+    from adjacent string arguments. Explicit construction suffices without
+    the unused `From<&str>` conversion.
+
+  Date/Author: 2026-12-16, Codex.
+
+[^1]: [Issue #32](https://github.com/leynos/stilyagi/issues/32).
+
+[^2]: <https://github.com/leynos/stilyagi/pull/31#issuecomment-4783668251>.
+
 ## Outcomes & Retrospective
 
 Roadmap item 2.1.2 is implemented. The valid Markdown corpus now exercises the

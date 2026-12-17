@@ -1,7 +1,14 @@
 //! Fixture I/O helpers for reading repository test fixtures.
 //!
-//! Paths are validated with [`crate::fixture_paths::normalize_repository_path`]
-//! before fixtures are opened through a repository-root [`Dir`]. Callers
+//! Each read validates and normalizes a relative path before opening a
+//! repository-root `cap_std::fs::Dir`. Confinement to that root comes from
+//! `cap-std` semantics and has no local confinement test. Reads can reach
+//! outside the corpus directory. The plain `PathBuf` from `corpus_fixture_path`
+//! carries no capability protection.
+//!
+//! Five other crates use these readers, which `stilyagi-test-support`
+//! re-exports. The developers' guide confines root resolution to the fixture
+//! crates so individual consumers do not duplicate discovery logic. Callers
 //! receive invalid-path failures as [`crate::fixture_paths::FixturePathError`]
 //! through [`FixtureReadError`] and I/O failures as [`std::io::Error`] through
 //! [`FixtureReadError`].
