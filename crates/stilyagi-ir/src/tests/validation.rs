@@ -105,14 +105,14 @@ fn pristine_document_passes_every_check(valid_document: IrDocument) {
 /// Mutate a pristine document so exactly one invariant breaks.
 type Mutation = fn(&mut IrDocument);
 
-/// Apply `mutation` to a pristine document and return the finding kind.
-fn finding_after(mutation: Mutation) -> &'static str {
+/// Apply `mutation` to a pristine document and return the finding kind, or
+/// `None` when the envelope still validated cleanly.
+fn finding_after(mutation: Mutation) -> Option<&'static str> {
     let mut document = valid_document();
     mutation(&mut document);
-    let finding = validate_envelope(&document, SOURCE)
+    validate_envelope(&document, SOURCE)
         .err()
-        .unwrap_or_else(|| panic!("expected {mutation:?} to break an invariant"));
-    finding.kind()
+        .map(|finding| finding.kind())
 }
 
 fn set_bad_content_hash(document: &mut IrDocument) {
@@ -290,7 +290,7 @@ fn a_single_break_is_reported_as_its_finding(
 ) {
     assert_eq!(
         finding_after(mutation),
-        expected_variant,
+        Some(expected_variant),
         "each mutation must surface the finding kind it breaks"
     );
 }

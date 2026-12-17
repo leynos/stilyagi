@@ -44,9 +44,9 @@ fn canonical_ir_from_every_producer_hydrates_back(#[case] syntax: ExtractSyntax)
         .to_canonical_json()
         .expect("canonical IR should serialize");
 
-    let restored = hydrate_ir_json(&canonical_json).unwrap_or_else(|error| {
-        panic!("canonical IR from {syntax} should hydrate, but failed: {error:?}")
-    });
+    let Ok(restored) = hydrate_ir_json(&canonical_json) else {
+        panic!("canonical IR from {syntax} should hydrate, but failed");
+    };
 
     assert_eq!(
         restored.ir(),
