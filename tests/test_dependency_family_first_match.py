@@ -9,6 +9,8 @@ presence of a group name, because a group's name selects nothing on its own.
 Run via `make test`.
 """
 
+import typing as typ
+
 import pytest
 
 from tests.conftest import REPOSITORY_ROOT
@@ -20,7 +22,7 @@ from tests.support.dependabot_config import (
 from tests.support.dependabot_groups import first_matching_group, group_names
 
 #: The catch-all a narrow group must precede.
-CATCH_ALL: str = "minor-and-patch"
+CATCH_ALL: typ.Final[str] = "minor-and-patch"
 
 
 def _entries() -> list[dict[str, object]]:
