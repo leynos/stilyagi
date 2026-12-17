@@ -283,6 +283,24 @@ def test_the_narrow_groups_precede_the_catch_all(ecosystem: str) -> None:
     )
 
 
+def _first_matching_group(entry: dict[str, object], member: str) -> str | None:
+    """Return the first group whose patterns take *member*, in document order.
+
+    Dependabot assigns a dependency to the first group that matches it, so this
+    is the group that actually handles the dependency.
+
+    Returns
+    -------
+    str | None
+        The first group's name, or `None` when no group takes the member.
+    """
+    for name in group_names(entry):
+        patterns = group_patterns(entry, name)
+        if any(glob_match(pattern, member) for pattern in patterns):
+            return name
+    return None
+
+
 def test_the_rstest_bdd_family_precedes_the_catch_all() -> None:
     """These crates release in lockstep and one bumped alone does not build.
 
@@ -303,18 +321,16 @@ def test_the_rstest_bdd_family_precedes_the_catch_all() -> None:
             f"catch-all takes the family first"
         )
         # The group's name does not select anything: Dependabot matches the
-        # patterns. A group called `rstest-bdd` whose patterns miss the family
-        # would leave it ungrouped, so the selection is asserted too.
-        patterns = group_patterns(entry, "rstest-bdd")
-        missed = [
-            member
+        # patterns, and assigns a dependency to the *first* group that matches
+        # it. So the family is grouped only when one group takes every member
+        # first, which is what is asserted rather than one positive match.
+        first = {
+            member: _first_matching_group(entry, member)
             for member in ("rstest-bdd", "rstest-bdd-macros")
-            if not any(glob_match(pattern, member) for pattern in patterns)
-        ]
-        assert not missed, (
-            f"the rstest-bdd group's patterns {patterns} do not select "
-            f"{missed}; the group name alone groups nothing, so every family "
-            f"member has to match"
+        }
+        assert set(first.values()) == {"rstest-bdd"}, (
+            f"the family members are taken first by {first}; one group must "
+            f"take every member for the family to move together"
         )
 
 

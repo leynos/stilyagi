@@ -392,3 +392,32 @@ def test_a_root_package_path_dependency_is_a_member(tmp_path: Path) -> None:
         "the root package's path dependency is a member; the root itself is a "
         "surface, not a member"
     )
+
+
+def test_traversal_stops_at_an_excluded_package(tmp_path: Path) -> None:
+    """A crate reached only *through* an excluded package is not a member.
+
+    Cargo does not follow path dependencies out of an excluded package, so the
+    exclusion is a boundary. Removing excluded manifests only after the closure
+    would still admit a crate beyond one: with `alpha -> extra -> deep` and
+    `extra` excluded, `deep` must not appear.
+    """
+    for name, body in (
+        ("crates/alpha", '[dependencies]\nextra = { path = "../../extra" }\n'),
+        ("extra", '[dependencies]\ndeep = { path = "../deep" }\n'),
+        ("deep", ""),
+    ):
+        directory = tmp_path / name
+        directory.mkdir(parents=True)
+        (directory / "Cargo.toml").write_text(
+            f'[package]\nname = "{directory.name}"\nversion = "0.0.0"\n\n{body}',
+            encoding="utf-8",
+        )
+    (tmp_path / "Cargo.toml").write_text(
+        '[workspace]\nmembers = ["crates/*"]\nexclude = ["extra"]\n',
+        encoding="utf-8",
+    )
+
+    assert workspace_member_manifests(tmp_path) == ("crates/alpha/Cargo.toml",), (
+        "the traversal must stop at the excluded `extra`, so `deep` is not a member"
+    )

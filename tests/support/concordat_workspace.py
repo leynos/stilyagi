@@ -106,7 +106,7 @@ def workspace_member_manifests(root: Path) -> tuple[str, ...]:
     seed = included - excluded
     if "package" in manifest:
         seed |= {"Cargo.toml"}
-    governed = _close_over_path_dependencies(root, seed)
+    governed = _close_over_path_dependencies(root, seed, excluded)
     # The root manifest is a declared surface in its own right, not a member,
     # so it is dropped from the member list after seeding the traversal.
     # `exclude` is enforced again here because a path dependency may reach a
@@ -114,8 +114,15 @@ def workspace_member_manifests(root: Path) -> tuple[str, ...]:
     return tuple(sorted(governed - excluded - {"Cargo.toml"}))
 
 
-def _close_over_path_dependencies(root: Path, governed: set[str]) -> set[str]:
+def _close_over_path_dependencies(
+    root: Path, governed: set[str], excluded: set[str]
+) -> set[str]:
     """Add every crate reached by a chain of in-workspace path dependencies.
+
+    Cargo does not follow a path out of an excluded package, so an excluded
+    manifest is a boundary: its own members are not reached, and neither is
+    anything beyond it. Removing the excluded manifests only afterwards would
+    still admit crates reached *through* one.
 
     Parameters
     ----------
@@ -123,16 +130,20 @@ def _close_over_path_dependencies(root: Path, governed: set[str]) -> set[str]:
         The checkout the workspace lives in.
     governed:
         The members the globs resolved to.
+    excluded:
+        The manifests the workspace excludes.
 
     Returns
     -------
     set[str]
-        The members plus everything they reach by path.
+        The members plus everything they reach by path, never through an
+        excluded manifest.
     """
-    reached = _path_members(root, governed)
+    frontier = governed - excluded
+    reached = _path_members(root, frontier) - excluded
     if reached <= governed:
         return governed
-    return _close_over_path_dependencies(root, governed | reached)
+    return _close_over_path_dependencies(root, governed | reached, excluded)
 
 
 def _parse_manifest(manifest_path: Path, *, reader: str) -> dict[str, object]:
