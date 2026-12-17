@@ -486,6 +486,24 @@ the ~700-line working estimate.
 - [x] (2026-12-16) Documentation written: ADR 0017, `docs/contents.md` index,
       design §7.1, developers' guide, users' guide, RFC 0001 §12 amendment,
       and the roadmap 6.1.2 prerequisite note.
+- [x] (2026-12-17) Rebased onto `main` at `618e7b80` (13 commits, through
+      PR #354). The PR had gone `DIRTY`, which blocks every `pull_request`
+      workflow, so no hosted CI could run on any head after `d8cc2991`. Three
+      conflicts, all from the renumber and from main landing its own ADR 0016
+      (`.concordat` Rust surfaces, PR #354): `docs/contents.md` now indexes
+      both ADRs; RFC 0001 §12 and `docs/stilyagi-design.md` keep main's
+      reformatted prose with the `0017` reference. The ADR was renamed
+      `adr-0016-generalize-the-ir-envelope.md` →
+      `adr-0017-generalize-the-ir-envelope.md` with every reference. Weave
+      auto-resolved `python/stilyagi/cache/ir.py` (main's #295 hardening and
+      the defect-C format comparison coexist) and
+      `tests/test_cache_entry_validation.py`; both were read back and are
+      coherent. Pre-rebase heads are preserved as `recovery/issue25-old-head`
+      (`ca83d476`), `recovery/issue25-old-base` (`7aeb6106`), and
+      `recovery/issue25-target` (`618e7b80`). Rebased head `30237d01`; the
+      four `Run CI for …` commits stayed empty as intended, and `--keep-empty`
+      preserved them. Lesson: a `DIRTY` PR is not merely a merge chore; it
+      silently disables the CI the branch is waiting on.
 
 ## Surprises & discoveries
 
