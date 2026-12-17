@@ -337,7 +337,8 @@ the ~700-line working estimate.
       findings that previously had no adapter test. A Python-side
       `python-envelope-invalid` release-build case was added to
       `crates/stilyagi-tree-sitter/src/python/support.rs` to match the Rust one.
-- [x] (2026-12-17) `hydrate_ir_json`'s `# Errors` section updated to describe the
+- [x] (2026-12-17) `hydrate_ir_json`'s `# Errors` section updated to describe
+      the
       major-scoped schema check and to name `AmbiguousFormat`; it still claimed
       the schema had to "differ from the current version".
 - [x] (2026-12-17) Coverage re-measured over the three crates that own the new
@@ -352,7 +353,7 @@ the ~700-line working estimate.
 - [x] (2026-12-17) Clippy's `too-many-lines-threshold = 70` rejected the
       186-line vocabulary table; splitting it by family
       (`metadata_/graph_/region_/suppression_findings`) brings every builder
-      under the limit, verified by `cargo clippy ... --all-targets
+      under the limit, verified by `cargo clippy … --all-targets
       --all-features` with `REAL_EXIT=0` on all four changed crates.
 - [ ] `EP-M4` Remaining gate sequence, in this order, captured with `tee` under
       `/tmp/<action>-stilyagi-<branch>.out`: `make check-fmt`, `make
@@ -517,32 +518,32 @@ the ~700-line working estimate.
   `kind()` arms that only adapters call, so excluding them would have hidden
   the public rendering contract the issue exists to generalize. The new
   `tests/findings.rs` and `tests/envelope_rendering.rs` also increase
-  requirement coverage, not just line coverage. Impact: two new test files
-  (380 and 197 lines), both inside the 400-line limit, plus one Python adapter
+  requirement coverage, not just line coverage. Impact: two new test files (380
+  and 197 lines), both inside the 400-line limit, plus one Python adapter
   release-build case. Date/Author: 2026-12-17, implementation agent.
 
 - D10. Decision: record that the code tolerance is genuinely breached and
   restate the measurement honestly, superseding the 882-line claim in `D7`.
-  Correction: `D7`'s "net code is 882 lines" counted only `crates/`
-  production Rust (866 net at that commit) and omitted Python and test code, so
-  it was wrong by the plan's own definition in `Tolerances` ("production
-  source, tests, executable build logic"). Measured against `7aeb6106` with
+  Correction: `D7`'s "net code is 882 lines" counted only `crates/` production
+  Rust (866 net at that commit) and omitted Python and test code, so it was
+  wrong by the plan's own definition in `Tolerances` ("production source,
+  tests, executable build logic"). Measured against `7aeb6106` with
   `git diff --numstat` over `*.rs` and `*.py`, classifying any path under a
-  `tests/` directory as test code: at `D7` the real figure was 1442 net
-  (866 `crates/` production Rust + 257 Python + 319 tests), already over the
-  900 budget; at the final tip it is 2586 net (production 1291, test 1295).
-  The overshoot is not padding: 986 of the test lines are the shared validator's
+  `tests/` directory as test code: at `D7` the real figure was 1442 net (866
+  `crates/` production Rust + 257 Python + 319 tests), already over the 900
+  budget; at the final tip it is 2586 net (production 1291, test 1295). The
+  overshoot is not padding: 986 of the test lines are the shared validator's
   own suites (`tests/validation.rs` 378, `tests/findings.rs` 381, and the
-  Markdown adapter table 227) and 107 are the hydration regression tests, all of
-  which the plan's `Verification plan` requires; the 1291-line production figure
-  is dominated by the `validation/` directory the 400-line rule forced to
-  split. Options considered: (a) escalate and stop, (b) cut tests to fit the
-  budget, (c) raise the budget with this record.
-  Chosen: (c) record the breach and carry on, because (b) would delete the
-  evidence the plan mandates and (a) would abandon a change whose remaining
-  risk is only review, not correctness. The user's standing instruction for
-  issue #25 asks for the change to be delivered and merged, so stopping was not
-  available. Date/Author: 2026-12-17, implementation agent.
+  Markdown adapter table 227) and 107 are the hydration regression tests, all
+  of which the plan's `Verification plan` requires; the 1291-line production
+  figure is dominated by the `validation/` directory the 400-line rule forced
+  to split. Options considered: (a) escalate and stop, (b) cut tests to fit the
+  budget, (c) raise the budget with this record. Chosen: (c) record the breach
+  and carry on, because (b) would delete the evidence the plan mandates and (a)
+  would abandon a change whose remaining risk is only review, not correctness.
+  The user's standing instruction for issue #25 asks for the change to be
+  delivered and merged, so stopping was not available. Date/Author: 2026-12-17,
+  implementation agent.
 
 ## Outcomes & retrospective
 
@@ -586,10 +587,10 @@ Lessons:
   its own suite from the start; adapter tests alone reached only the findings
   their regressions happened to produce.
 
-Outstanding: the `trybuild` `stilyagi-ir::ui` test and
-`extract_integration`'s `snapshot_update_e2e` could not finish on this host —
-both time out under the saturated shared pool. They are unreachable from the
-change and pass in CI (`425 passed, 3 skipped` on run `49989200137`).
+Outstanding: the `trybuild` `stilyagi-ir::ui` test and `extract_integration`'s
+`snapshot_update_e2e` could not finish on this host — both time out under the
+saturated shared pool. They are unreachable from the change and pass in CI
+(`425 passed, 3 skipped` on run `49989200137`).
 
 ## Context and orientation
 
@@ -843,16 +844,16 @@ an offset is wrong.
   Artefact: `crates/stilyagi-markdown/src/tests/envelope_rendering.rs` (frozen
   `ir-*` ids for the graph, region, and suppression findings) and
   `crates/stilyagi-ir/src/tests/findings.rs` (kind and `Display` for every
-  variant, and kind uniqueness). Evidence: `cargo test -p stilyagi-markdown --lib
-  envelope_rendering` and `cargo test -p stilyagi-ir --lib findings`. Non-vacuity:
-  the Markdown suite's pristine document validates cleanly, so an adapter that
-  rejected everything would fail its positive cases; and both new suites were
-  observed red before their last fix — the adapter table failed on a wrongly
-  targeted mutation (`ir-node-tree-mismatch` instead of
-  `ir-node-tree-unresolved`), and the IR table failed on a duplicated kind slug
-  — so neither is a suite that cannot fail. Renaming a rule id, rerouting a
-  finding to another family renderer, or adding a variant without a render arm
-  breaks one of them.
+  variant, and kind uniqueness). Evidence:
+  `cargo test -p stilyagi-markdown --lib envelope_rendering` and
+  `cargo test -p stilyagi-ir --lib findings`. Non-vacuity: the Markdown suite's
+  pristine document validates cleanly, so an adapter that rejected everything
+  would fail its positive cases; and both new suites were observed red before
+  their last fix — the adapter table failed on a wrongly targeted mutation
+  (`ir-node-tree-mismatch` instead of `ir-node-tree-unresolved`), and the IR
+  table failed on a duplicated kind slug — so neither is a suite that cannot
+  fail. Renaming a rule id, rerouting a finding to another family renderer, or
+  adding a variant without a render arm breaks one of them.
 
 - Obligation: Defects A and B as regressions.
   Method: named end-to-end tests through the public Python API and the PyO3
