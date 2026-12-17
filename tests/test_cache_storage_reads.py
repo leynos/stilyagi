@@ -199,8 +199,9 @@ def test_read_regular_file_refuses_a_file_that_grows_past_the_limit(
     with pytest.raises(CacheStorageError, match="exceeds the") as failure:
         _with_descriptor(regular, os.O_RDONLY, _read_regular_bounded)
 
-    assert failure.value.category is StorageFailureCategory.ENTRY_INVALID, (
-        "a grown entry is a spoiled entry on the regular-file path too"
+    assert_with_context(
+        failure.value.category is StorageFailureCategory.ENTRY_INVALID,
+        "a grown entry is a spoiled entry on the regular-file path too",
     )
 
 
@@ -253,14 +254,22 @@ def test_a_read_fault_carries_the_callers_category(
     regular = tmp_path / "file"
     regular.write_bytes(b"contents")
     monkeypatch.setattr(storage_reads.os, "read", _raise_oserror)
+    descriptor = os.open(regular, os.O_RDONLY)
 
-    with pytest.raises(CacheStorageError, match="cannot read cache file") as failure:
-        storage_reads._read_regular_file(
-            os.open(regular, os.O_RDONLY),
-            subject="cache owner marker",
-            maximum_bytes=SMALL_LIMIT,
-            category=StorageFailureCategory.MARKER_UNTRUSTED,
-        )
+    try:
+        with pytest.raises(
+            CacheStorageError, match="cannot read cache file"
+        ) as failure:
+            storage_reads._read_regular_file(
+                descriptor,
+                subject="cache owner marker",
+                maximum_bytes=SMALL_LIMIT,
+                category=StorageFailureCategory.MARKER_UNTRUSTED,
+            )
+    finally:
+        # The production caller closes the borrowed descriptor in its own
+        # `finally`; mirror that here so a raising case leaks nothing.
+        os.close(descriptor)
 
     assert_with_context(
         failure.value.category is StorageFailureCategory.MARKER_UNTRUSTED,

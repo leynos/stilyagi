@@ -20,6 +20,8 @@ from stilyagi.cache.storage_primitives import (
     StorageFailureCategory,
 )
 
+from tests.support.assertions import assert_with_context
+
 pytest_plugins = ("tests.support.cache_storage_fixtures",)
 
 
@@ -32,8 +34,9 @@ def test_read_marker_returns_none_when_the_marker_is_absent(
     namespace_fd: int,
 ) -> None:
     """Treat an absent ownership marker as unmarked rather than failed."""
-    assert storage_reads._read_marker(namespace_fd) is None, (
-        "a missing marker must be distinguishable from an unreadable one"
+    assert_with_context(
+        storage_reads._read_marker(namespace_fd) is None,
+        "a missing marker must be distinguishable from an unreadable one",
     )
 
 
@@ -41,8 +44,9 @@ def test_read_marker_returns_the_marker_bytes(namespace_fd: int) -> None:
     """Return the exact marker contents for an owned namespace."""
     primitives._write_marker(namespace_fd)
 
-    assert storage_reads._read_marker(namespace_fd) == OWNER_MARKER_BYTES, (
-        "the marker must read back byte for byte"
+    assert_with_context(
+        storage_reads._read_marker(namespace_fd) == OWNER_MARKER_BYTES,
+        "the marker must read back byte for byte",
     )
 
 
@@ -63,8 +67,9 @@ def test_read_marker_returns_none_for_a_fifo_marker(
     """Refuse to treat a FIFO marker as proof of ownership."""
     os.mkfifo(OWNER_MARKER_NAME, dir_fd=namespace_fd)
 
-    assert storage_reads._read_marker(namespace_fd) is None, (
-        "a non-regular marker must not prove ownership"
+    assert_with_context(
+        storage_reads._read_marker(namespace_fd) is None,
+        "a non-regular marker must not prove ownership",
     )
 
 
@@ -74,8 +79,9 @@ def test_write_marker_tolerates_an_existing_marker(namespace_fd: int) -> None:
 
     primitives._write_marker(namespace_fd)
 
-    assert storage_reads._read_marker(namespace_fd) == OWNER_MARKER_BYTES, (
-        "a repeat marker write must not replace the owned marker"
+    assert_with_context(
+        storage_reads._read_marker(namespace_fd) == OWNER_MARKER_BYTES,
+        "a repeat marker write must not replace the owned marker",
     )
 
 
@@ -128,11 +134,13 @@ def test_write_marker_preserves_a_categorized_write_failure(
     with pytest.raises(CacheStorageError) as failure:
         primitives._write_marker(namespace_fd)
 
-    assert failure.value.category is StorageFailureCategory.RESTORE_FAILED, (
-        "a categorized write fault must keep the class it was raised with"
+    assert_with_context(
+        failure.value.category is StorageFailureCategory.RESTORE_FAILED,
+        "a categorized write fault must keep the class it was raised with",
     )
-    assert "cannot write cache file" in str(failure.value), (
-        "the original failure's own detail must survive the re-raise"
+    assert_with_context(
+        "cannot write cache file" in str(failure.value),
+        "the original failure's own detail must survive the re-raise",
     )
 
 
@@ -145,6 +153,7 @@ def test_marker_constants_keep_the_owned_regular_file_shape(
     metadata = os.stat(OWNER_MARKER_NAME, dir_fd=namespace_fd, follow_symlinks=False)
 
     assert stat.S_ISREG(metadata.st_mode), "the ownership marker must be a regular file"
-    assert storage_reads._read_marker(namespace_fd) == OWNER_MARKER_BYTES, (
-        "the marker must carry the owned bytes"
+    assert_with_context(
+        storage_reads._read_marker(namespace_fd) == OWNER_MARKER_BYTES,
+        "the marker must carry the owned bytes",
     )
