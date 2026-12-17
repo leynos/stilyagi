@@ -7,6 +7,9 @@ by every producer; the source format and the extractor identity are separate
 vocabularies; and canonical-JSON hydration follows RFC 0001 §9's major-only
 compatibility rule.
 
+Amended on 2026-12-17: the `ir-segment-source-mismatch` reason reports a byte
+length instead of the segment text. See [Amendments](#amendments).
+
 ## Date
 
 2026-12-16.
@@ -129,3 +132,37 @@ is documented rather than renamed.
 - `SyntheticReason` remains a closed vocabulary with a Markdown-flavoured
   spelling for a cross-syntax concept; a future reader should follow the
   documented meaning rather than the name.
+
+## Amendments
+
+### 2026-12-17: the `ir-segment-source-mismatch` reason is redacted
+
+The [decision drivers](#decision-drivers) record that the frozen rule ids and
+their message fragments must not move. This amendment keeps one rule id and
+deliberately redacts one of its fragments, so the claim is narrowed: the rule
+id and the fragments the Markdown suite asserts are stable, except where a
+fragment would echo document content.
+
+The Markdown-only validator rendered the mismatch as:
+
+```plaintext
+source segment mismatch region id=r0 segment text=Body span=... actual=...
+```
+
+The shared validator renders it as:
+
+```plaintext
+source segment mismatch region id=r0 segment_text_bytes=4 span=...
+```
+
+The redaction is deliberate. A segment's text is user prose, and this finding
+fires exactly when the document and the source disagree, so the old reason
+copied rejected content — and the source slice it was compared against — into
+logs, snapshots, and error reports. The byte length and span locate the fault
+without reproducing it. The shared IR renderer redacts the same field, so the
+tree-sitter `*-envelope-invalid` reasons omit segment prose too.
+
+The `ir-segment-source-mismatch` rule id, the `source segment mismatch`
+fragment, and the `region id=` fragment are unchanged; a consumer that keys on
+the rule id is unaffected. A consumer that parsed the removed `segment text=` or
+`actual=` fragments must read the span instead.

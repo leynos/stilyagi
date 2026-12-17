@@ -94,7 +94,7 @@ def test_hydrate_ir_json_roundtrips_canonical_ir_from_every_producer(
 @pytest.mark.parametrize(
     "version",
     ["1.0.0", "1.2.0", "1.9.0"],
-    ids=["previous-minor", "current-minor", "next-minor"],
+    ids=["oldest-minor", "mid-minor", "newest-minor"],
 )
 def test_hydrate_ir_json_accepts_same_major_schema_versions(version: str) -> None:
     """Accept a same-major schema version, as RFC 0001 §9 requires."""
@@ -116,7 +116,10 @@ def test_hydrate_ir_json_accepts_same_major_schema_versions(version: str) -> Non
         hydrated.document.syntax is original.document.syntax,
         f"a same-major schema version ({version}) must keep the extractor identity",
     )
-    assert hydrated.document.ir is not None, "a same-major version must yield IR"
+    assert_with_context(
+        hydrated.document.ir is not None,
+        "a same-major version must yield IR",
+    )
 
 
 @pytest.mark.parametrize(

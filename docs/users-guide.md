@@ -142,6 +142,13 @@ The new extraction path is intentionally narrow in this slice:
   `engine.hydrate_ir_json`. Hydration follows the schema's minor-compatibility
   rule: a document whose major schema version matches is accepted, and one with
   an unknown major version is rejected.
+- Every producer validates its IR envelope against the source before returning
+  it. A document whose nodes, trees, regions, or segments disagree with the
+  source is rejected with a rule id that names the fault. Truncated or
+  corrupted envelopes are reported this way, and the diagnostics never echo
+  segment prose: `ir-segment-source-mismatch` names the region, byte length,
+  and span instead of the disputed bytes, so a log or snapshot cannot reproduce
+  rejected document content.
 - Markdown IR regions currently include text-bearing `heading`, `paragraph`,
   and `table_cell` regions; structural `list_item` and `blockquote` container
   regions; source-backed whole-block `frontmatter`; and synthetic decoded

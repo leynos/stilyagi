@@ -371,8 +371,8 @@ the ~700-line working estimate.
       `failure_after` in the Markdown rendering test now returns its `Result`
       instead of calling `.expect()` inside a setup helper, and
       `_request_source_format`'s docstring is one line with the rationale in a
-      comment. Re-running Clippy then caught two of my own mistakes in the pass
-      10 fixes — a `map(...).unwrap_or_default()` (now a `let-else`) and a
+      comment. Re-running Clippy then caught two mistakes the pass 10 fixes had
+      introduced — a `map(...).unwrap_or_default()` (now a `let-else`) and a
       redundant closure over a shadowed binding (now the function directly).
       Both `cargo clippy --all-targets --all-features -D warnings` and
       `whitaker --all` are `REAL_EXIT=0` across the changed crates.
@@ -392,6 +392,21 @@ the ~700-line working estimate.
       (`metadata_/graph_/region_/suppression_findings`) brings every builder
       under the limit, verified by `cargo clippy … --all-targets
       --all-features` with `REAL_EXIT=0` on all four changed crates.
+- [x] (2026-12-17) CodeRabbit pass 13 raised seven findings, all fixed. The
+      structural one: `crates/stilyagi-ir/src/tests/validation.rs` reached 402
+      lines, past Whitaker's 400-line module limit (which it applies to test
+      modules and reports against the parent module name); the format and
+      version vocabulary tests moved to a new
+      `tests/validation_vocabulary.rs` (330 + 82 lines) with no test removed.
+      The rest: the circular "syntax fields carry the source format" bullet in
+      the design document was rewritten to define the format before contrasting
+      it; the first-person phrase in the plan was reworded; a bare `assert` in
+      `tests/test_ir_hydration_adapter.py` became `assert_with_context`; the
+      same-major parametrize ids no longer claim `1.2.0` is "current"; the
+      `ir-segment-source-mismatch` test now captures the segment text and
+      asserts the reason does not contain it; and the redaction that finding
+      exposed is recorded in a new ADR 0016 amendment plus a users'-guide note
+      rather than by editing the accepted decision or restoring the leak.
 - [ ] `EP-M4` Remaining gate sequence, in this order, captured with `tee` under
       `/tmp/<action>-stilyagi-<branch>.out`: `make check-fmt`, `make
       typecheck`, `make lint`, `make test`, `make markdownlint`, `make nixie`.
@@ -590,6 +605,20 @@ the ~700-line working estimate.
   would abandon a change whose remaining risk is only review, not correctness.
   The user's standing instruction for issue #25 asks for the change to be
   delivered and merged, so stopping was not available. Date/Author: 2026-12-17,
+  implementation agent.
+
+- D11. Decision: keep the redacted `ir-segment-source-mismatch` reason and
+  record it as an ADR 0016 amendment, rather than restoring the old
+  `segment text=` / `actual=` fragments. Rationale: the old reason echoed the
+  segment's prose and the source slice it was compared against, which is the
+  disputed content itself; a diagnostic must not copy it into logs, snapshots,
+  or error reports. The rule id and the `source segment mismatch` and
+  `region id=` fragments are unchanged, and the shared IR renderer already
+  redacts the same field, so restoring the text would also make the Markdown
+  and tree-sitter diagnostics disagree. The accepted ADR's claim that message
+  fragments "must not move" is narrowed by a dated `## Amendments` section
+  rather than edited in place, per the documentation style guide, and the
+  users' guide gains a note on the new text. Date/Author: 2026-12-17,
   implementation agent.
 
 ## Outcomes & retrospective

@@ -133,13 +133,16 @@ fn validate_ir_consistency_reports_region_text_mismatches() {
 
 #[rstest]
 fn validate_ir_consistency_reports_source_span_mismatches() {
+    let mut segment_text = String::new();
     let failure = validation_failure_for_first_segment(|segment| {
+        segment_text.clone_from(&segment.text);
         segment.source = SourceSpan::new(0, segment.text.len());
     })
     .expect("expected a source span validation failure");
 
     // The segment's source text stays out of the reason; only its byte length
-    // is reported.
+    // is reported. The privacy check below is only meaningful when the
+    // corrupted segment actually carries text to leak.
     assert_validation_reports!(
         failure,
         "ir-segment-source-mismatch",
@@ -148,6 +151,15 @@ fn validate_ir_consistency_reports_source_span_mismatches() {
             "region id=",
             "segment_text_bytes="
         ]
+    );
+    assert!(
+        !segment_text.is_empty(),
+        "the fixture segment must carry text for the privacy check to mean anything"
+    );
+    assert!(
+        !failure.reason.contains(&segment_text),
+        "reason {:?} must not echo the segment text {segment_text:?}",
+        failure.reason
     );
 }
 

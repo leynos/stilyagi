@@ -947,13 +947,13 @@ Current implementation note for roadmap item 3.1.1:
   `validate_envelope`; the Markdown crate renders findings into its frozen
   `ir-*` diagnostic rule ids, while the tree-sitter producers record them as
   recoverable `*-envelope-invalid` errors.
-- `document.syntax` is the source *format* (`markdown`, `python`, `rust`),
-  which is what `document.syntax`, `region.syntax`, and `tree.syntax` carry and
-  what region targeting matches. `ExtractSyntax` and Python's `model.Syntax`
-  are the *extractor* identity (`markdown`, `python_docstring`,
-  `rust_doc_comment`). Hydration maps format to extractor through an explicit
-  total function that errors on a format with no single extractor, rather than
-  reading a format back through the extractor's own string table.
+- The `syntax` fields on the document, regions, and trees carry the source
+  *format* (`markdown`, `python`, `rust`), which is what region targeting
+  matches. `ExtractSyntax` and Python's `model.Syntax` are the *extractor*
+  identity (`markdown`, `python_docstring`, `rust_doc_comment`). Hydration maps
+  format to extractor through an explicit total function that errors on a
+  format with no single extractor, rather than reading a format back through
+  the extractor's own string table.
 - Canonical-IR hydration follows RFC 0001 §9: a reader rejects an unknown
   major schema version and accepts a same-major document. `SCHEMA_VERSION` is
   `1.2.0`.

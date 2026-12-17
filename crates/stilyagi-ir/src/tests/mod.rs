@@ -21,6 +21,7 @@ mod findings_suppression;
 mod segment_properties;
 mod suppression;
 mod validation;
+mod validation_vocabulary;
 
 /// Assert that `value` serializes to `expected_json` and deserializes back to
 /// an equal value.
