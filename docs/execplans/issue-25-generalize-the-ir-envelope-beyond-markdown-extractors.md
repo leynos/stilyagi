@@ -5,7 +5,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: IN PROGRESS
+Status: COMPLETE
 
 Branch: `issue-25-generalize-the-ir-envelope-beyond-markdown-extractors`
 
@@ -420,6 +420,23 @@ the ~700-line working estimate.
       asserts the reason does not contain it; and the redaction that finding
       exposed is recorded in a new ADR 0016 amendment plus a users'-guide note
       rather than by editing the accepted decision or restoring the leak.
+- [x] (2026-12-17) Full commit-gate sequence green at `76f234e0`, run
+      sequentially and captured under `/tmp`: `make check-fmt` (0),
+      `make typecheck` (0, `cargo check` plus `ty`), `make lint` (0: Ruff,
+      Interrogate, Pylint, df12 Pylint, Ambrleaks, Skylos, duplication, rustdoc,
+      Clippy, Whitaker, yamllint, actionlint), `make test` (0: nextest
+      `449 passed, 3 skipped`, Rust doctests, pytest `2516 passed`, doctest
+      pass `224 passed, 3 skipped`), `make markdownlint` (0), `make nixie` (0).
+- [x] (2026-12-17) CodeRabbit passes 14–17 each raised documentation
+      findings that the code contradicted; all nine are fixed across four
+      checkpoint commits. The substantive ones: the users' guide now
+      distinguishes Markdown's rule-id rejection from the tree-sitter
+      producers' recoverable `*-envelope-invalid` errors; the ExecPlan's
+      delivered-outcome bullet, frozen-fragment constraint, Markdown-behaviour
+      invariant, and `EP-M2` end state all name the one `D11` redaction; ADR
+      0016's compatibility guarantee is scoped to major-comparing readers and
+      states the reader-first order; and `D12` records both limits of that
+      order. Pass 18 reported no findings, so the review loop is converged.
 - [ ] `EP-M4` Remaining gate sequence, in this order, captured with `tee` under
       `/tmp/<action>-stilyagi-<branch>.out`: `make check-fmt`, `make
       typecheck`, `make lint`, `make test`, `make markdownlint`, `make nixie`.
@@ -700,7 +717,20 @@ Lessons:
 Outstanding: the `trybuild` `stilyagi-ir::ui` test and `extract_integration`'s
 `snapshot_update_e2e` could not finish on this host — both time out under the
 saturated shared pool. They are unreachable from the change and pass in CI
-(`425 passed, 3 skipped` on run `49989200137`).
+(`425 passed, 3 skipped` on run `49989200137`). A later full local run of
+`make test` at `76f234e0` settled it: nextest reports `449 passed, 3 skipped`
+with no failures, so both cases pass here once the queue clears.
+
+Final review loop: CodeRabbit passes 14–18 ran against the finished change.
+Passes 14–17 raised nine findings, all documentation, all fixed: producer
+diagnostics described accurately (`python-envelope-invalid` /
+`rust-envelope-invalid` are recoverable errors, not rule-id rejections), the
+frozen-fragment claims narrowed to name the one redaction, the plan's
+Markdown-behaviour invariant and `EP-M2` end state reconciled with `D11`, a
+malformed parenthetical in the constraint rewritten, and the reader-first
+ordering for `1.2.0` stated with both of its limits (an older installed wheel,
+and two `stilyagi-ir` revisions linked into one application). Pass 18 reported
+no findings.
 
 ## Context and orientation
 
