@@ -72,6 +72,23 @@ fn ir_document(ir: &Value) -> &Value {
         .expect("expected document metadata in canonical IR")
 }
 
+/// Read the `(path, uri)` identity pair from parsed canonical IR.
+///
+/// Both components are optional, so a `null` becomes `None` here rather than a
+/// missing string; a caller then compares the whole pair against what it asked
+/// the bridge to record.
+fn identity_pair(state: &BridgeIdentityState) -> (Option<String>, Option<String>) {
+    let ir = canonical_ir(state);
+    let document = ir_document(&ir);
+    let component = |name: &str| {
+        document
+            .get(name)
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    };
+    (component("path"), component("uri"))
+}
+
 #[given("the bridge identity fixture is ready")]
 fn bridge_identity_fixture_is_ready() {}
 
@@ -90,17 +107,10 @@ fn bridge_extracts_markdown_with_a_reported_source_path(
 fn canonical_ir_retains_the_reported_path_and_has_no_uri(
     bridge_identity_state: &BridgeIdentityState,
 ) {
-    let ir = canonical_ir(bridge_identity_state);
-    let document = ir_document(&ir);
-
     assert_eq!(
-        document.get("path").and_then(Value::as_str),
-        Some("docs/guide.mdc"),
-        "expected the caller's path in canonical IR"
-    );
-    assert!(
-        document.get("uri").is_some_and(Value::is_null),
-        "expected no URI on the path-only native export"
+        identity_pair(bridge_identity_state),
+        (Some("docs/guide.mdc".to_owned()), None),
+        "the path-only export must record the path and leave the URI absent"
     );
 }
 
@@ -129,18 +139,13 @@ fn bridge_extracts_markdown_with_a_path_and_uri(bridge_identity_state: &mut Brid
 
 #[then("canonical IR retains both identity components")]
 fn canonical_ir_retains_both_identity_components(bridge_identity_state: &BridgeIdentityState) {
-    let ir = canonical_ir(bridge_identity_state);
-    let document = ir_document(&ir);
-
     assert_eq!(
-        document.get("path").and_then(Value::as_str),
-        Some("docs/guide.md"),
-        "expected the caller's path in canonical IR"
-    );
-    assert_eq!(
-        document.get("uri").and_then(Value::as_str),
-        Some("urn:stilyagi:guide"),
-        "expected the caller's URI in canonical IR"
+        identity_pair(bridge_identity_state),
+        (
+            Some("docs/guide.md".to_owned()),
+            Some("urn:stilyagi:guide".to_owned())
+        ),
+        "the identity export must record both components verbatim"
     );
 }
 
