@@ -68,10 +68,44 @@ pub(super) fn validate_ir_consistency(document: &mut IrDocument, source: &str) {
 
 #[cfg(test)]
 mod tests {
-    //! Regression guard keeping the grammar version metadata pinned in step
-    //! with the `tree-sitter-python` dependency.
+    //! Regression guards for the grammar pin and the shared envelope check.
 
-    use super::PYTHON_GRAMMAR_VERSION;
+    use stilyagi_ir::{DocumentMetadata, IrDocument, IrSuppression, SourceSpan, SuppressionKind};
+
+    use super::{PYTHON_GRAMMAR_VERSION, python_producer, validate_ir_consistency};
+
+    /// A Python document whose only defect is an unresolved suppression
+    /// origin, proving the shared validator runs in release builds too.
+    #[test]
+    fn validate_ir_consistency_records_suppression_findings_in_release_builds() {
+        let source = "";
+        let mut document = IrDocument::empty(
+            DocumentMetadata::new("python", None, None, source),
+            vec![python_producer()],
+            source,
+        );
+        document.suppressions.push(IrSuppression {
+            id: "s0".to_owned(),
+            kind: SuppressionKind::Inline,
+            range_role: None,
+            codes: vec!["PY210".to_owned()],
+            span: SourceSpan::new(0, 0).expect("expected valid empty span"),
+            origin: "n1".to_owned(),
+        });
+
+        validate_ir_consistency(&mut document, source);
+
+        assert_eq!(
+            document.errors.len(),
+            1,
+            "an unresolved suppression origin must be recorded, not asserted away"
+        );
+        assert_eq!(
+            document.errors.first().map(|error| error.code.as_str()),
+            Some("python-envelope-invalid"),
+            "an unresolved suppression origin must produce python-envelope-invalid"
+        );
+    }
 
     #[test]
     fn python_grammar_version_matches_the_pinned_dependency() {

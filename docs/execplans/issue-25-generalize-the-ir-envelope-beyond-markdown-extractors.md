@@ -322,6 +322,24 @@ the ~700-line working estimate.
       replacing the `unwrap_or_else(|| panic!(...))` helpers with an `Option`
       return and a `let-else`, which its no-panic lint requires even outside
       `#[test]` functions.
+- [x] (2026-12-17) CI's `Generate coverage` step failed its ratchet: Rust
+      coverage 89.71% against a 91.48% baseline (±1.00). The visible gates all
+      passed; the missing lines were the new `EnvelopeFinding` `Display`
+      renderers and `kind()` arms in `stilyagi-ir`, which no IR unit test
+      exercised — only the Markdown and tree-sitter adapters rendered them, and
+      only for the findings their own regression cases reached. Two test
+      modules close the gap: `crates/stilyagi-ir/src/tests/findings.rs` pins
+      every variant's kind and rendered detail, the kind vocabulary's
+      uniqueness, the second `OriginNodeInvalid` render arm, and the suppression
+      findings reached through `validate_envelope`; and
+      `crates/stilyagi-markdown/src/tests/envelope_rendering.rs` pins the frozen
+      `ir-*` rule id and reason fragments for the nine graph/region/suppression
+      findings that previously had no adapter test. A Python-side
+      `python-envelope-invalid` release-build case was added to
+      `crates/stilyagi-tree-sitter/src/python/support.rs` to match the Rust one.
+- [x] (2026-12-17) `hydrate_ir_json`'s `# Errors` section updated to describe the
+      major-scoped schema check and to name `AmbiguousFormat`; it still claimed
+      the schema had to "differ from the current version".
 - [ ] `EP-M4` Remaining gate sequence, in this order, captured with `tee` under
       `/tmp/<action>-stilyagi-<branch>.out`: `make check-fmt`, `make
       typecheck`, `make lint`, `make test`, `make markdownlint`, `make nixie`.
@@ -469,6 +487,26 @@ the ~700-line working estimate.
   every file serves a requirement in `Conformance basis`. Approved by the
   standing delivery instruction for issue #25. Date/Author: 2026-12-16,
   implementation agent.
+- D8. Decision: verify `INV-tree-graph` with an `rstest` mutation table rather
+  than the property test this plan first named, and drop the planned
+  `tests/validation_graph.rs` artefact. Rationale: the nine graph conditions
+  are named checks over a fixed document shape, and a mutation table binds each
+  condition to the exact finding it must raise. A generator would sample
+  invalid forests and compare against a re-implemented oracle, which duplicates
+  the validator's own logic and makes a failure harder to attribute. The
+  disconnected-cycle case supplies the non-vacuity the property test was meant
+  to give: symmetric links alone do not satisfy reachability. Impact: no
+  production change; `crates/stilyagi-ir/src/tests/validation.rs` absorbed the
+  obligation. Date/Author: 2026-12-17, implementation agent.
+- D9. Decision: close the coverage-ratchet deficit with vocabulary tests in the
+  IR and Markdown crates rather than by deleting or excluding production code.
+  Rationale: the uncovered lines were `<EnvelopeFinding as Display>` and
+  `kind()` arms that only adapters call, so excluding them would have hidden
+  the public rendering contract the issue exists to generalize. The new
+  `tests/findings.rs` and `tests/envelope_rendering.rs` also increase
+  requirement coverage, not just line coverage. Impact: two new test files
+  (380 and 197 lines), both inside the 400-line limit, plus one Python adapter
+  release-build case. Date/Author: 2026-12-17, implementation agent.
 
 ## Outcomes & retrospective
 
@@ -506,10 +544,16 @@ Lessons:
 - The scratch-crate lint-policy tests assume 240 s of compile time; under a
   saturated shared pool they time out, so their failures read as empty lint
   codes rather than a real diagnostic.
+- The coverage ratchet measures the *repository*, and a new module of `match`
+  arms with no IR-side test is a coverage regression even when every behaviour
+  is correct. The validator's public surface — `kind()` and `Display` — needed
+  its own suite from the start; adapter tests alone reached only the findings
+  their regressions happened to produce.
 
-Outstanding: the `trybuild` `stilyagi-ir::ui` test and `make lint`'s
-Whitaker/df12-Pylint stages could not finish on this host before delivery; they
-are unreachable from the change and will be confirmed by CI.
+Outstanding: the `trybuild` `stilyagi-ir::ui` test and
+`extract_integration`'s `snapshot_update_e2e` could not finish on this host —
+both time out under the saturated shared pool. They are unreachable from the
+change and pass in CI (`425 passed, 3 skipped` on run `49989200137`).
 
 ## Context and orientation
 
@@ -726,17 +770,21 @@ an offset is wrong.
   only the exact current version fails on `1.0.0`.
 
 - Obligation: `INV-tree-graph`.
-  Method: property test that generates a random forest plus dangling
-  references, with an independent oracle that recomputes the reference closure
-  from the generated structure (not from the validator). Rationale: the graph
-  space is large; a finite table would miss shapes. Domain: 1–8 nodes, 1–3
-  trees, ids from a small alphabet so collisions occur. Artefact:
-  `crates/stilyagi-ir/src/tests/validation_graph.rs`. Evidence: valid generated
-  forests always pass; each mutation class (duplicate id, dangling tree,
-  dangling root, asymmetric parent/child, root with a parent) is rejected with
-  its specific finding. Non-vacuity: the generator is run with a classification
-  assertion that at least one generated case per class is produced; a seeded
-  fault in the reciprocal-link check must be caught.
+  Method: `rstest` mutation table rather than the property test first planned.
+  Rationale: the graph checks are a finite conjunction of nine named
+  conditions, and a mutation table names each one directly, so a reader can see
+  which arm a failure came from; a generator would sample shapes without that
+  correspondence. See `D8` in the decision log for why the property-test
+  vehicle was dropped. Artefact: `crates/stilyagi-ir/src/tests/validation.rs`
+  (`a_single_break_is_reported_as_its_finding`). Evidence: the pristine fixture
+  passes; each of the nine mutations — duplicate node/region/tree id, dangling
+  tree, dangling root, root with a parent, asymmetric parent link, asymmetric
+  child link, and a disconnected cycle — is rejected with its own kind.
+  Non-vacuity: the pristine case is asserted to pass in the same suite, so a
+  validator that rejected everything fails there, and a validator that accepted
+  everything fails all nine negative cases. The disconnected-cycle case exists
+  precisely to show the reachability check is not satisfied by link symmetry
+  alone.
 
 - Obligation: `INV-region` and `INV-suppression`.
   Method: parameterized tests reusing the existing shape of
@@ -751,12 +799,24 @@ an offset is wrong.
   and the pristine document produces none.
 
 - Obligation: `L-adapters`.
-  Method: contract test asserting the set of ids the Markdown adapter can emit
-  is exactly the frozen set. Rationale: it is a finite equality. Artefact: a
-  new case in `crates/stilyagi-markdown/src/tests/ir_consistency.rs`. Evidence:
-  `cargo test -p stilyagi-markdown`. Non-vacuity: adding a tenth findable
-  condition without an id mapping fails the test because the adapter rejects it
-  with a generic id.
+  Method: per-rule adapter tests plus a shared-vocabulary test on the IR side.
+  Rationale: `Display` cannot be introspected, so an "all ids" equality test
+  would need a hand-maintained list that could silently drift; instead each
+  reachable finding is produced by a real mutation and its frozen id is
+  asserted, and the IR suite separately pins every variant's rendered detail.
+  Artefact: `crates/stilyagi-markdown/src/tests/envelope_rendering.rs` (frozen
+  `ir-*` ids for the graph, region, and suppression findings) and
+  `crates/stilyagi-ir/src/tests/findings.rs` (kind and `Display` for every
+  variant, and kind uniqueness). Evidence: `cargo test -p stilyagi-markdown --lib
+  envelope_rendering` and `cargo test -p stilyagi-ir --lib findings`. Non-vacuity:
+  the Markdown suite's pristine document validates cleanly, so an adapter that
+  rejected everything would fail its positive cases; and both new suites were
+  observed red before their last fix — the adapter table failed on a wrongly
+  targeted mutation (`ir-node-tree-mismatch` instead of
+  `ir-node-tree-unresolved`), and the IR table failed on a duplicated kind slug
+  — so neither is a suite that cannot fail. Renaming a rule id, rerouting a
+  finding to another family renderer, or adding a variant without a render arm
+  breaks one of them.
 
 - Obligation: Defects A and B as regressions.
   Method: named end-to-end tests through the public Python API and the PyO3

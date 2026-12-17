@@ -16,6 +16,7 @@ use super::{
     line_index_for,
 };
 
+mod findings;
 mod segment_properties;
 mod suppression;
 mod validation;

@@ -12,6 +12,7 @@ use std::path::Path;
 pub(super) struct ExpectedText<'a>(pub &'a str);
 
 mod coverage;
+mod envelope_rendering;
 mod ir_consistency;
 mod malformed;
 mod markers;

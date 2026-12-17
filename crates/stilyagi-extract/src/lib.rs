@@ -340,8 +340,10 @@ pub fn extract_document_with_source_identity(
 ///
 /// Returns [`IrHydrationError::InvalidJson`] when JSON syntax or known fields
 /// are malformed, [`IrHydrationError::UnsupportedSchemaVersion`] when the IR
-/// schema differs from the current version, and [`IrHydrationError::UnknownSyntax`]
-/// when the source syntax is unsupported.
+/// document's schema major differs from this reader's (RFC 0001 §9),
+/// [`IrHydrationError::UnknownSyntax`] when `document.syntax` names no known
+/// source format, and [`IrHydrationError::AmbiguousFormat`] when several
+/// extractors consume that format.
 ///
 /// # Examples
 ///
