@@ -634,18 +634,22 @@ the ~700-line working estimate.
   users' guide gains a note on the new text. Date/Author: 2026-12-17,
   implementation agent.
 
-- D12. Decision: record why the reader-first ordering for `1.2.0` is already
-  satisfied, rather than adding a rollout step that cannot be executed here.
-  Rationale: every Rust crate in the workspace sets `publish = false`
-  (`Cargo.toml`), so no external consumer can link `stilyagi-ir` and compare
-  the schema version itself. The only published artefact is the Python wheel,
-  and it bundles the reader and the producer in one build: upgrading `stilyagi`
-  upgrades `engine.hydrate_ir_json` and the extractors together, so a reader
-  cannot lag the producer that fills its documents. A third party that parses
-  `dump-ir` output with its own full-string check is the one reader the
-  ordering binds, and that is a documented compatibility promise (ADR 0016),
-  not a step this repository can perform on their behalf. This extends `D4`,
-  whose justification named only in-repository readers. Date/Author:
+- D12. Decision: state the reader-first ordering for `1.2.0` and its limit
+  instead of adding a rollout step this repository cannot execute. Rationale:
+  the ordering holds within one installation. The workspace sets
+  `publish = false` (`Cargo.toml`), so no crate reaches a registry; an external
+  Rust consumer would have to take a Git or path dependency, which pins the
+  reader and the producer to the same revision. The published artefact is the
+  Python wheel, and it bundles `engine.hydrate_ir_json` and the extractors in
+  one build, so upgrading `stilyagi` upgrades both together. The limit is
+  cross-installation use: a `dump-ir` document from a newer installation can
+  reach an older installed wheel, whose pre-change `hydrate_ir_json` required
+  exact equality and therefore rejects `1.2.0`. That is the reader-lag case the
+  ordering names, and the remedy is on the consumer: upgrade the reading
+  installation before feeding it a `1.2.0` document. This is documented in the
+  users' guide rather than enforced by a step here, because the producing
+  installation cannot know which readers will consume its output. This extends
+  `D4`, whose justification named only in-repository readers. Date/Author:
   2026-12-17, implementation agent.
 
 ## Outcomes & retrospective
@@ -1035,8 +1039,10 @@ new IR cases fail on an unimplemented assertion. Commit with `[skip ci]`.
 ### EP-M2 — Shared envelope validator
 
 End state: `stilyagi-ir` exposes a syntax-neutral validator; the Markdown
-producer uses it and every existing Markdown diagnostic is unchanged; the
-Python and Rust producers call it in release builds too.
+producer uses it and every existing Markdown diagnostic is unchanged except the
+documented `ir-segment-source-mismatch` redaction (`D11`, ADR 0016 amendment),
+whose reason reports `segment_text_bytes=` instead of `segment text=` and
+`actual=`; the Python and Rust producers call it in release builds too.
 
 Work:
 
@@ -1056,10 +1062,11 @@ Work:
 5. Add the adapter contract test for the frozen id set.
 
 Acceptance: `make check-fmt`, `make lint`, and `make test` pass; the Markdown
-tests in `ir_consistency.rs` and `segment_validation.rs` are unmodified and
-green; a deliberately corrupted tree-sitter envelope is now reported in a
-release build (`cargo test --release` on one case proves it). Commit with
-`[skip ci]`.
+tests in `ir_consistency.rs` and `segment_validation.rs` retain every case and
+stay green, with the single `ir-segment-source-mismatch` fragment assertion
+updated for the redaction; a deliberately corrupted tree-sitter envelope is now
+reported in a release build (`cargo test --release` on one case proves it).
+Commit with `[skip ci]`.
 
 ### EP-M3 — Format/extractor separation and version policy
 
@@ -1080,10 +1087,11 @@ Work:
    `crates/stilyagi-pyext/src/check_metrics/mod.rs:255`).
 3. Replace the equality check with a major-component comparison in the same
    commit that bumps `SCHEMA_VERSION` to `1.2.0`, so no build of this workspace
-   ever pairs the strict check with the new version (`D4`). No separate rollout
-   step is needed: the crates are unpublished and the Python wheel bundles
-   reader and producer together, so the reader-first order holds by construction
-   (`D12`). Update the fixtures that assert the literal `"1.1.0"`:
+   ever pairs the strict check with the new version (`D4`). Reader and producer
+   ship together within one installation, so no in-tree rollout step exists to
+   take; the cross-installation limit — an older wheel rejecting a `1.2.0`
+   document — is documented in the users' guide instead (`D12`). Update the
+   fixtures that assert the literal `"1.1.0"`:
    `crates/stilyagi-ir/src/tests/mod.rs:143`,
    `crates/stilyagi-markdown/src/tests/ir_consistency.rs:38`,
    `crates/stilyagi-pyext/src/tests/mod.rs:198,212`, and the committed
