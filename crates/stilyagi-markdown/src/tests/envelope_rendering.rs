@@ -209,8 +209,7 @@ fn every_rendered_finding_matches_the_shared_detail() {
         .err()
         .map(|finding: EnvelopeFinding| finding.to_string())
         .expect("a duplicated tree must fail the shared validator");
-    let failure =
-        validation_failure_for(|document| clone_first_tree(document)).expect("adapter rejection");
+    let failure = validation_failure_for(clone_first_tree).expect("adapter rejection");
 
     assert!(
         failure.reason.contains(&shared),
