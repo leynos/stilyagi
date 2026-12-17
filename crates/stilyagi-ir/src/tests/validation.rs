@@ -17,14 +17,17 @@ use crate::{
     SegmentOrigin,
     SourceSpan,
     SyntheticReason,
-    validation::{EnvelopeFinding, SourceFormat, validate_envelope},
+    validation::{SourceFormat, validate_envelope},
 };
 
 /// Source text shared by the validator fixtures.
 const SOURCE: &str = "# Heading\n\nBody";
 
 /// A small, fully valid envelope whose tree, node, and region agree.
+#[rstest::fixture]
 fn valid_document() -> IrDocument {
+    // Spans are constructed directly from their public offsets: the ranges are
+    // fixed and ordered, so no fallible constructor is needed.
     let mut document = IrDocument::empty(
         DocumentMetadata::new("markdown", None, None, SOURCE),
         Vec::new(),
@@ -44,7 +47,10 @@ fn valid_document() -> IrDocument {
         children: vec!["n1".to_owned()],
         fields: std::collections::BTreeMap::new(),
         props: std::collections::BTreeMap::new(),
-        span: SourceSpan::new(0, SOURCE.len()).expect("span should be ordered"),
+        span: SourceSpan {
+            byte_start: 0,
+            byte_end: SOURCE.len(),
+        },
         flags: NodeFlags::named_source(),
     });
     document.nodes.push(IrNode {
@@ -55,7 +61,10 @@ fn valid_document() -> IrDocument {
         children: Vec::new(),
         fields: std::collections::BTreeMap::new(),
         props: std::collections::BTreeMap::new(),
-        span: SourceSpan::new(0, 9).expect("span should be ordered"),
+        span: SourceSpan {
+            byte_start: 0,
+            byte_end: 9,
+        },
         flags: NodeFlags::named_source(),
     });
     document.regions.push(IrRegion {
@@ -69,7 +78,10 @@ fn valid_document() -> IrDocument {
             0,
             "Heading",
             SegmentOrigin::Source {
-                span: SourceSpan::new(2, 9).expect("span should be ordered"),
+                span: SourceSpan {
+                    byte_start: 2,
+                    byte_end: 9,
+                },
                 node: "n1".to_owned(),
             },
         )],
@@ -82,270 +94,171 @@ fn valid_document() -> IrDocument {
 }
 
 #[rstest]
-fn pristine_document_passes_every_check() {
+fn pristine_document_passes_every_check(valid_document: IrDocument) {
     assert_eq!(
-        validate_envelope(&valid_document(), SOURCE),
+        validate_envelope(&valid_document, SOURCE),
         Ok(()),
         "a consistent envelope must validate cleanly"
     );
 }
 
-#[rstest]
-fn content_hash_mismatch_is_reported() {
+/// Mutate a pristine document so exactly one invariant breaks.
+type Mutation = fn(&mut IrDocument);
+
+/// Apply `mutation` to a pristine document and return the finding kind.
+fn finding_after(mutation: Mutation) -> &'static str {
     let mut document = valid_document();
+    mutation(&mut document);
+    let finding = validate_envelope(&document, SOURCE)
+        .err()
+        .unwrap_or_else(|| panic!("expected {mutation:?} to break an invariant"));
+    finding.kind()
+}
+
+fn set_bad_content_hash(document: &mut IrDocument) {
     document.document.content_hash = "sha256:bad".to_owned();
-
-    assert!(matches!(
-        validate_envelope(&document, SOURCE),
-        Err(EnvelopeFinding::ContentHashMismatch { .. })
-    ));
 }
 
-#[rstest]
-fn line_index_mismatch_is_reported() {
-    let mut document = valid_document();
-    document.line_index.push(usize::MAX);
+fn push_line_index(document: &mut IrDocument) { document.line_index.push(usize::MAX); }
 
-    assert!(matches!(
-        validate_envelope(&document, SOURCE),
-        Err(EnvelopeFinding::LineIndexMismatch { .. })
-    ));
-}
-
-#[rstest]
-fn duplicate_node_ids_are_reported() {
-    let mut document = valid_document();
+fn clone_first_node(document: &mut IrDocument) {
     if let Some(node) = document.nodes.first().cloned() {
         document.nodes.push(node);
     }
-
-    assert!(matches!(
-        validate_envelope(&document, SOURCE),
-        Err(EnvelopeFinding::DuplicateNodeId { .. })
-    ));
 }
 
-#[rstest]
-fn duplicate_region_ids_are_reported() {
-    let mut document = valid_document();
+fn clone_first_region(document: &mut IrDocument) {
     if let Some(region) = document.regions.first().cloned() {
         document.regions.push(region);
     }
-
-    assert!(matches!(
-        validate_envelope(&document, SOURCE),
-        Err(EnvelopeFinding::DuplicateRegionId { .. })
-    ));
 }
 
-#[rstest]
-fn duplicate_tree_ids_are_reported() {
-    let mut document = valid_document();
+fn clone_first_tree(document: &mut IrDocument) {
     if let Some(tree) = document.trees.first().cloned() {
         document.trees.push(tree);
     }
-
-    assert!(matches!(
-        validate_envelope(&document, SOURCE),
-        Err(EnvelopeFinding::DuplicateTreeId { .. })
-    ));
 }
 
-#[rstest]
-fn a_node_naming_an_undeclared_tree_is_reported() {
-    let mut document = valid_document();
+fn point_node_at_missing_tree(document: &mut IrDocument) {
     if let Some(node) = document.nodes.get_mut(1) {
         node.tree = "missing".to_owned();
     }
-
-    assert!(matches!(
-        validate_envelope(&document, SOURCE),
-        Err(EnvelopeFinding::NodeTreeUnresolved { .. })
-    ));
 }
 
-#[rstest]
-fn a_tree_root_that_does_not_resolve_is_reported() {
-    let mut document = valid_document();
+fn point_tree_at_missing_root(document: &mut IrDocument) {
     if let Some(tree) = document.trees.first_mut() {
         tree.root = "missing".to_owned();
     }
-
-    assert!(matches!(
-        validate_envelope(&document, SOURCE),
-        Err(EnvelopeFinding::TreeRootUnresolved { .. })
-    ));
 }
 
-#[rstest]
-fn a_root_node_with_a_parent_is_reported() {
-    let mut document = valid_document();
+fn give_root_a_parent(document: &mut IrDocument) {
     if let Some(root) = document.nodes.first_mut() {
         root.parent = Some("n1".to_owned());
     }
-
-    assert!(matches!(
-        validate_envelope(&document, SOURCE),
-        Err(EnvelopeFinding::RootNodeHasParent { .. })
-    ));
 }
 
-#[rstest]
-fn a_one_sided_parent_link_is_reported() {
-    let mut document = valid_document();
+fn clear_parent_children(document: &mut IrDocument) {
     if let Some(parent) = document.nodes.first_mut() {
         parent.children.clear();
     }
-
-    assert!(matches!(
-        validate_envelope(&document, SOURCE),
-        Err(EnvelopeFinding::ParentChildAsymmetry { .. })
-    ));
 }
 
-#[rstest]
-fn a_one_sided_child_link_is_reported() {
-    let mut document = valid_document();
+fn clear_child_parent(document: &mut IrDocument) {
     if let Some(child) = document.nodes.get_mut(1) {
         child.parent = None;
     }
-
-    assert!(matches!(
-        validate_envelope(&document, SOURCE),
-        Err(EnvelopeFinding::ChildParentAsymmetry { .. })
-    ));
 }
 
-#[rstest]
-fn a_region_with_a_foreign_syntax_is_reported() {
-    let mut document = valid_document();
+fn give_region_foreign_syntax(document: &mut IrDocument) {
     if let Some(region) = document.regions.first_mut() {
         region.syntax = "python".to_owned();
     }
-
-    assert!(matches!(
-        validate_envelope(&document, SOURCE),
-        Err(EnvelopeFinding::RegionSyntaxMismatch { .. })
-    ));
 }
 
-#[rstest]
-fn a_tree_with_a_foreign_syntax_is_reported() {
-    let mut document = valid_document();
+fn give_tree_foreign_syntax(document: &mut IrDocument) {
     if let Some(tree) = document.trees.first_mut() {
         tree.syntax = "python".to_owned();
     }
-
-    assert!(matches!(
-        validate_envelope(&document, SOURCE),
-        Err(EnvelopeFinding::TreeSyntaxMismatch { .. })
-    ));
 }
 
-#[rstest]
-fn drifted_region_text_is_reported() {
-    let mut document = valid_document();
+fn drift_region_text(document: &mut IrDocument) {
     if let Some(region) = document.regions.first_mut() {
         region.text.push_str(" drift");
     }
-
-    assert!(matches!(
-        validate_envelope(&document, SOURCE),
-        Err(EnvelopeFinding::RegionTextMismatch { .. })
-    ));
 }
 
-#[rstest]
-fn a_segment_with_no_origin_is_reported() {
-    let mut document = valid_document();
-    if let Some(segment) = document
-        .regions
-        .first_mut()
-        .and_then(|region| region.segments.first_mut())
-    {
+fn strip_segment_source(document: &mut IrDocument) {
+    if let Some(segment) = first_segment(document) {
         segment.source = None;
     }
-
-    assert!(matches!(
-        validate_envelope(&document, SOURCE),
-        Err(EnvelopeFinding::SegmentOriginInvalid { .. })
-    ));
 }
 
-#[rstest]
-fn a_segment_claiming_both_origins_is_reported() {
-    let mut document = valid_document();
-    if let Some(segment) = document
-        .regions
-        .first_mut()
-        .and_then(|region| region.segments.first_mut())
-    {
+fn add_segment_synthetic(document: &mut IrDocument) {
+    if let Some(segment) = first_segment(document) {
         segment.synthetic = Some(SyntheticReason::DecodedText.as_str().to_owned());
     }
-
-    assert!(matches!(
-        validate_envelope(&document, SOURCE),
-        Err(EnvelopeFinding::SegmentOriginInvalid { .. })
-    ));
 }
 
-#[rstest]
-fn a_source_span_that_does_not_slice_to_its_text_is_reported() {
-    let mut document = valid_document();
-    if let Some(segment) = document
+fn mangle_segment_span(document: &mut IrDocument) {
+    if let Some(segment) = first_segment(document) {
+        segment.source = SourceSpan::new(0, segment.text.len());
+    }
+}
+
+fn first_segment(document: &mut IrDocument) -> Option<&mut IrSegment> {
+    document
         .regions
         .first_mut()
         .and_then(|region| region.segments.first_mut())
-    {
-        segment.source = SourceSpan::new(0, segment.text.len());
-    }
-
-    assert!(matches!(
-        validate_envelope(&document, SOURCE),
-        Err(EnvelopeFinding::SegmentSourceMismatch { .. })
-    ));
 }
 
-#[rstest]
-fn an_empty_origin_node_list_is_reported() {
-    let mut document = valid_document();
+fn empty_origin_nodes(document: &mut IrDocument) {
     if let Some(region) = document.regions.first_mut() {
         region.origin_nodes.clear();
     }
-
-    assert!(matches!(
-        validate_envelope(&document, SOURCE),
-        Err(EnvelopeFinding::OriginNodeInvalid { origin: None, .. })
-    ));
 }
 
-#[rstest]
-fn an_unknown_origin_node_is_reported() {
-    let mut document = valid_document();
+fn unknown_origin_node(document: &mut IrDocument) {
     if let Some(region) = document.regions.first_mut() {
         region.origin_nodes = vec!["missing".to_owned()];
     }
-
-    assert!(matches!(
-        validate_envelope(&document, SOURCE),
-        Err(EnvelopeFinding::OriginNodeInvalid {
-            origin: Some(_),
-            ..
-        })
-    ));
 }
 
-#[rstest]
-fn an_unresolved_parent_region_is_reported() {
-    let mut document = valid_document();
+fn missing_parent_region(document: &mut IrDocument) {
     if let Some(region) = document.regions.first_mut() {
         region.parent_region = Some("missing".to_owned());
     }
+}
 
-    assert!(matches!(
-        validate_envelope(&document, SOURCE),
-        Err(EnvelopeFinding::ParentRegionUnresolved { .. })
-    ));
+#[rstest]
+#[case::content_hash(set_bad_content_hash, "content-hash-mismatch")]
+#[case::line_index(push_line_index, "line-index-mismatch")]
+#[case::duplicate_node(clone_first_node, "duplicate-node-id")]
+#[case::duplicate_region(clone_first_region, "duplicate-region-id")]
+#[case::duplicate_tree(clone_first_tree, "duplicate-tree-id")]
+#[case::node_tree(point_node_at_missing_tree, "node-tree-unresolved")]
+#[case::tree_root(point_tree_at_missing_root, "tree-root-unresolved")]
+#[case::root_parent(give_root_a_parent, "root-node-has-parent")]
+#[case::parent_link(clear_parent_children, "parent-child-asymmetry")]
+#[case::child_link(clear_child_parent, "child-parent-asymmetry")]
+#[case::region_syntax(give_region_foreign_syntax, "region-syntax-mismatch")]
+#[case::tree_syntax(give_tree_foreign_syntax, "tree-syntax-mismatch")]
+#[case::region_text(drift_region_text, "region-text-mismatch")]
+#[case::segment_no_origin(strip_segment_source, "segment-origin-invalid")]
+#[case::segment_both_origins(add_segment_synthetic, "segment-origin-invalid")]
+#[case::segment_span(mangle_segment_span, "segment-source-mismatch")]
+#[case::origin_empty(empty_origin_nodes, "origin-node-invalid")]
+#[case::origin_unknown(unknown_origin_node, "origin-node-invalid")]
+#[case::parent_region(missing_parent_region, "parent-region-unresolved")]
+fn a_single_break_is_reported_as_its_finding(
+    #[case] mutation: Mutation,
+    #[case] expected_variant: &str,
+) {
+    assert_eq!(
+        finding_after(mutation),
+        expected_variant,
+        "each mutation must surface the finding kind it breaks"
+    );
 }
 
 #[rstest]
@@ -357,7 +270,11 @@ fn source_formats_round_trip_through_stable_spellings() {
 
     assert_eq!(spellings, vec!["markdown", "python", "rust"]);
     for format in SourceFormat::ALL {
-        assert_eq!(SourceFormat::try_from(format.as_str()), Ok(*format));
+        assert_eq!(
+            SourceFormat::try_from(format.as_str()),
+            Ok(*format),
+            "every format must round-trip through its stable spelling"
+        );
     }
 }
 
@@ -367,7 +284,11 @@ fn an_unknown_source_format_is_rejected() {
         panic!("an unknown format should be rejected");
     };
 
-    assert_eq!(error.value(), "scratch");
+    assert_eq!(
+        error.value(),
+        "scratch",
+        "the rejected spelling must be preserved for echoing back"
+    );
 }
 
 #[rstest]
@@ -381,7 +302,11 @@ fn document_metadata_exposes_its_source_format(
 ) {
     let metadata = DocumentMetadata::new(syntax, None, None, "");
 
-    assert_eq!(metadata.source_format(), expected);
+    assert_eq!(
+        metadata.source_format(),
+        expected,
+        "metadata must expose the source format for {syntax:?}"
+    );
 }
 
 #[rstest]
@@ -391,6 +316,13 @@ fn document_metadata_exposes_its_source_format(
 #[case("0.9.0", false)]
 #[case("2.0.0", false)]
 #[case("current", false)]
+#[case::one_part("1", false)]
+#[case::non_numeric_minor("1.x.0", false)]
+#[case::too_many_parts("1.2.3.4", false)]
 fn schema_version_compatibility_is_major_scoped(#[case] version: &str, #[case] expected: bool) {
-    assert_eq!(crate::is_compatible_schema_version(version), expected);
+    assert_eq!(
+        crate::is_compatible_schema_version(version),
+        expected,
+        "compatibility for schema version {version:?} must be major-scoped"
+    );
 }

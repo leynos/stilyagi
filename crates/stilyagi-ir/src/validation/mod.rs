@@ -173,6 +173,49 @@ pub enum EnvelopeFinding {
     },
 }
 
+impl EnvelopeFinding {
+    /// Return the stable kebab-case kind for this finding.
+    ///
+    /// Adapters and tests use this as a machine-readable identity that does
+    /// not depend on the human-readable detail string.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use stilyagi_ir::validation::EnvelopeFinding;
+    ///
+    /// let finding = EnvelopeFinding::DuplicateNodeId {
+    ///     id: "n1".to_owned(),
+    /// };
+    /// assert_eq!(finding.kind(), "duplicate-node-id");
+    /// ```
+    #[must_use]
+    pub const fn kind(&self) -> &'static str {
+        match self {
+            Self::ContentHashMismatch { .. } => "content-hash-mismatch",
+            Self::LineIndexMismatch { .. } => "line-index-mismatch",
+            Self::DuplicateNodeId { .. } => "duplicate-node-id",
+            Self::DuplicateRegionId { .. } => "duplicate-region-id",
+            Self::DuplicateTreeId { .. } => "duplicate-tree-id",
+            Self::NodeTreeUnresolved { .. } => "node-tree-unresolved",
+            Self::TreeRootUnresolved { .. } => "tree-root-unresolved",
+            Self::RootNodeHasParent { .. } => "root-node-has-parent",
+            Self::ParentChildAsymmetry { .. } => "parent-child-asymmetry",
+            Self::ChildParentAsymmetry { .. } => "child-parent-asymmetry",
+            Self::NodeTreeMismatch { .. } => "node-tree-mismatch",
+            Self::RegionTextMismatch { .. } => "region-text-mismatch",
+            Self::SegmentOriginInvalid { .. } => "segment-origin-invalid",
+            Self::SegmentSourceMismatch { .. } => "segment-source-mismatch",
+            Self::OriginNodeInvalid { .. } => "origin-node-invalid",
+            Self::ParentRegionUnresolved { .. } => "parent-region-unresolved",
+            Self::RegionSyntaxMismatch { .. } => "region-syntax-mismatch",
+            Self::TreeSyntaxMismatch { .. } => "tree-syntax-mismatch",
+            Self::SuppressionOriginUnresolved { .. } => "suppression-origin-unresolved",
+            Self::SuppressionSpanInvalid { .. } => "suppression-span-invalid",
+        }
+    }
+}
+
 impl fmt::Display for EnvelopeFinding {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         // The arm list is exhaustive, so adding a variant fails to compile

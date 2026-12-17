@@ -50,6 +50,10 @@ impl ExtractSyntax {
     /// future second Python or Rust extractor must extend this mapping
     /// deliberately rather than inherit a guess.
     ///
+    /// # Returns
+    ///
+    /// The [`SourceFormat`] this extractor reads.
+    ///
     /// # Examples
     ///
     /// ```
@@ -58,7 +62,8 @@ impl ExtractSyntax {
     ///
     /// assert_eq!(
     ///     ExtractSyntax::PythonDocstring.source_format(),
-    ///     SourceFormat::Python
+    ///     SourceFormat::Python,
+    ///     "the Python docstring extractor reads Python source",
     /// );
     /// ```
     #[must_use]
@@ -72,11 +77,20 @@ impl ExtractSyntax {
 
     /// Return the extractor that consumes `format`, when there is exactly one.
     ///
+    /// # Parameters
+    ///
+    /// - `format`: the source format read from an IR document's metadata.
+    ///
+    /// # Returns
+    ///
+    /// The single [`ExtractSyntax`] that reads `format`.
+    ///
     /// # Errors
     ///
     /// Returns [`IrHydrationError::AmbiguousFormat`] when several extractors
     /// could consume the same source format, because choosing one silently
-    /// would misattribute the hydrated document.
+    /// would misattribute the hydrated document. Returns
+    /// [`IrHydrationError::UnknownSyntax`] when no extractor reads `format`.
     ///
     /// # Examples
     ///
@@ -87,6 +101,7 @@ impl ExtractSyntax {
     /// assert_eq!(
     ///     ExtractSyntax::for_format(SourceFormat::Rust),
     ///     Ok(ExtractSyntax::RustDocComment),
+    ///     "Rust source is read by the Rust doc-comment extractor",
     /// );
     /// ```
     pub fn for_format(format: SourceFormat) -> Result<Self, IrHydrationError> {
@@ -342,7 +357,11 @@ pub fn extract_document_with_source_identity(
 ///     .expect("expected canonical IR JSON");
 /// let restored = hydrate_ir_json(&ir_json).expect("expected IR hydration");
 ///
-/// assert_eq!(restored.ir(), extracted.ir());
+/// assert_eq!(
+///     restored.ir(),
+///     extracted.ir(),
+///     "hydration must restore the identical IR",
+/// );
 /// ```
 pub fn hydrate_ir_json(json: &str) -> Result<ExtractDocument, IrHydrationError> {
     let ir = IrDocument::from_json(json)

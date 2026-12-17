@@ -17,7 +17,7 @@ Roadmap item: none directly; this plan discharges
 
 `IrDocument` is Stilyagi's versioned contract between the Rust extraction
 frontend and the Python analysis engine
-([RFC 0001](rfcs/rfc-0001-stilyagi-intermediate-representation.md) §4). PR
+([RFC 0001](../rfcs/rfc-0001-stilyagi-intermediate-representation.md) §4). PR
 [#15](https://github.com/leynos/stilyagi/pull/15) deliberately shipped a
 Markdown-first 2.1.1 slice: the envelope shape, the canonical JSON, and the
 region/segment model were all exercised by exactly one producer. Three more
@@ -585,13 +585,13 @@ Upstream artefacts inspected at `7aeb6106`:
   rfcs/rfc-0001-stilyagi-intermediate-representation.md), Status `Proposed`,
   created 2026-04-14. §4 (envelope and `syntax` meaning), §5 (trees and nodes),
   §6 (regions), §7 (region invariants), §9 (serialization and compatibility).
-- [Stilyagi design](docs/stilyagi-design.md) §7.1 (intermediate
+- [Stilyagi design](../stilyagi-design.md) §7.1 (intermediate
   representation), which records the Markdown-first implementation note.
-- [ADR 0005](docs/adrs/adr-0005-scope-markdown-region-vocabulary.md)
+- [ADR 0005](../adrs/adr-0005-scope-markdown-region-vocabulary.md)
   (Markdown region vocabulary),
-  [ADR 0006](docs/adrs/adr-0006-adopt-docstring-owner-metadata.md) (Python
+  [ADR 0006](../adrs/adr-0006-adopt-docstring-owner-metadata.md) (Python
   owner metadata),
-  [ADR 0007](docs/adrs/adr-0007-adopt-rust-documentation-comment-owner-metadata.md)
+  [ADR 0007](../adrs/adr-0007-adopt-rust-documentation-comment-owner-metadata.md)
   (Rust owner metadata).
 - Issue [#25](https://github.com/leynos/stilyagi/issues/25) and PR
   [#15](https://github.com/leynos/stilyagi/pull/15).
@@ -879,7 +879,7 @@ decided.
 Work:
 
 1. Change `region_view` to take the document's format as its fallback and
-   `project` to pass `document.syntax.value`; add a test that a region omitting
+   `project` to pass `document.syntax.source_format`; add a test that a region omitting
    `syntax` in a Python document projects as `python`, not `markdown`.
 2. Write `docs/adrs/adr-0017-generalize-the-ir-envelope.md` recording D1–D5.
 3. Update `docs/stilyagi-design.md` §7.1, `docs/developers-guide.md` (the IR

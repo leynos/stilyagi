@@ -111,7 +111,8 @@ mod tests {
         );
         assert_eq!(
             document.errors.first().map(|error| error.code.as_str()),
-            Some("rust-envelope-invalid")
+            Some("rust-envelope-invalid"),
+            "an unresolved suppression origin must produce rust-envelope-invalid"
         );
     }
 }

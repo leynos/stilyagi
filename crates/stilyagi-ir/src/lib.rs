@@ -54,19 +54,51 @@ pub const SCHEMA_VERSION: &str = "1.2.0";
 /// RFC 0001 §9 requires consumers to reject an unknown *major* version and to
 /// accept a document whose major matches, because optional fields are added
 /// in minor versions and unknown fields are ignored within a major. A version
-/// that does not parse as three numeric components is treated as incompatible
-/// rather than guessed at.
+/// that is not exactly three numeric components is treated as incompatible
+/// rather than guessed at, so `"1"`, `"1.2.3.4"`, and `"1.invalid"` are all
+/// rejected.
+///
+/// # Parameters
+///
+/// - `candidate`: the schema version string read from a document.
+///
+/// # Returns
+///
+/// `true` when `candidate` has the reader's major version, otherwise `false`.
 ///
 /// # Examples
 ///
 /// ```
 /// use stilyagi_ir::is_compatible_schema_version;
 ///
-/// assert!(is_compatible_schema_version("1.0.0"));
-/// assert!(is_compatible_schema_version("1.9.3"));
-/// assert!(!is_compatible_schema_version("0.9.0"));
-/// assert!(!is_compatible_schema_version("2.0.0"));
-/// assert!(!is_compatible_schema_version("current"));
+/// assert!(
+///     is_compatible_schema_version("1.0.0"),
+///     "same major 1 is compatible"
+/// );
+/// assert!(
+///     is_compatible_schema_version("1.9.3"),
+///     "same major 1 is compatible"
+/// );
+/// assert!(
+///     !is_compatible_schema_version("0.9.0"),
+///     "major 0 is incompatible"
+/// );
+/// assert!(
+///     !is_compatible_schema_version("2.0.0"),
+///     "major 2 is incompatible"
+/// );
+/// assert!(
+///     !is_compatible_schema_version("current"),
+///     "a non-version is rejected"
+/// );
+/// assert!(
+///     !is_compatible_schema_version("1"),
+///     "a one-part version is rejected"
+/// );
+/// assert!(
+///     !is_compatible_schema_version("1.invalid"),
+///     "a non-numeric component is rejected"
+/// );
 /// ```
 #[must_use]
 pub fn is_compatible_schema_version(candidate: &str) -> bool {
@@ -75,8 +107,20 @@ pub fn is_compatible_schema_version(candidate: &str) -> bool {
     matches!((reader_major, candidate_major), (Some(reader), Some(other)) if reader == other)
 }
 
-/// Return the leading numeric component of a dotted version, if any.
-fn major_of(version: &str) -> Option<u64> { version.split('.').next()?.parse().ok() }
+/// Return the major component of a `major.minor.patch` version string.
+///
+/// Returns `None` unless `version` has exactly three dot-separated numeric
+/// components, so a malformed version never compares equal to a real major.
+fn major_of(version: &str) -> Option<u64> {
+    let mut parts = version.split('.');
+    let major = parts.next()?.parse().ok()?;
+    parts.next()?.parse::<u64>().ok()?;
+    parts.next()?.parse::<u64>().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some(major)
+}
 
 /// Marker type for the future IR crate boundary.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]

@@ -141,7 +141,10 @@ fn empty_document_uses_line_index_and_content_hash() {
         source,
     );
 
-    assert_eq!(document.schema_version, "1.2.0");
+    assert_eq!(
+        document.schema_version, "1.2.0",
+        "an empty document must carry the current schema version"
+    );
     assert_eq!(document.line_index, vec![0, 8, 12]);
     assert!(document.document.content_hash.starts_with("sha256:"));
 }
