@@ -501,7 +501,31 @@ informs the budgets below. No comparable plan shows repeated budget increases.
 
 ## Outcomes & retrospective
 
-To be completed at each milestone.
+Delivered: canonical IR records caller-supplied `path` and `uri` verbatim
+across the Rust extractor, the PyO3 bridge and the Python engine; the CLI
+passes the reported name for files and named streams and records an unnamed
+stream as anonymous; `fix` write authority is unchanged. Identity remains
+outside the content hash and IR schema `1.1.0` is unchanged. The final round of
+CodeRabbit reviews ended with zero findings.
+
+Lessons:
+
+- Most of issue 23 was already implemented on `main`; checking the code and
+  history before editing avoided redoing it and corrected the issue's stale
+  `<memory>` premise in the PR description.
+- The local-looking predicate fix had to live on the input record, because
+  every check run passes through the cache service and its fresh-extraction
+  branch read `reported_identity`. Tracing the live path rather than the
+  immediate call site found the defect recorded as D3a.
+- Comparing a reported name against a sentinel spelling is fragile even when
+  the case is unreachable today; recording whether a name was supplied as a
+  flag removed the ambiguity (D8).
+- Hosted CI, not this host's compile queue, is the authority for nextest
+  budgets. The local `snapshot_update_e2e` timeouts were contention, and the
+  exactly-one-override contract `main` now enforces showed the temporary
+  override was both disallowed and unnecessary (D7).
+- A log written under `target/` is not durable on this host either; final-state
+  gate evidence is taken from hosted CI, whose logs persist.
 
 ## Context and orientation
 
@@ -788,5 +812,7 @@ change rewrites tracked snapshots, so a bad snapshot edit is repaired with
 
 ## Revision note
 
-Initial draft. States the discovered baseline (most of the Rust work already
-merged), the narrowed remaining gaps, and the four milestones that close them.
+Initial draft: the discovered baseline (most of the Rust work already merged),
+the narrowed remaining gaps, and the four milestones that close them. Revised
+through implementation to record the rebase onto `main`, the reversal of D7, D8
+and the observations of the first two CodeRabbit rounds.
