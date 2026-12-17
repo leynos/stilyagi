@@ -50,7 +50,7 @@ pub(crate) const IR_SUPPRESSION_SOURCE_MISMATCH: &str = "ir-suppression-source-m
 
 /// Every rule identifier the Markdown producer can emit.
 ///
-/// The parameterised tests iterate this list, so adding an identifier without
+/// The parameterized tests iterate this list, so adding an identifier without
 /// a phase mapping fails the suite rather than silently classifying as
 /// [`MarkdownIrPhase::Other`] in production metrics.
 pub(crate) const ALL: [&str; 14] = [

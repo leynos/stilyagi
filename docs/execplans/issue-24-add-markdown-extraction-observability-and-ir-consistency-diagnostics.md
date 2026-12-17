@@ -211,8 +211,8 @@ force the directory-module decision.
 
 ## Outcomes & retrospective
 
-Pending. To be completed at `EP-M4`, reconciling the deliveries against issue
-#24, the coding plan, and the 2.1.1 ExecPlan.
+Pending. To be completed at `EP-M4`, reconciling the deliveries against the
+issue, the coding plan, and the 2.1.1 ExecPlan.
 
 ## Context and orientation
 
