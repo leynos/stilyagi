@@ -20,11 +20,13 @@ const SPAN: SourceSpan = SourceSpan {
 /// One instance of every finding, paired with its kind and rendered text.
 ///
 /// The variants are split by family so each builder stays inside the
-/// function-length limit; together the three lists are the vocabulary.
+/// function-length limit; together the lists are the vocabulary.
 fn every_finding() -> Vec<(EnvelopeFinding, &'static str, &'static str)> {
     let mut findings = metadata_findings();
     findings.extend(graph_findings());
     findings.extend(region_findings());
+    findings.extend(syntax_findings());
+    findings.extend(suppression_findings());
     findings
 }
 
@@ -144,7 +146,7 @@ fn graph_findings() -> Vec<(EnvelopeFinding, &'static str, &'static str)> {
 
 /// One row per region and segment finding.
 fn region_findings() -> Vec<(EnvelopeFinding, &'static str, &'static str)> {
-    let mut findings = vec![
+    vec![
         (
             EnvelopeFinding::RegionTextMismatch {
                 region: "r1".to_owned(),
@@ -174,6 +176,14 @@ fn region_findings() -> Vec<(EnvelopeFinding, &'static str, &'static str)> {
             ),
         ),
         (
+            EnvelopeFinding::SegmentNodeUnresolved {
+                region: "r1".to_owned(),
+                node: "n9".to_owned(),
+            },
+            "segment-node-unresolved",
+            "region id=r1 segment names unknown node n9",
+        ),
+        (
             EnvelopeFinding::OriginNodeInvalid {
                 region: "r1".to_owned(),
                 origin: None,
@@ -189,6 +199,12 @@ fn region_findings() -> Vec<(EnvelopeFinding, &'static str, &'static str)> {
             "parent-region-unresolved",
             "region id=r1 parent_region=r0 does not resolve",
         ),
+    ]
+}
+
+/// One row per region- and tree-syntax finding.
+fn syntax_findings() -> Vec<(EnvelopeFinding, &'static str, &'static str)> {
+    vec![
         (
             EnvelopeFinding::RegionSyntaxMismatch {
                 region: "r1".to_owned(),
@@ -207,9 +223,7 @@ fn region_findings() -> Vec<(EnvelopeFinding, &'static str, &'static str)> {
             "tree-syntax-mismatch",
             "tree id=t1 syntax mismatch expected=markdown actual=python",
         ),
-    ];
-    findings.extend(suppression_findings());
-    findings
+    ]
 }
 
 /// One row per suppression finding.
@@ -260,6 +274,7 @@ const fn assert_exhaustive(finding: &EnvelopeFinding) {
         | EnvelopeFinding::RegionTextMismatch { .. }
         | EnvelopeFinding::SegmentOriginInvalid { .. }
         | EnvelopeFinding::SegmentSourceMismatch { .. }
+        | EnvelopeFinding::SegmentNodeUnresolved { .. }
         | EnvelopeFinding::OriginNodeInvalid { .. }
         | EnvelopeFinding::ParentRegionUnresolved { .. }
         | EnvelopeFinding::RegionSyntaxMismatch { .. }

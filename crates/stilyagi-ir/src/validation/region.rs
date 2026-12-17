@@ -21,6 +21,7 @@ pub(super) fn render(finding: &EnvelopeFinding, formatter: &mut fmt::Formatter<'
         | EnvelopeFinding::RegionSyntaxMismatch { .. } => render_link(finding, formatter),
         EnvelopeFinding::SegmentOriginInvalid { .. }
         | EnvelopeFinding::SegmentSourceMismatch { .. }
+        | EnvelopeFinding::SegmentNodeUnresolved { .. }
         | EnvelopeFinding::OriginNodeInvalid { .. } => render_segment(finding, formatter),
         EnvelopeFinding::TreeSyntaxMismatch { .. } => render_tree(finding, formatter),
         EnvelopeFinding::SuppressionOriginUnresolved { .. }
@@ -73,6 +74,10 @@ fn render_segment(finding: &EnvelopeFinding, formatter: &mut fmt::Formatter<'_>)
             formatter,
             "source segment mismatch region id={region} segment_text_bytes={} span={span:?}",
             text.len()
+        ),
+        EnvelopeFinding::SegmentNodeUnresolved { region, node } => write!(
+            formatter,
+            "region id={region} segment names unknown node {node}"
         ),
         EnvelopeFinding::OriginNodeInvalid { region, origin } => match origin {
             Some(node) => write!(
@@ -174,13 +179,23 @@ fn validate_region(
             region: region.id.clone(),
         });
     }
-    validate_segments(region, source)?;
+    validate_segments(region, source, refs)?;
     validate_origin_nodes(region, refs)?;
     validate_parent_region(region, refs)
 }
 
-/// Check that each segment has exactly one origin and a truthful source span.
-fn validate_segments(region: &IrRegion, source: &str) -> Result<(), EnvelopeFinding> {
+/// Check that each segment has one origin, a truthful span, and a known node.
+///
+/// A source-backed segment carries both a span and the node that produced it.
+/// The node is a separate reference from the region-level `origin_nodes`, so a
+/// document can name a node here that no longer exists — for example after a
+/// hand-edited or partially migrated canonical JSON — and the region check would
+/// not catch it.
+fn validate_segments(
+    region: &IrRegion,
+    source: &str,
+    refs: &RegionRefs<'_>,
+) -> Result<(), EnvelopeFinding> {
     for segment in &region.segments {
         if segment.source.is_some() == segment.synthetic.is_some() {
             return Err(EnvelopeFinding::SegmentOriginInvalid {
@@ -198,6 +213,14 @@ fn validate_segments(region: &IrRegion, source: &str) -> Result<(), EnvelopeFind
                 region: region.id.clone(),
                 text: segment.text.clone(),
                 span,
+            });
+        }
+        if let Some(node) = &segment.node
+            && !refs.node_ids.contains(node.as_str())
+        {
+            return Err(EnvelopeFinding::SegmentNodeUnresolved {
+                region: region.id.clone(),
+                node: node.clone(),
             });
         }
     }

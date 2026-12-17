@@ -52,6 +52,7 @@ fn describe(finding: EnvelopeFinding) -> (&'static str, String) {
         | EnvelopeFinding::NodeSpanInvalid { .. } => describe_graph(finding),
         EnvelopeFinding::SegmentOriginInvalid { .. }
         | EnvelopeFinding::SegmentSourceMismatch { .. }
+        | EnvelopeFinding::SegmentNodeUnresolved { .. }
         | EnvelopeFinding::OriginNodeInvalid { .. } => describe_segments(finding),
         EnvelopeFinding::RegionTextMismatch { .. }
         | EnvelopeFinding::ParentRegionUnresolved { .. }
@@ -155,6 +156,10 @@ fn describe_segments(finding: EnvelopeFinding) -> (&'static str, String) {
                 "source segment mismatch region id={region} segment_text_bytes={} span={span:?}",
                 text.len()
             ),
+        ),
+        EnvelopeFinding::SegmentNodeUnresolved { region, node } => (
+            "ir-segment-node-unresolved",
+            format!("region id={region} segment names unknown node {node}"),
         ),
         EnvelopeFinding::OriginNodeInvalid { region, origin } => (
             "ir-origin-nodes-invalid",

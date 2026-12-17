@@ -138,6 +138,13 @@ pub enum EnvelopeFinding {
         /// Span the segment claims.
         span: SourceSpan,
     },
+    /// A source-backed segment names a structural node the document lacks.
+    SegmentNodeUnresolved {
+        /// Region that owns the segment.
+        region: String,
+        /// Node identifier the segment records.
+        node: String,
+    },
     /// A region has no origin node, or names one the document lacks.
     OriginNodeInvalid {
         /// Region whose origin nodes are unusable.
@@ -231,6 +238,7 @@ impl EnvelopeFinding {
             Self::RegionTextMismatch { .. } => "region-text-mismatch",
             Self::SegmentOriginInvalid { .. } => "segment-origin-invalid",
             Self::SegmentSourceMismatch { .. } => "segment-source-mismatch",
+            Self::SegmentNodeUnresolved { .. } => "segment-node-unresolved",
             Self::OriginNodeInvalid { .. } => "origin-node-invalid",
             Self::ParentRegionUnresolved { .. } => "parent-region-unresolved",
             Self::RegionSyntaxMismatch { .. } => "region-syntax-mismatch",
@@ -264,6 +272,7 @@ impl fmt::Display for EnvelopeFinding {
             Self::RegionTextMismatch { .. }
             | Self::SegmentOriginInvalid { .. }
             | Self::SegmentSourceMismatch { .. }
+            | Self::SegmentNodeUnresolved { .. }
             | Self::OriginNodeInvalid { .. }
             | Self::ParentRegionUnresolved { .. }
             | Self::RegionSyntaxMismatch { .. }

@@ -87,6 +87,7 @@ compare like with like, though the guard itself stays in place (D6).
 Defect B — a same-major canonical document is rejected:
 
 ```python
+>>> import json
 >>> payload = json.loads(extracted.canonical_json)
 >>> payload["schema_version"] = "1.0.0"       # same major, additive-field difference only
 >>> engine.hydrate_ir_json(json.dumps(payload))
@@ -366,6 +367,26 @@ the ~700-line working estimate.
       assertions converted to `assert_with_context`; ADR 0016's rule-id count
       corrected from nine to eleven and its new ids listed; and RFC 0001's
       amendment narrowed to the §7 invariants the validator can check.
+- [x] (2026-12-17) CodeRabbit pass 11 raised two findings, both fixed:
+      `failure_after` in the Markdown rendering test now returns its `Result`
+      instead of calling `.expect()` inside a setup helper, and
+      `_request_source_format`'s docstring is one line with the rationale in a
+      comment. Re-running Clippy then caught two of my own mistakes in the pass
+      10 fixes — a `map(...).unwrap_or_default()` (now a `let-else`) and a
+      redundant closure over a shadowed binding (now the function directly).
+      Both `cargo clippy --all-targets --all-features -D warnings` and
+      `whitaker --all` are `REAL_EXIT=0` across the changed crates.
+- [x] (2026-12-17) CodeRabbit pass 12 raised two findings, both fixed. The
+      material one: `validate_segments` never checked a source segment's `node`
+      against the document, so a canonical JSON that named a deleted node there
+      still validated. The shared validator now reports
+      `segment-node-unresolved`, the Markdown adapter renders it as
+      `ir-segment-node-unresolved`, and the IR and Markdown tables each gain a
+      case. The check is safe for real producers: the Markdown segment node is
+      the region's own origin id and the tree-sitter producers set it from the
+      node they just created, which the tree-sitter, extract, and IR suites all
+      confirm by passing. The second finding — a missing `import json` in the
+      defect-B reproducer — is fixed.
 - [x] (2026-12-17) Clippy's `too-many-lines-threshold = 70` rejected the
       186-line vocabulary table; splitting it by family
       (`metadata_/graph_/region_/suppression_findings`) brings every builder
@@ -780,8 +801,9 @@ diagnostic.
   and each parent's `children` contains it.
 - `INV-region`: for every region, `segments` reconstruct `text` contiguously;
   each segment sets exactly one of `source`/`synthetic`; a source segment's
-  span slices exactly to its `text`; `origin_nodes` is non-empty and every id
-  resolves; `parent_region`, when present, resolves.
+  span slices exactly to its `text` and its `node`, when present, resolves;
+  `origin_nodes` is non-empty and every id resolves; `parent_region`, when
+  present, resolves.
 - `INV-suppression`: every `origin` resolves to a node id and every span is in
   bounds on a character boundary (already implemented by
   `validate_suppressions`).

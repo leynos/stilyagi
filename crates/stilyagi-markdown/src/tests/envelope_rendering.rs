@@ -112,6 +112,16 @@ fn give_tree_foreign_syntax(document: &mut IrDocument) {
     }
 }
 
+fn point_first_segment_at_missing_node(document: &mut IrDocument) {
+    if let Some(segment) = document
+        .regions
+        .first_mut()
+        .and_then(|region| region.segments.first_mut())
+    {
+        segment.node = Some("missing-node".to_owned());
+    }
+}
+
 fn add_unresolved_suppression(document: &mut IrDocument) {
     document.suppressions.push(IrSuppression {
         id: "s0".to_owned(),
@@ -177,6 +187,11 @@ fn add_unresolved_suppression(document: &mut IrDocument) {
     give_tree_foreign_syntax,
     "ir-tree-syntax-mismatch",
     &["syntax mismatch expected=markdown actual=python"]
+)]
+#[case::segment_node(
+    point_first_segment_at_missing_node,
+    "ir-segment-node-unresolved",
+    &["segment names unknown node missing-node"]
 )]
 #[case::suppression_origin(
     add_unresolved_suppression,

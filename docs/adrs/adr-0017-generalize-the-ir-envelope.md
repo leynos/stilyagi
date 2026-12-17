@@ -78,13 +78,13 @@ renders its own message: the Markdown adapter maps findings onto the eleven
 frozen `ir-*` rule ids listed above and reason fragments, and the tree-sitter
 producers record findings as recoverable `IrError`s. This keeps the domain free
 of any one adapter's vocabulary while removing the asymmetry that let release
-builds skip validation. The change adds eleven further `ir-*` ids for the
+builds skip validation. The change adds twelve further `ir-*` ids for the
 findings the shared validator can now report (`ir-duplicate-tree-id`,
 `ir-node-link-asymmetry`, `ir-node-span-invalid`, `ir-node-tree-mismatch`,
 `ir-node-tree-unresolved`, `ir-node-unreachable`, `ir-region-syntax-mismatch`,
-`ir-root-node-has-parent`, `ir-tree-root-unresolved`,
-`ir-tree-syntax-mismatch`, and the `ir-envelope-invalid` fallback); the
-original eleven are unchanged.
+`ir-root-node-has-parent`, `ir-segment-node-unresolved`,
+`ir-tree-root-unresolved`, `ir-tree-syntax-mismatch`, and the
+`ir-envelope-invalid` fallback); the original eleven are unchanged.
 
 `document.syntax` remains the source *format* (`markdown`, `python`, `rust`),
 as RFC 0001 §4 defines it. Extractor identity stays in `ExtractSyntax` and

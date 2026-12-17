@@ -221,6 +221,12 @@ fn mangle_segment_span(document: &mut IrDocument) {
     }
 }
 
+fn point_segment_at_missing_node(document: &mut IrDocument) {
+    if let Some(segment) = first_segment(document) {
+        segment.node = Some("missing".to_owned());
+    }
+}
+
 fn push_node_span_past_end(document: &mut IrDocument) {
     if let Some(node) = document.nodes.first_mut() {
         node.span = SourceSpan {
@@ -306,6 +312,7 @@ fn disconnected_cycle(document: &mut IrDocument) {
 #[case::segment_no_origin(strip_segment_source, "segment-origin-invalid")]
 #[case::segment_both_origins(add_segment_synthetic, "segment-origin-invalid")]
 #[case::segment_span(mangle_segment_span, "segment-source-mismatch")]
+#[case::segment_node(point_segment_at_missing_node, "segment-node-unresolved")]
 #[case::origin_empty(empty_origin_nodes, "origin-node-invalid")]
 #[case::origin_unknown(unknown_origin_node, "origin-node-invalid")]
 #[case::parent_region(missing_parent_region, "parent-region-unresolved")]
