@@ -462,6 +462,7 @@ separated from the extractor identity, and hydration is major-only per RFC
 0001 §9 with `SCHEMA_VERSION` at `1.2.0`.
 
 All three latent defects have named regression tests:
+
 - Defect A (non-Markdown hydration) is pinned by
   `crates/stilyagi-extract/tests/extract/hydration.rs`
   (`canonical_ir_from_every_producer_hydrates_back`) and
@@ -478,6 +479,7 @@ schema version"; the cache test's identity check would have rejected the
 envelope) and passes at the final tip.
 
 Lessons:
+
 - The `format!`-with-`concat!` implicit-capture trap and clippy's
   `shadow_reuse`/`option_if_let_else` each cost a full compile cycle under this
   host's queue; pre-empting them is worth it.
