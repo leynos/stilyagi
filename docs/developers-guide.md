@@ -4548,12 +4548,11 @@ Release together.
 If release packaging changes, this guide, the design document, and the relevant
 RFCs should be reviewed together so the documented contract remains accurate.
 
-## 12. Test timeouts: one tier of four
+## 12. Test timeout ordering
 
 Four independent timers can end a test run, and the canonical statement of how
 they must be ordered lives in the `generate-coverage` README in
-`leynos/shared-actions`.[^6] Before the nextest file was added exactly one of
-the four was set here.
+`leynos/shared-actions`.[^6]
 
 | Tier                     | What it bounds                     | Where it is set                                                                    | Current value                     |
 | ------------------------ | ---------------------------------- | ---------------------------------------------------------------------------------- | --------------------------------- |
@@ -4566,11 +4565,9 @@ _Table: the timers that can end a run, innermost first._
 
 ### What the watchdog does and does not cover
 
-The watchdog is the only inner bound. It kills the `cargo` invocation after
-4,080 s, so a hung test is caught, but by a timer that names `cargo` rather
-than the test. Nothing hung outside `cargo` was bounded at all before the job
-ceilings landed: those jobs declared no `timeout-minutes` and so inherited
-GitHub's six-hour default.
+Nextest identifies a hung test and terminates it after its allowance. The
+watchdog bounds the entire `cargo` invocation, including compilation before
+nextest starts. The job ceiling also covers work outside `cargo`.
 
 ### The two nextest tiers
 
@@ -4608,8 +4605,20 @@ budget, and that the profile default is unchanged;
 `tests/test_timeout_ordering_contract.py` holds the ordering against the
 68-minute watchdog and 100-minute job ceiling.
 
-[Issue 137](https://github.com/leynos/stilyagi/issues/137) recorded the
-measurements that a later pass needed to choose these values.
+The pinned coverage action passes no `--profile`, so coverage uses `default`.
+The empty `[profile.ci]` table lets `make test-ci` inherit the same per-test
+policy, trybuild override and whole-run budget. The ordering contract requires
+the file and reads `global-timeout` from `profile.default`.
+
+In seconds, `1500 < 3360` and `3360 + 5 + 60 + 600 = 4025 ≤ 4080`. After
+termination and a 600 s cold-build reserve, the watchdog has 55 s of slack.
+
+PR 181[^7] originally allowed 180 s per test, 600 s for each trybuild binary,
+18 minutes for nextest, 1,800 s for Cargo and 60 minutes for the job. That also
+left 55 s of slack (`600 < 1080` and `1080 + (5 + 60) + 600 = 1745 ≤ 1800`).
+The suggested 20-minute run would have exceeded that watchdog with the
+cold-build reserve (`1200 + 65 + 600 = 1865 s`). Even 20 minutes would now cut
+short a single trybuild test within its allowance.
 
 ### What the ceilings are sized against
 
@@ -4649,8 +4658,10 @@ outlived every timer above it run unattended. On the pull-request lane most of
 that gap is the linting and the Python suite, which run outside the coverage
 step and so outside the watchdog.
 
-None of those runs was genuinely cold. One run is the coldest seen so far, not
-a measurement of the cold case.
+Issue 137[^8] sampled ten successful runs per lane separately. The longest
+coverage steps were 273 s for smoke (run 33818072977[^9]) and 235 s for trunk
+(run 33999270470[^10]). Neither sample included a genuinely cold build, so
+these measurements cannot replace the cold-build reserve.
 
 ### The contract
 
@@ -4910,9 +4921,10 @@ one.
 A `grace-period` or a `global-timeout` that is present but is not a duration
 string is refused rather than filtered out. Filtered out, `grace-period = 0`
 selected nextest's ten-second default and `global-timeout = 0` read as no
-whole-run budget at all, so a malformed tier read as an unset one. That is the
-distinction the ordering assertion turns on, because it skips a tier that is
-absent; nextest wants `"0s"`.
+whole-run budget at all, so a malformed tier read as an unset one. The reader
+distinguishes an absent value from a malformed one. The repository contract
+fails on either for `global-timeout`. Nextest requires a duration string such as
+`"0s"`.
 
 It resolves the watchdog from the step, then the job, then the workflow, as
 GitHub does. Both workflows here set it at workflow level, so a contract
@@ -4951,22 +4963,29 @@ minutes required. The derivation alone would accept a ceiling anywhere above
 98, including one that had drifted away from this guide without anything
 failing; the pin makes the table above the source of the value.
 
-The termination allowance it demands between a whole-run budget and the
-watchdog is two terms, not one: the largest `grace-period` the configuration
-sets, or nextest's ten-second default when it sets none, plus a fixed 60-second
-safety margin. A grace period is what nextest promises a test after `SIGTERM`;
-the margin covers the process teardown and report writing that follow it.
-Folding them into a single floor makes a raised grace period look free until
-the run it cancels.
+The watchdog must cover the largest configured grace period plus a 60 s
+termination safety margin. If no grace period is set, the calculation uses
+nextest's ten-second default. The grace period lets a test exit after
+`SIGTERM`. The margin covers process teardown and report writing.
 
-Two of its readings are driven with controlled configurations rather than this
-repository's files because there are none to drive them with. Those readings
-are that the per-test budget is `period` multiplied by `terminate-after`, and
-that `grace-period` is not read as a per-test budget. Both will matter the
-moment a nextest configuration appears.
+Controlled configurations vary `terminate-after` and `grace-period` to check
+that the per-test budget is `period` multiplied by `terminate-after` and
+excludes the grace period.
 
 [^6]: [`generate-coverage`: test timeouts](
     https://github.com/leynos/shared-actions/blob/main/.github/actions/generate-coverage/README.md)
+
+[^7]: [PR 181](
+    https://github.com/leynos/stilyagi/pull/181)
+
+[^8]: [Issue 137](
+    https://github.com/leynos/stilyagi/issues/137)
+
+[^9]: [run 33818072977](
+    https://github.com/leynos/stilyagi/actions/runs/33818072977)
+
+[^10]: [run 33999270470](
+    https://github.com/leynos/stilyagi/actions/runs/33999270470)
 
 ## YAML lint
 

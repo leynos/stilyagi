@@ -1,17 +1,10 @@
-"""Pure readings of a nextest configuration's timeout budgets.
+"""Interpret nextest durations for the repository and controlled fixtures.
 
-Separated from `tests/test_timeout_ordering_contract.py` so the
-arithmetic can be exercised against controlled configurations without
-the workflow reading around it. This repository has no
-`.config/nextest.toml`, so every reading here is driven by strings the
-tests supply.
-
-The configuration is parsed with ``tomllib`` rather than matched as
-text. A text match finds a key inside a comment, inside a ``filter``
-string, or in a table nextest never consults, and reports a budget the
-runner does not use. That matters here because the file does not exist
-yet: whoever adds it will get the reading the runner would give, not
-the reading a regular expression happens to give.
+The ordering contract uses these readings to compare the per-test and
+whole-run budgets with the Cargo watchdog. Parsing TOML keeps comments,
+filter strings and unrelated tables from contributing spurious budgets.
+Controlled inputs exercise duration and termination rules independently
+of the values in `.config/nextest.toml`.
 """
 
 import typing as typ

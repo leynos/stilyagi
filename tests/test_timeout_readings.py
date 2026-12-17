@@ -201,13 +201,9 @@ def test_a_slow_timeout_that_never_terminates_is_refused(config_text: str) -> No
 def test_a_commented_out_entry_is_not_configuration() -> None:
     """A comment is not configuration, and TOML is what says so.
 
-    This repository has no `.config/nextest.toml` yet, so these are the
-    only tests standing behind the reading whoever adds one will get. A
-    text match would find every key below and report budgets the runner
-    never applies: the commented-out `global-timeout` would keep the
-    presence assertion passing over a tier somebody had switched off,
-    and the commented-out `grace-period` would raise the requirement
-    this contract puts on the tier above it.
+    A commented-out `global-timeout` must fail the repository presence
+    check. A commented-out `grace-period` must leave the termination
+    allowance unchanged.
     """
     config_text = document(
         '# global-timeout = "45m"',
@@ -317,9 +313,8 @@ def test_a_present_global_timeout_that_is_not_a_duration_is_refused() -> None:
 def test_an_absent_global_timeout_still_reads_as_absent() -> None:
     """Refusing a malformed value must not refuse a missing one.
 
-    This repository has no nextest configuration at all, so the absent
-    reading is the one every assertion currently takes; turning it into
-    an error would fail the contract over a tier nobody has written yet.
+    The reader represents absence in controlled configurations. The
+    repository contract separately requires a whole-run budget.
     """
     assert (
         global_timeout(

@@ -205,6 +205,16 @@ def test_trybuild_binaries_share_a_serial_test_group() -> None:
     )
 
 
+def test_ci_inherits_the_default_timeout_policy() -> None:
+    """Require inheritance because global_timeout() reads only profile.default."""
+    profiles = tomllib.loads(read_config_text(CONFIG_PATH))["profile"]
+    assert "ci" in profiles, "make test-ci requires [profile.ci]"
+    declared = {"slow-timeout", "global-timeout", "overrides", "inherits"}.intersection(
+        profiles["ci"]
+    )
+    assert not declared, f"profile.ci must inherit the default policy, found {declared}"
+
+
 def test_every_other_test_keeps_the_default_budget() -> None:
     """Only the trybuild binaries are widened; the profile default is unchanged."""
     slow = _profile()["slow-timeout"]
