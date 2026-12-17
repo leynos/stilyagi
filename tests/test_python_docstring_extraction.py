@@ -28,10 +28,10 @@ SHARED_PYTHON_FIXTURE = pathlib.Path(
 MALFORMED_PYTHON_FIXTURE = pathlib.Path(
     "tests/fixtures/corpus/python/malformed/unclosed-function.py.txt",
 )
-# This path is insta's auto-generated snapshot filename, derived from the Rust
-# test name ``shared_python_fixture_has_a_golden_ir_snapshot`` in
-# ``crates/stilyagi-extract/tests/extract/ir_snapshots.rs``. Renaming or moving
-# that Rust test changes the generated snapshot name, which would break
+# This path is the snapshot filename the Rust golden-IR case for the shared
+# Python fixture writes, built from that case's explicit ``snapshot`` name in
+# ``crates/stilyagi-extract/tests/extract/ir_snapshots.rs``. Renaming the case
+# there changes the filename, which would break
 # ``test_python_docstring_ir_matches_reviewed_rust_snapshot`` with a
 # ``FileNotFoundError``; keep the two in sync.
 RUST_PYTHON_SNAPSHOT = pathlib.Path(

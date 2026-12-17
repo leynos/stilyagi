@@ -1,8 +1,13 @@
 //! Golden IR snapshots and extraction attachment for every v1 syntax.
 //!
 //! Each golden fixture is compared against a reviewed `insta` snapshot of its
-//! canonical JSON. The snapshot name is the insta default derived from the test
-//! name, and the `.snap` file lives beside this module under `snapshots/`.
+//! canonical JSON. The production fixtures share one table because they differ
+//! only in which extractor runs, which fixture it reads, and the fixture-specific
+//! facts its snapshot does not state. Every row carries its snapshot name
+//! explicitly, so the reviewed `.snap` files keep the names they were reviewed
+//! under and a rename of the table does not strand them.
+
+use std::error::Error;
 
 use rstest::rstest;
 use stilyagi_extract::ExtractSyntax;
@@ -14,6 +19,8 @@ use stilyagi_test_support::{
     SHARED_MARKDOWN_FIXTURE_PATH,
     SHARED_PYTHON_FIXTURE_PATH,
     SHARED_RUST_FIXTURE_PATH,
+    golden_markdown_ir_fixture,
+    golden_python_ir_fixture,
     golden_rust_ir_fixture,
 };
 
@@ -23,6 +30,63 @@ use crate::test_utils::{
     shared_python_source,
     shared_rust_source,
 };
+
+/// The extractor a golden case runs.
+#[derive(Clone, Copy)]
+enum GoldenSyntax {
+    /// Python docstring extraction.
+    Python,
+    /// Rust doc-comment extraction.
+    Rust,
+}
+
+impl GoldenSyntax {
+    /// Build the production IR for `fixture`.
+    fn build(self, fixture: &str) -> Result<IrDocument, Box<dyn Error>> {
+        match self {
+            Self::Python => Ok(golden_python_ir_fixture(fixture)?),
+            Self::Rust => Ok(golden_rust_ir_fixture(fixture)?),
+        }
+    }
+
+    /// The syntax name the built IR must record.
+    const fn ir_syntax(self) -> &'static str {
+        match self {
+            Self::Python => "python",
+            Self::Rust => "rust",
+        }
+    }
+}
+
+/// Facts a fixture states on its own, beyond what its snapshot pins.
+#[derive(Clone, Copy)]
+enum RegionFacts {
+    /// Every region carries owner metadata and reconstructs its text.
+    OwnerAware,
+    /// Owner-aware, with the region count pinned.
+    OwnerAwareCount(usize),
+    /// Recovery kept exactly one region of this kind and text, and reported a
+    /// parse anomaly.
+    Recovered {
+        /// Region kind the surviving region must have.
+        kind: &'static str,
+        /// Flattened text the surviving region must have.
+        text: &'static str,
+    },
+}
+
+/// One production golden fixture, its reviewed snapshot, and its own facts.
+#[derive(Clone, Copy)]
+struct GoldenIrCase {
+    /// Which extractor produces the IR.
+    syntax: GoldenSyntax,
+    /// Repository-relative fixture path.
+    fixture: &'static str,
+    /// Reviewed snapshot name, committed beside this module.
+    snapshot: &'static str,
+    /// Facts asserted beside the snapshot.
+    facts: RegionFacts,
+}
 
 /// Assert every region of a tree-sitter extraction carries owner metadata and
 /// reconstructs its own text.
@@ -41,121 +105,117 @@ fn assert_owner_aware_regions(document: &IrDocument) {
     );
 }
 
-#[rstest]
-fn shared_python_fixture_has_a_golden_ir_snapshot() {
-    let document = stilyagi_test_support::golden_python_ir_fixture(SHARED_PYTHON_FIXTURE_PATH)
-        .expect("shared Python fixture should produce golden IR");
-    let canonical_json = document
-        .to_canonical_json()
-        .expect("shared Python golden IR should serialize to canonical JSON");
-
-    insta::assert_snapshot!(
-        "extraction_tests__shared_python_fixture_has_a_golden_ir_snapshot",
-        canonical_json
-    );
-}
-
-#[rstest]
-fn malformed_python_fixture_has_a_golden_ir_snapshot() {
-    let document = stilyagi_test_support::golden_python_ir_fixture(MALFORMED_PYTHON_FIXTURE_PATH)
-        .expect("malformed Python fixture should produce golden IR");
-
+/// Assert a malformed fixture kept one named region and reported a parse anomaly.
+#[track_caller]
+fn assert_single_recovered_region(document: &IrDocument, expected_kind: &str, expected_text: &str) {
     assert_eq!(
         document.regions.len(),
         1,
-        "the malformed Python fixture contributes exactly one region"
+        "a malformed fixture contributes exactly one recovered region"
     );
-    let region = document
-        .regions
-        .first()
-        .expect("expected one malformed Python docstring region");
-    assert_eq!(region.kind, "python_docstring");
-    assert_eq!(
-        region.text,
-        "Module docstring before malformed Python source."
-    );
-    assert_ne!(
-        document.errors,
-        [],
-        "the malformed Python fixture must report its parse anomaly"
-    );
-    let canonical_json = document
-        .to_canonical_json()
-        .expect("malformed Python golden IR should serialize to canonical JSON");
+    let Some(region) = document.regions.first() else {
+        panic!("the recovered region is missing from the extracted document");
+    };
 
-    insta::assert_snapshot!(
-        "extraction_tests__malformed_python_fixture_has_a_golden_ir_snapshot",
-        canonical_json
+    assert_eq!(
+        region.kind, expected_kind,
+        "the surviving region keeps its kind"
+    );
+    assert_eq!(
+        region.text, expected_text,
+        "the surviving region keeps its text"
+    );
+    assert!(
+        !document.errors.is_empty(),
+        "a malformed fixture must report its parse anomaly"
     );
 }
 
-#[rstest]
-fn shared_rust_fixture_has_a_golden_ir_snapshot() {
-    let document = golden_rust_ir_fixture(SHARED_RUST_FIXTURE_PATH)
-        .expect("shared Rust fixture should produce golden IR");
-
-    assert_eq!(document.document.syntax, "rust");
-    assert_eq!(document.regions.len(), 4);
-    assert_owner_aware_regions(&document);
-    let canonical_json = document
-        .to_canonical_json()
-        .expect("shared Rust golden IR should serialize to canonical JSON");
-
-    insta::assert_snapshot!(
-        "extraction_tests__shared_rust_fixture_has_a_golden_ir_snapshot",
-        canonical_json
-    );
+/// Assert the fixture-specific facts a golden case states beside its snapshot.
+#[track_caller]
+fn assert_region_facts(document: &IrDocument, facts: RegionFacts) {
+    match facts {
+        RegionFacts::OwnerAware => assert_owner_aware_regions(document),
+        RegionFacts::OwnerAwareCount(region_count) => {
+            assert_eq!(
+                document.regions.len(),
+                region_count,
+                "the fixture must contribute exactly {region_count} regions"
+            );
+            assert_owner_aware_regions(document);
+        }
+        RegionFacts::Recovered { kind, text } => {
+            assert_single_recovered_region(document, kind, text);
+        }
+    }
 }
 
 #[rstest]
-fn nested_rust_fixture_has_a_golden_ir_snapshot() {
-    let document = golden_rust_ir_fixture(NESTED_RUST_FIXTURE_PATH)
-        .expect("nested Rust fixture should produce golden IR");
+#[case::shared_python(GoldenIrCase {
+    syntax: GoldenSyntax::Python,
+    fixture: SHARED_PYTHON_FIXTURE_PATH,
+    snapshot: "extraction_tests__shared_python_fixture_has_a_golden_ir_snapshot",
+    facts: RegionFacts::OwnerAware,
+})]
+#[case::malformed_python(GoldenIrCase {
+    syntax: GoldenSyntax::Python,
+    fixture: MALFORMED_PYTHON_FIXTURE_PATH,
+    snapshot: "extraction_tests__malformed_python_fixture_has_a_golden_ir_snapshot",
+    facts: RegionFacts::Recovered {
+        kind: "python_docstring",
+        text: "Module docstring before malformed Python source.",
+    },
+})]
+#[case::shared_rust(GoldenIrCase {
+    syntax: GoldenSyntax::Rust,
+    fixture: SHARED_RUST_FIXTURE_PATH,
+    snapshot: "extraction_tests__shared_rust_fixture_has_a_golden_ir_snapshot",
+    facts: RegionFacts::OwnerAwareCount(4),
+})]
+#[case::nested_rust(GoldenIrCase {
+    syntax: GoldenSyntax::Rust,
+    fixture: NESTED_RUST_FIXTURE_PATH,
+    snapshot: "extraction_tests__nested_rust_fixture_has_a_golden_ir_snapshot",
+    facts: RegionFacts::OwnerAware,
+})]
+#[case::malformed_rust(GoldenIrCase {
+    syntax: GoldenSyntax::Rust,
+    fixture: MALFORMED_RUST_FIXTURE_PATH,
+    snapshot: "extraction_tests__malformed_rust_fixture_has_a_golden_ir_snapshot",
+    facts: RegionFacts::Recovered {
+        kind: "rust_doc_comment",
+        text: " Crate-level documentation before malformed Rust source.",
+    },
+})]
+fn corpus_fixture_has_a_golden_ir_snapshot(#[case] case: GoldenIrCase) {
+    let document = case
+        .syntax
+        .build(case.fixture)
+        .unwrap_or_else(|error| panic!("fixture {} must produce golden IR: {error}", case.fixture));
 
-    assert_eq!(document.document.syntax, "rust");
-    assert_owner_aware_regions(&document);
+    assert_eq!(
+        document.document.syntax,
+        case.syntax.ir_syntax(),
+        "fixture {} must extract as {}",
+        case.fixture,
+        case.syntax.ir_syntax()
+    );
+    assert_region_facts(&document, case.facts);
     let canonical_json = document
         .to_canonical_json()
-        .expect("nested Rust golden IR should serialize to canonical JSON");
+        .unwrap_or_else(|error| panic!("fixture {} must serialize: {error}", case.fixture));
 
-    insta::assert_snapshot!(
-        "extraction_tests__nested_rust_fixture_has_a_golden_ir_snapshot",
-        canonical_json
-    );
+    insta::assert_snapshot!(case.snapshot, canonical_json);
 }
 
 #[rstest]
-fn malformed_rust_fixture_has_a_golden_ir_snapshot() {
-    let document = golden_rust_ir_fixture(MALFORMED_RUST_FIXTURE_PATH)
-        .expect("malformed Rust fixture should produce golden IR");
-
-    assert_eq!(document.document.syntax, "rust");
-    assert_eq!(
-        document.regions.len(),
-        1,
-        "the malformed Rust fixture contributes exactly one region"
-    );
-    let region = document
-        .regions
-        .first()
-        .expect("expected one malformed Rust doc-comment region");
-    assert_eq!(region.kind, "rust_doc_comment");
-    assert_eq!(
-        region.text,
-        " Crate-level documentation before malformed Rust source."
-    );
-    assert_ne!(
-        document.errors,
-        [],
-        "the malformed Rust fixture must report its parse anomaly"
-    );
-    let canonical_json = document
-        .to_canonical_json()
-        .expect("malformed Rust golden IR should serialize to canonical JSON");
+fn shared_markdown_fixture_has_a_golden_ir_snapshot() {
+    let document = golden_markdown_ir_fixture(SHARED_MARKDOWN_FIXTURE_PATH)
+        .expect("shared Markdown fixture should produce golden IR");
 
     insta::assert_snapshot!(
-        "extraction_tests__malformed_rust_fixture_has_a_golden_ir_snapshot",
-        canonical_json
+        "extraction_tests__shared_markdown_fixture_has_a_golden_ir_snapshot",
+        document.to_canonical_json()
     );
 }
 
@@ -209,15 +269,4 @@ fn shared_corpus_extraction_attaches_ir(
     if owner_aware {
         assert_owner_aware_regions(ir);
     }
-}
-
-#[rstest]
-fn shared_markdown_fixture_has_a_golden_ir_snapshot() {
-    let document = stilyagi_test_support::golden_markdown_ir_fixture(SHARED_MARKDOWN_FIXTURE_PATH)
-        .expect("shared Markdown fixture should produce golden IR");
-
-    insta::assert_snapshot!(
-        "extraction_tests__shared_markdown_fixture_has_a_golden_ir_snapshot",
-        document.to_canonical_json()
-    );
 }
