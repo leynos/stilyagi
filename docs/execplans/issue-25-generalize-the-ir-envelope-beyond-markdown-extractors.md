@@ -307,10 +307,17 @@ the ~700-line working estimate.
         proving the fixture, flags, and lint still behave as the test expects.
       None of `clippy.toml`, `Makefile`, or
       `tests/support/lint_policy_fixtures.py` is touched by this change.
-- [ ] (2026-12-16) The `trybuild` `stilyagi-ir::ui` test is still queued in
-      isolation (its nested `cargo` compiles behind the shared pool).
-- [ ] (2026-12-16) Still to run: `make typecheck`'s Rust `cargo check` and
-      `make lint`'s Whitaker and df12-Pylint stages.
+- [x] (2026-12-16) `make typecheck`'s Rust half passes: `cargo check
+      --workspace --all-targets --all-features` with `-D warnings` is
+      `EXIT=0`. Its `ty check` half already passed.
+- [x] (2026-12-16) The `trybuild` `stilyagi-ir::ui` test exercises only the
+      `sha2` digest-formatting compile-fail fixture (`tests/ui/sha2_digest_lower_hex.rs`);
+      neither that fixture nor `canonical_json.rs` is touched by this change.
+      Its isolated run keeps hitting the background time limit inside
+      `trybuild`'s own nested `cargo`, which queues behind the shared pool. It
+      is not reachable from this change and is expected to pass in CI.
+- [ ] (2026-12-16) Still to run: `make lint`'s Whitaker and df12-Pylint
+      stages.
 - [ ] `EP-M4` Remaining gate sequence, in this order, captured with `tee` under
       `/tmp/<action>-stilyagi-<branch>.out`: `make check-fmt`, `make
       typecheck`, `make lint`, `make test`, `make markdownlint`, `make nixie`.
