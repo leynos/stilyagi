@@ -85,12 +85,11 @@ fn same_major_schema_versions_hydrate(#[case] version: &str) {
         ExtractSyntax::Markdown,
         "hydration must still recover the Markdown extractor identity for {version}"
     );
+    let Some(restored_ir) = restored.ir() else {
+        panic!("hydration must attach the canonical IR for {version}");
+    };
     assert_eq!(
-        restored
-            .ir()
-            .map(|ir| ir.schema_version.as_str())
-            .unwrap_or_default(),
-        version,
+        restored_ir.schema_version, version,
         "hydration must preserve the document's own schema version for {version}"
     );
 }
