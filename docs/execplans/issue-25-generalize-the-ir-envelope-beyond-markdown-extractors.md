@@ -355,6 +355,17 @@ the ~700-line working estimate.
       reports Rust 92.32% against the 91.48% baseline (was 89.71%) and Python
       93.93% against 93.94%. The earlier failure was 89.71%, so the new
       vocabulary tests recovered the deficit with 0.84 points to spare.
+- [x] (2026-12-17) CodeRabbit pass 10 raised eleven findings, all verified
+      against the code and fixed: an exhaustive-match guard so a new
+      `EnvelopeFinding` variant cannot ship without a table row; full-value
+      assertions for the suppression findings; `InvalidSourceFormat`
+      re-exported; the Markdown cross-check rebuilt around one corrupted
+      document so it actually compares the adapter's reason to the shared
+      detail; a `node-tree-mismatch` validator case; specific
+      `UnsupportedSchemaVersion` assertions in the hydration tests; two Python
+      assertions converted to `assert_with_context`; ADR 0016's rule-id count
+      corrected from nine to eleven and its new ids listed; and RFC 0001's
+      amendment narrowed to the §7 invariants the validator can check.
 - [x] (2026-12-17) Clippy's `too-many-lines-threshold = 70` rejected the
       186-line vocabulary table; splitting it by family
       (`metadata_/graph_/region_/suppression_findings`) brings every builder
