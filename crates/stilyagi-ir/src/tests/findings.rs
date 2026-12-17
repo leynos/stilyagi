@@ -7,17 +7,7 @@
 
 use rstest::rstest;
 
-use crate::{
-    DocumentMetadata,
-    IrDocument,
-    IrNode,
-    IrSuppression,
-    IrTree,
-    NodeFlags,
-    SourceSpan,
-    SuppressionKind,
-    validation::{EnvelopeFinding, SourceFormat, validate_envelope},
-};
+use crate::{SourceSpan, validation::EnvelopeFinding};
 
 /// A span used by finding fixtures; its values are echoed by `Display`.
 const SPAN: SourceSpan = SourceSpan {
@@ -293,116 +283,5 @@ fn an_unknown_origin_node_renders_its_identity() {
         finding.to_string(),
         "region id=r1 origin_nodes contains unknown node n9",
         "a named origin node must be echoed in the rendered detail"
-    );
-}
-
-/// Source text shared by the suppression fixtures.
-const SOURCE: &str = "# Heading\n\nBody";
-
-/// A document whose envelope validates except for `suppression`.
-fn document_with_suppression(suppression: IrSuppression) -> IrDocument {
-    let mut document = IrDocument::empty(
-        DocumentMetadata::new("markdown", None, None, SOURCE),
-        Vec::new(),
-        SOURCE,
-    );
-    document.suppressions.push(suppression);
-    document
-}
-
-/// A suppression with a resolved origin and a span inside the source.
-fn valid_suppression() -> IrSuppression {
-    IrSuppression {
-        id: "s0".to_owned(),
-        kind: SuppressionKind::Inline,
-        range_role: None,
-        codes: vec!["MD001".to_owned()],
-        span: SourceSpan {
-            byte_start: 0,
-            byte_end: 1,
-        },
-        origin: "n0".to_owned(),
-    }
-}
-
-/// Add a node named `n0` so a suppression origin can resolve to it.
-fn with_origin_node(document: &mut IrDocument) {
-    document.trees.push(IrTree {
-        id: "t0".to_owned(),
-        family: "mdast".to_owned(),
-        syntax: "markdown".to_owned(),
-        root: "n0".to_owned(),
-    });
-    document.nodes.push(IrNode {
-        id: "n0".to_owned(),
-        tree: "t0".to_owned(),
-        kind: "root".to_owned(),
-        parent: None,
-        children: Vec::new(),
-        fields: std::collections::BTreeMap::new(),
-        props: std::collections::BTreeMap::new(),
-        span: SourceSpan {
-            byte_start: 0,
-            byte_end: SOURCE.len(),
-        },
-        flags: NodeFlags::named_source(),
-    });
-}
-
-#[rstest]
-fn an_unknown_suppression_origin_is_reported() {
-    let document = document_with_suppression(valid_suppression());
-
-    let Err(finding) = validate_envelope(&document, SOURCE) else {
-        panic!("a suppression origin that no node declares must be rejected");
-    };
-
-    assert_eq!(
-        finding.kind(),
-        "suppression-origin-unresolved",
-        "the finding must name the suppression's own identity"
-    );
-}
-
-#[rstest]
-fn an_out_of_bounds_suppression_span_is_reported() {
-    let mut suppression = valid_suppression();
-    suppression.origin = "n0".to_owned();
-    suppression.span = SourceSpan {
-        byte_start: SOURCE.len() + 1,
-        byte_end: SOURCE.len() + 2,
-    };
-    let mut document = document_with_suppression(suppression);
-    with_origin_node(&mut document);
-
-    let Err(finding) = validate_envelope(&document, SOURCE) else {
-        panic!("a suppression span past the source end must be rejected");
-    };
-
-    assert_eq!(
-        finding.kind(),
-        "suppression-span-invalid",
-        "the finding must name the suppression's own identity"
-    );
-}
-
-#[rstest]
-fn source_format_display_matches_its_stable_spelling() {
-    for format in SourceFormat::ALL {
-        assert_eq!(
-            format.to_string(),
-            format.as_str(),
-            "display must reuse the stable spelling of {format:?}"
-        );
-    }
-
-    let Err(error) = SourceFormat::try_from("scratch") else {
-        panic!("an unknown format must be rejected");
-    };
-
-    assert_eq!(
-        error.to_string(),
-        "unknown IR source format 'scratch'",
-        "the error must echo the rejected spelling"
     );
 }

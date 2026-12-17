@@ -17,6 +17,7 @@ use super::{
 };
 
 mod findings;
+mod findings_suppression;
 mod segment_properties;
 mod suppression;
 mod validation;
