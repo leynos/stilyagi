@@ -5,7 +5,10 @@
 //! validation case reuses the existing mutation helpers to corrupt an
 //! otherwise valid document and then classifies the resulting diagnostic.
 
-use markdown::mdast::{Node, Root, Yaml};
+use markdown::{
+    mdast::{Node, Root, Yaml},
+    message::Message,
+};
 use rstest::rstest;
 use stilyagi_ir::SourceIdentity;
 
@@ -203,23 +206,14 @@ fn validation_failure_records_validate_phase() {
 /// gains a path to an inconsistent document, the assertion flips and the
 /// caller must route it through the single reporting point instead.
 #[rstest]
-fn the_parser_seam_cannot_reach_a_validation_failure() {
-    let injected = injected_document_ast("# Heading\n\nBody");
+fn the_parser_seam_cannot_reach_a_validation_failure() -> Result<(), Message> {
+    let source = "# Heading\n\nBody";
+    let injected = injected_document_ast(source)?;
 
-    let result = markdown_ir_document_with_parser(
-        "# Heading\n\nBody",
-        SourceIdentity::anonymous(),
-        move |_| Ok(injected),
-    );
-
-    assert!(
-        result.is_ok(),
-        "an injected consistent AST must not reach validation, got {:?}",
-        result.err()
-    );
+    // A validation failure surfaces as `Err`; reaching `Ok` is the claim.
+    markdown_ir_document_with_parser(source, SourceIdentity::anonymous(), move |_| Ok(injected))
+        .map(|_document| ())
 }
 
 /// Build an AST for `source` that the builder accepts unchanged.
-fn injected_document_ast(source: &str) -> Node {
-    parse_markdown_ast(source).expect("expected a parseable source")
-}
+fn injected_document_ast(source: &str) -> Result<Node, Message> { parse_markdown_ast(source) }

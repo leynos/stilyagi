@@ -604,7 +604,7 @@ impl MarkdownIrFailure {
 Required internal surface in `crates/stilyagi-markdown/src/observe.rs`:
 
 ```rust
-pub(super) fn record_fatal_error(error: &Message, path: &str, uri: &str);
+pub(super) fn record_fatal_error(error: &Message);
 pub(super) fn record_extraction_outcome(document: &IrDocument);
 ```
 
@@ -613,3 +613,12 @@ pub(super) fn record_extraction_outcome(document: &IrDocument);
 - 2026-12-16: initial draft, based on issue #24's coding plan and
   reconnaissance of the Markdown producer, the tree-sitter observability
   precedent, and the archived attempt at `4104cd5f`.
+- 2026-12-17: rebased onto `origin/main` at `308045f0`. The seven branch
+  commits replayed with no conflicts and `range-diff` reports them identical.
+  Main's `308045f0` ("Enforce nextest timeout inheritance in CI", #137) adds a
+  `[profile.ci]` that inherits the default slow-timeout, the global budget, and
+  the trybuild override, and it documents the sizing evidence. That change does
+  not alter this branch's work, but it confirms that the `snapshot_update_e2e`
+  timeout recorded above is a property of the default 180-second budget rather
+  than a missing CI profile. No source changes were needed for the rebase; the
+  review fixes in this revision are recorded in the commit that follows it.
