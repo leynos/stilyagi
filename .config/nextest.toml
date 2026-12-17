@@ -41,9 +41,21 @@ global-timeout = "56m"
 trybuild = { max-threads = 1 }
 
 # stilyagi-ir's `ui` binary and stilyagi-pyext's `compile_tests` binary drive
-# trybuild, which builds a scratch crate per case. They are the only tests whose
-# duration is a compile rather than a computation.
+# trybuild, which builds a scratch crate per case. stilyagi-extract's
+# `extract_integration` binary carries the `snapshot_update_e2e` case, which
+# drives the real `make update-snapshots` recipe three times over: each run is
+# a `cargo test` on two packages, and `INSTA_UPDATE=always` relinks them. All
+# three are tests whose duration is a compile rather than a computation, and
+# each exceeds the 180 s default even with every artefact already cached.
 [[profile.default.overrides]]
 filter = "(package(stilyagi-ir) & binary(ui)) | (package(stilyagi-pyext) & binary(compile_tests))"
 slow-timeout = { period = "1500s", terminate-after = 1, grace-period = "5s" }
 test-group = "trybuild"
+
+# The e2e recipe build takes the same compile queue as the suite around it, so
+# its budget has to cover waiting as well as compiling. 1,500 s matches the
+# trybuild tier: measured at 986 s alone and over 500 s warm behind a busy
+# queue.
+[[profile.default.overrides]]
+filter = "package(stilyagi-extract) & binary(extract_integration) & test(/snapshot_update_e2e::/)"
+slow-timeout = { period = "1500s", terminate-after = 1, grace-period = "5s" }
