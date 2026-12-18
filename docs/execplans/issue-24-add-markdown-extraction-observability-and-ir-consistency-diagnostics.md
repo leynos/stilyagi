@@ -164,8 +164,11 @@ force the directory-module decision.
   `rule_id` while metric labels remain `phase` and `category`; the HTML skip
   event reports `node_kind = "html"`; and `_line_index_matches` requires an
   exact integer list, rejecting booleans, with the cache corruption test using
-  a character-offset sequence for a multibyte UTF-8 source. Only the merge step
-  remains.
+  a character-offset sequence for a multibyte UTF-8 source.
+- [x] (2026-12-18 13:20Z) CodeScene module complexity finding cleared in
+  `f1e32c6b`: `_line_index_for` and `_line_index_matches` simplify without
+  changing byte offsets or boolean rejection, and local `cs delta e5cc1216`
+  reports no issues. Only the merge step remains.
 - [ ] Pull request merged to `main`.
 
 ## Surprises & discoveries
@@ -337,7 +340,7 @@ an uncontended runner, is the authority for that test. The second rebase onto
 `e5cc1216` removed `snapshot_update_e2e` from the base.
 
 Size against the rebased base: counted with `git diff --numstat e5cc1216` and
-excluding ExecPlan files, the branch changes 30 code and test files with 1958
+excluding ExecPlan files, the branch changes 30 code and test files with 1949
 net lines across `crates/**/*.rs`, `python/**/*.py`, and `tests/**/*.py`, 3
 manifest files with 72 net lines including `Cargo.lock`, one snapshot line, and
 97 net documentation lines excluding ExecPlans. The first implementation commit
@@ -360,6 +363,9 @@ Lessons:
   fails that target before markdownlint itself starts. `mdtablefix` can
   re-introduce a Markdown-lint failure by re-wrapping a line that begins with
   `#`, so any issue reference must be reworded rather than re-wrapped.
+- CodeScene's module complexity warning uses the mean across functions, so a
+  correct new branch in a small module can cross the threshold; simplify
+  control flow rather than padding the module with helpers.
 
 ## Context and orientation
 
@@ -790,3 +796,8 @@ pub(super) fn record_extraction_outcome(document: &IrDocument);
   exact integer sequence in `_line_index_matches`, and strengthens the cache
   corruption test with a multibyte character-offset sequence. Decision log D9
   and developer guide section 4.5 record the contract.
+- 2026-12-18: local CodeScene delta analysis on `d9929913` raised the module
+  complexity warning for `python/stilyagi/cache/ir.py`. Commit `f1e32c6b`
+  rewrites `_line_index_for` using split line lengths and `accumulate`, narrows
+  `_line_index_matches` after equality, and removes a redundant branch in
+  `_reject_cache_entry`; local `cs delta e5cc1216` reports no issues.
