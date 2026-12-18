@@ -158,7 +158,14 @@ force the directory-module decision.
 - [x] (2026-12-18 12:45Z) Original-issue assessment finding addressed:
   `_validate_ir_identity` in `python/stilyagi/cache/ir.py` now rejects a cached
   IR `line_index` that disagrees with the request source, with unit coverage
-  and a miss-and-re-extract cache test. Only the merge step remains.
+  and a miss-and-re-extract cache test.
+- [x] (2026-12-18 13:10Z) Coding Plan findings addressed in `aadda7fb`: the
+  fatal event reports `path`, `uri`, and `error` alongside `phase` and
+  `rule_id` while metric labels remain `phase` and `category`; the HTML skip
+  event reports `node_kind = "html"`; and `_line_index_matches` requires an
+  exact integer list, rejecting booleans, with the cache corruption test using
+  a character-offset sequence for a multibyte UTF-8 source. Only the merge step
+  remains.
 - [ ] Pull request merged to `main`.
 
 ## Surprises & discoveries
@@ -250,6 +257,14 @@ force the directory-module decision.
   single producer-side gate in `stilyagi-markdown` remains unchanged, and the
   cache check applies only to stored IR. Date/Author: 2026-12-18, review
   remediation.
+- D9. Decision: restore the fatal event's `path`, `uri`, and `error` fields
+  while keeping the counter labels to `phase` and `category`; add
+  `node_kind = "html"` to the out-of-source HTML skip event; and require the
+  hydrated `line_index` to be an exact integer list that rejects booleans.
+  Rationale: the Coding Plan requires the event context that was previously
+  narrowed away, advertises a node kind for both optional-emission helpers, and
+  Python equality would otherwise accept `False` for the initial zero byte
+  offset. Date/Author: 2026-12-18, review remediation.
 
 ## Outcomes & retrospective
 
@@ -322,15 +337,18 @@ an uncontended runner, is the authority for that test. The second rebase onto
 `e5cc1216` removed `snapshot_update_e2e` from the base.
 
 Size against the rebased base: counted with `git diff --numstat e5cc1216` and
-excluding ExecPlan files, the branch changes 33 files and 1875 net lines across
-`crates/**/*.rs` and `tests/**/*.py`, 4 configuration lines, and 98
-documentation lines excluding ExecPlans. The first implementation commit
-changed 24 files and 1301 net code lines; the remaining 9 files and 574 lines
-are the review-mandated remediation: the bounded check metrics collection path
-(`crates/stilyagi-pyext/src/check_metrics/`) and the skip-path, bridge, and
-catalogue tests. The file and code totals therefore exceed the original
-tolerance budget of 28 files and 1300 net code lines set against `7aeb6106`. No
-public interface, dependency, or gate was relaxed to accommodate them.
+excluding ExecPlan files, the branch changes 30 code and test files with 1958
+net lines across `crates/**/*.rs`, `python/**/*.py`, and `tests/**/*.py`, 3
+manifest files with 72 net lines including `Cargo.lock`, one snapshot line, and
+97 net documentation lines excluding ExecPlans. The first implementation commit
+changed 24 files and 1301 net code lines; the remaining review-mandated
+remediation adds the bounded check metrics collection path
+(`crates/stilyagi-pyext/src/check_metrics/`), skip-path and fatal-event
+coverage, the cache line-index validation in `python/stilyagi/cache/ir.py`, and
+the supporting documentation. The file and code totals therefore exceed the
+original tolerance budget of 28 files and 1300 net code lines set against
+`7aeb6106`. No public interface, dependency, or gate was relaxed to accommodate
+them.
 
 Lessons:
 
@@ -700,7 +718,7 @@ impl MarkdownIrFailure {
 Required internal surface in `crates/stilyagi-markdown/src/observe.rs`:
 
 ```rust
-pub(super) fn record_fatal_error(error: &Message);
+pub(super) fn record_fatal_error(error: &Message, path: &str, uri: &str);
 pub(super) fn record_document_attempt();
 pub(super) fn record_extraction_outcome(document: &IrDocument);
 ```
@@ -764,3 +782,11 @@ pub(super) fn record_extraction_outcome(document: &IrDocument);
   `_line_index_for(request.source_text)`; tests cover a tampered `line_index`
   envelope and its miss-and-re-extract path. The developer's guide and decision
   log D8 record the contract.
+- 2026-12-18: the Coding Plan response `7840654414` found that the fatal event
+  omitted the `path`, `uri`, and `error` fields required by the incorporated
+  plan, the HTML skip event lacked `node_kind`, and the cache line-index
+  comparison accepted booleans. Commit `aadda7fb` restores the event fields
+  while keeping metric labels bounded, adds the HTML node kind, requires an
+  exact integer sequence in `_line_index_matches`, and strengthens the cache
+  corruption test with a multibyte character-offset sequence. Decision log D9
+  and developer guide section 4.5 record the contract.
