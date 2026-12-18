@@ -50,17 +50,16 @@ def test_generated_identity_is_recorded_verbatim_and_hash_independent(
         anonymous = engine.extract_document_result(source, syntax)
         ir = result.document.ir
         assert ir is not None, "expected canonical IR from the typed model"
-        document = typ.cast("dict[str, JSONType]", ir["document"])
+        metadata = ir.metadata
         anonymous_ir = anonymous.document.ir
         assert anonymous_ir is not None, "expected anonymous canonical IR"
-        anonymous_document = typ.cast("dict[str, JSONType]", anonymous_ir["document"])
-        assert document["path"] == path, (
+        assert metadata.path == path, (
             f"expected {syntax.value} IR to record the generated path verbatim"
         )
-        assert document["uri"] == uri, (
+        assert metadata.uri == uri, (
             f"expected {syntax.value} IR to record the generated URI verbatim"
         )
-        assert document["content_hash"] == anonymous_document["content_hash"], (
+        assert metadata.content_hash == anonymous_ir.metadata.content_hash, (
             f"expected {syntax.value} content hash to ignore identity"
         )
         canonical_json = result.canonical_json

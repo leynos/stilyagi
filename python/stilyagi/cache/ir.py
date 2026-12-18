@@ -45,7 +45,7 @@ def encode_cache_entry(key: str, canonical_json: str) -> bytes:
 
 
 def _validate_ir_identity(
-    result: engine.ExtractionResult,
+    canonical_json: str,
     request: ExtractionRequest,
 ) -> None:
     """Reject hydrated IR whose source metadata disagrees with its cache key.
@@ -54,9 +54,14 @@ def _validate_ir_identity(
     can differ only for an unnamed stream, which records no IR path, and a
     stream never reaches persistent storage: `_should_bypass` excludes every
     `from_stdin` request. A file's reported name is therefore both its cache
-    key component and its IR path, and this comparison is exact.
+    key component and its IR path, and this comparison is exact. The validator
+    reads the already checksummed canonical JSON because the cache key binds
+    source identity outside the decoded region and projection model.
     """
-    payload = result.document.ir
+    try:
+        payload: object = json.loads(canonical_json)
+    except (RecursionError, ValueError) as error:
+        _reject_cache_entry("canonical IR is not valid JSON", error)
     if not isinstance(payload, cabc.Mapping):
         _reject_cache_entry("canonical IR has no document mapping")
     document = payload.get("document")
@@ -132,5 +137,5 @@ def decode_cache_entry(
         hydrated = engine.hydrate_ir_json(canonical_json)
     except (engine.BridgeExtractionError, TypeError, ValueError, RuntimeError) as error:
         _reject_cache_entry("Rust rejected cached canonical IR", error)
-    _validate_ir_identity(hydrated, request)
+    _validate_ir_identity(canonical_json, request)
     return hydrated

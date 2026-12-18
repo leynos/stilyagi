@@ -19,7 +19,6 @@ count its recoveries twice.
 
 import typing as typ
 
-from stilyagi.engine.ir_mapping import ir_mapping, ir_sequence
 from stilyagi.engine.rule_projection import (
     DocumentRegionView,
     project,
@@ -31,7 +30,7 @@ if typ.TYPE_CHECKING:  # pragma: no cover - typing only
     import collections.abc as cabc
 
     from stilyagi import model
-    from stilyagi.model.source import SourceSpan
+    from stilyagi.model.ir_projection import IrSuppression
     from stilyagi.rules.base import RegionTarget
 
 __all__ = [
@@ -114,7 +113,7 @@ def regions_for_target(
     return select_regions(iter_regions(document, source_bytes=source_bytes), target)
 
 
-def ignore_next_units(document: model.Document) -> tuple[SourceSpan, ...]:
+def ignore_next_units(document: model.Document) -> tuple[model.SourceSpan, ...]:
     """Return the prose units an ``ignore-next`` directive may consume.
 
     Headings, paragraphs, and table cells are units. Thin list and blockquote
@@ -129,7 +128,7 @@ def ignore_next_units(document: model.Document) -> tuple[SourceSpan, ...]:
 
     Returns
     -------
-    tuple[SourceSpan, ...]
+    tuple[model.SourceSpan, ...]
         Nonempty eligible unit spans in canonical source order.
 
     Examples
@@ -141,7 +140,7 @@ def ignore_next_units(document: model.Document) -> tuple[SourceSpan, ...]:
     return project(document).prose_units
 
 
-def inline_code_spans(document: model.Document) -> tuple[SourceSpan, ...]:
+def inline_code_spans(document: model.Document) -> tuple[model.SourceSpan, ...]:
     """Return canonical IR node spans whose kind marks inline code.
 
     ``region.segments[].node`` records the owning region node, so it cannot
@@ -155,7 +154,7 @@ def inline_code_spans(document: model.Document) -> tuple[SourceSpan, ...]:
 
     Returns
     -------
-    tuple[SourceSpan, ...]
+    tuple[model.SourceSpan, ...]
         Sorted inline-code spans, merging touching ranges.
 
     Examples
@@ -167,20 +166,18 @@ def inline_code_spans(document: model.Document) -> tuple[SourceSpan, ...]:
     return project(document).inline_code_spans
 
 
-def raw_suppressions(
-    document: model.Document,
-) -> tuple[cabc.Mapping[str, object], ...]:
-    """Return well-formed raw suppression mappings from the IR envelope.
+def raw_suppressions(document: model.Document) -> tuple[IrSuppression, ...]:
+    """Return the decoded suppression directives in document order.
 
     Parameters
     ----------
     document:
-        Extracted document whose IR may carry suppression entries.
+        Extracted document whose IR may carry suppression directives.
 
     Returns
     -------
-    tuple[collections.abc.Mapping[str, object], ...]
-        Suppression mappings in IR order.
+    tuple[IrSuppression, ...]
+        Typed suppression directives in document order.
 
     Examples
     --------
@@ -188,9 +185,4 @@ def raw_suppressions(
     >>> raw_suppressions(model.Document(syntax=model.Syntax.MARKDOWN))
     ()
     """
-    mappings: list[cabc.Mapping[str, object]] = []
-    for raw in ir_sequence(document, "suppressions"):
-        mapping = ir_mapping(raw)
-        if mapping is not None:
-            mappings.append(mapping)
-    return tuple(mappings)
+    return document.ir.projection.suppressions if document.ir is not None else ()

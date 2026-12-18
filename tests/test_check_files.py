@@ -119,14 +119,14 @@ def _synthetic_ir_extract(
 ) -> engine.ExtractionResult:
     """Return a document that carries one IR error for the 'warn' source only."""
     errors = (
-        [{"code": "IR900", "message": "synthetic", "span": {"byte_start": 0}}]
+        (model.IrError(code="IR900", message="synthetic", byte_start=0),)
         if "WARN" in source
-        else []
+        else ()
     )
     return engine.ExtractionResult(
         model.Document(
             syntax=model.Syntax.MARKDOWN,
-            ir={"line_index": [0, 8], "errors": errors},
+            ir=model.DocumentIr(line_index=(0, 8), errors=errors),
         ),
         canonical_json=None,
     )

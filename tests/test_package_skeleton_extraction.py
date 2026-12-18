@@ -20,6 +20,7 @@ from stilyagi import engine, model
 from stilyagi._stilyagi_rs import extract_document as bridge_extract_document
 
 from tests.support.assertions import assert_with_context
+from tests.support.canonical_ir import canonical_ir
 
 type JSONType = dict[str, JSONType] | list[JSONType] | str | int | float | bool | None
 
@@ -56,7 +57,8 @@ def test_engine_skeleton_dataclasses_preserve_their_fields() -> None:
 
 def test_engine_extract_document_returns_a_model_document() -> None:
     """Expose one typed extraction entrypoint from the engine package."""
-    document = engine.extract_document("# Heading", model.Syntax.MARKDOWN)
+    source = "# Heading"
+    document = engine.extract_document(source, model.Syntax.MARKDOWN)
 
     assert_with_context(
         isinstance(document, model.Document),
@@ -66,12 +68,12 @@ def test_engine_extract_document_returns_a_model_document() -> None:
         document.syntax is model.Syntax.MARKDOWN,
         "expected document.syntax is model.Syntax.MARKDOWN",
     )
-    assert document.ir is not None, "expected document.ir is not None"
-    assert_with_context(
-        document.ir["schema_version"] == "1.1.0",
-        "expected document.ir['schema_version'] == '1.1.0'",
-    )
-    ir_document = typ.cast("dict[str, JSONType]", document.ir["document"])
+    assert isinstance(document.ir, model.DocumentIr), "expected typed Markdown IR"
+    assert document.ir.metadata.path is None, "expected anonymous IR path"
+    assert document.ir.metadata.uri is None, "expected anonymous IR URI"
+    canonical = canonical_ir(source, model.Syntax.MARKDOWN)
+    assert canonical["schema_version"] == "1.1.0", "unexpected IR schema version"
+    ir_document = typ.cast("dict[str, JSONType]", canonical["document"])
     assert ir_document["path"] is None, "expected ir_document['path'] is None"
     assert ir_document["uri"] is None, "expected ir_document['uri'] is None"
 
@@ -97,7 +99,16 @@ def test_engine_extraction_result_retains_rust_canonical_json_and_identity() -> 
     ir_document = typ.cast("dict[str, JSONType]", parsed_ir["document"])
     assert ir_document["path"] == source_path, "expected reported source identity"
     assert ir_document["uri"] is None, "expected no synthetic source URI"
-    assert result.document.ir == parsed_ir, "expected the typed model to retain full IR"
+    assert result.document.ir is not None, "expected typed IR alongside canonical JSON"
+    assert result.document.ir.metadata.path == source_path, (
+        "expected the caller's path in typed metadata"
+    )
+    assert result.document.ir.metadata.uri is None, "expected no typed source URI"
+    anonymous = engine.extract_document(source, model.Syntax.MARKDOWN)
+    assert anonymous.ir is not None, "expected anonymous typed IR"
+    assert result.document.ir.regions == anonymous.ir.regions, (
+        "expected the same typed regions regardless of the reported path"
+    )
 
 
 def test_engine_extraction_records_caller_supplied_path_and_uri() -> None:
@@ -111,9 +122,8 @@ def test_engine_extraction_records_caller_supplied_path_and_uri() -> None:
 
     ir = result.document.ir
     assert ir is not None, "expected canonical IR from the typed model"
-    document = typ.cast("dict[str, JSONType]", ir["document"])
-    assert document["path"] == "docs/guide.mdc", "expected the caller's path verbatim"
-    assert document["uri"] == "urn:stilyagi:guide", "expected the caller's URI verbatim"
+    assert ir.metadata.path == "docs/guide.mdc", "expected the caller's path verbatim"
+    assert ir.metadata.uri == "urn:stilyagi:guide", "expected the caller's URI verbatim"
     canonical_json = result.canonical_json
     assert canonical_json is not None, "expected canonical JSON from the bridge"
     canonical = typ.cast("dict[str, JSONType]", json.loads(canonical_json))
@@ -143,16 +153,39 @@ def test_engine_extract_document_drops_blank_markdown_region() -> None:
     )
     assert not document.regions, "expected no document regions"
     assert document.ir is not None, "expected document.ir is not None"
-    assert document.ir["regions"] == [], "expected document.ir['regions'] == []"
+    assert document.ir.regions == (), "expected no typed IR regions"
+
+
+@pytest.mark.parametrize(
+    ("syntax", "source"),
+    [
+        (model.Syntax.MARKDOWN, "# Title\n\nBody\n"),
+        (model.Syntax.PYTHON_DOCSTRING, '"""Module."""\nclass C:\n    """Class."""\n'),
+        (model.Syntax.RUST_DOC_COMMENT, "//! Crate\n/// Item\npub fn f() {}\n"),
+    ],
+)
+def test_document_ir_preserves_canonical_region_kinds(
+    syntax: model.Syntax, source: str
+) -> None:
+    """Preserve native region kinds and their order in the typed projection."""
+    document = engine.extract_document(source, syntax)
+    canonical = canonical_ir(source, syntax)
+    regions = typ.cast("list[dict[str, JSONType]]", canonical["regions"])
+
+    assert regions, f"expected canonical regions for {syntax}"
+    assert document.ir is not None, f"missing typed IR for {syntax}"
+    assert [region.kind for region in document.ir.regions] == [
+        region["kind"] for region in regions
+    ], f"typed region kinds differ from canonical IR for {syntax}"
 
 
 def test_engine_extract_document_ir_matches_reviewed_rust_snapshot() -> None:
-    """Keep Python IR adaptation aligned with the Rust canonical snapshot."""
+    """Check canonical Markdown output against the reviewed Rust snapshot."""
     fixture_path = pathlib.Path(
         "tests/fixtures/corpus/markdown/valid/heading-table-link-suppression.md",
     )
     source = fixture_path.read_text(encoding="utf-8")
-    document = engine.extract_document(source, model.Syntax.MARKDOWN)
+    canonical = canonical_ir(source, model.Syntax.MARKDOWN)
     rust_snapshot = _load_insta_json_snapshot(
         pathlib.Path(
             "crates/stilyagi-markdown/src/snapshots/"
@@ -160,10 +193,9 @@ def test_engine_extract_document_ir_matches_reviewed_rust_snapshot() -> None:
         ),
     )
 
-    assert document.ir is not None, "expected document.ir is not None"
     assert_with_context(
-        _normalize_ir_identity(document.ir) == _normalize_ir_identity(rust_snapshot),
-        "expected _normalize_ir_identity(document.ir) == _nor...",
+        _normalize_ir_identity(canonical) == _normalize_ir_identity(rust_snapshot),
+        "expected native Markdown IR to match the reviewed Rust snapshot",
     )
 
 

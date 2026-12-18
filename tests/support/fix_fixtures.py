@@ -56,10 +56,10 @@ def find_source_span(document: model.Document, needle: str) -> SourceSpan:
     Examples
     --------
     >>> from stilyagi import model
+    >>> segment = model.IrSegment(model.SourceSpan(0, 4), "word", None)
+    >>> region = model.IrRegion(None, (segment,))
     >>> document = model.Document(
-    ...     model.Syntax.MARKDOWN,
-    ...     ir={"regions": [{"segments": [{"text": "word", "source": {
-    ...         "byte_start": 0, "byte_end": 4}}]}]},
+    ...     model.Syntax.MARKDOWN, ir=model.DocumentIr(regions=(region,))
     ... )
     >>> find_source_span(document, "word")
     SourceSpan(byte_start=0, byte_end=4)

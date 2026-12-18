@@ -12,6 +12,8 @@ import dataclasses as dc
 
 import pytest
 from stilyagi import model
+from stilyagi.engine.ir_payload import decode_document_ir
+from stilyagi.model.ir_projection import IrProjection, IrSuppression
 from stilyagi.model.source import SourceSpan
 from stilyagi.rules.suppression import (
     IgnoreDirective,
@@ -23,26 +25,25 @@ _OPEN_AT = (0, 5)
 _CLOSE_AT = (10, 15)
 
 
-def _span(start: int, end: int) -> dict[str, int]:
-    """Return the IR mapping for one byte span."""
-    return {"byte_start": start, "byte_end": end}
-
-
 def _range(
     role: str,
     codes: list[str],
     span: tuple[int, int] | None,
-) -> dict[str, object]:
-    """Return one range-directive IR entry."""
-    entry: dict[str, object] = {"kind": "range", "range_role": role, "codes": codes}
-    if span is not None:
-        entry["span"] = _span(*span)
-    return entry
+) -> IrSuppression:
+    """Return one typed range directive."""
+    return IrSuppression(
+        "range", tuple(codes), None if span is None else SourceSpan(*span), role
+    )
 
 
-def _file(codes: list[str]) -> dict[str, object]:
-    """Return one file-directive IR entry."""
-    return {"kind": "file", "codes": codes, "span": None}
+def _file(codes: list[str]) -> IrSuppression:
+    """Return one typed file directive."""
+    return IrSuppression("file", tuple(codes))
+
+
+def _decoded_suppressions(payload: dict[str, object]) -> tuple[IrSuppression, ...]:
+    """Decode malformed-input cases at the adapter boundary."""
+    return decode_document_ir(payload).projection.suppressions
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -61,7 +62,7 @@ class TestSuppressionPlumbing:
 
     @staticmethod
     def _plan(
-        suppressions: list[dict[str, object]],
+        suppressions: list[IrSuppression] | tuple[IrSuppression, ...],
         *,
         codes: tuple[str, ...] = ("STY001", "STY002"),
         source_length: int = 100,
@@ -69,7 +70,9 @@ class TestSuppressionPlumbing:
         """Resolve suppressions from handwritten IR entries."""
         document = model.Document(
             syntax=model.Syntax.MARKDOWN,
-            ir={"suppressions": suppressions},
+            ir=model.DocumentIr(
+                projection=IrProjection(suppressions=tuple(suppressions))
+            ),
         )
         return resolve_suppressions(
             document,
@@ -139,7 +142,9 @@ class TestSuppressionPlumbing:
 
     def test_a_non_string_kind_is_ignored(self) -> None:
         """A directive whose kind is not a string cannot be interpreted."""
-        plan = self._plan([{"kind": 3, "codes": ["STY001"]}])
+        plan = self._plan(
+            _decoded_suppressions({"suppressions": [{"kind": 3, "codes": ["STY001"]}]})
+        )
 
         assert not plan.suppresses("STY001", SourceSpan(0, 1)), (
             "expected a non-string kind to be ignored"
@@ -163,7 +168,18 @@ class TestSuppressionPlumbing:
 
     def test_a_malformed_span_is_ignored(self) -> None:
         """A reversed span is dropped rather than raising."""
-        plan = self._plan([_range("open", ["STY001"], (4, 1))])
+        plan = self._plan(
+            _decoded_suppressions({
+                "suppressions": [
+                    {
+                        "kind": "range",
+                        "range_role": "open",
+                        "codes": ["STY001"],
+                        "span": {"byte_start": 4, "byte_end": 1},
+                    }
+                ]
+            })
+        )
 
         assert not plan.suppresses("STY001", SourceSpan(0, 1)), (
             "expected a malformed span to be ignored"

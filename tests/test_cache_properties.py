@@ -3,6 +3,7 @@
 import collections.abc as cabc
 import dataclasses as dc
 import hashlib
+import json
 import pathlib
 import shutil
 
@@ -276,8 +277,9 @@ def _assert_current_source_coordinates(
     source: str,
 ) -> None:
     """Check the IR hash and every source-backed span against current bytes."""
-    ir = result.document.ir
-    assert ir is not None, "expected canonical IR in the extracted document"
+    assert result.canonical_json is not None, "expected canonical IR from the cache"
+    ir = json.loads(result.canonical_json)
+    assert isinstance(ir, dict), "expected a canonical IR object"
     metadata = ir.get("document")
     assert isinstance(metadata, cabc.Mapping), "expected canonical document metadata"
     source_bytes = source.encode("utf-8")

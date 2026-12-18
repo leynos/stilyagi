@@ -51,7 +51,7 @@ def extract_document(
     -------
     model.Document
         Extracted document containing the stable Python region view and, when
-        supplied by the Rust bridge, the canonical ``Document.ir`` payload.
+        supplied by the Rust bridge, the typed ``Document.ir`` projection.
 
     Warnings
     --------
@@ -66,11 +66,14 @@ def extract_document(
     >>> document = engine.extract_document(
     ...     "# Title", model.Syntax.MARKDOWN, path="README.md"
     ... )
-    >>> document.ir["document"]["path"]
+    >>> document.ir.metadata.path
     'README.md'
-    >>> engine.extract_document("# Title", model.Syntax.MARKDOWN).ir["document"][
-    ...     "path"
-    ... ] is None
+    >>> document.ir.metadata.uri is None
+    True
+    >>> document.ir.regions[0].kind
+    'heading'
+    >>> anonymous = engine.extract_document("# Title", model.Syntax.MARKDOWN)
+    >>> anonymous.ir.metadata.path is None
     True
     """
     document = _extraction.extract_document(
@@ -79,10 +82,11 @@ def extract_document(
         path=path,
         uri=uri,
     )
-    _extraction.warn_unknown_ir_region_kinds(
-        document.ir,
-        operation="stilyagi.engine.extract_document",
-    )
+    if document.ir is not None:
+        _extraction.warn_unknown_ir_region_kinds(
+            document.ir.regions,
+            operation="stilyagi.engine.extract_document",
+        )
     return document
 
 
@@ -118,8 +122,10 @@ def extract_document_result(
     >>> result = engine.extract_document_result(
     ...     "# Title", model.Syntax.MARKDOWN, path="README.md"
     ... )
-    >>> result.document.ir["document"]["path"]
+    >>> result.document.ir.metadata.path
     'README.md'
+    >>> result.document.ir.regions[0].kind
+    'heading'
     >>> result.canonical_json.endswith("\n")
     True
     """
@@ -129,10 +135,11 @@ def extract_document_result(
         path=path,
         uri=uri,
     )
-    _extraction.warn_unknown_ir_region_kinds(
-        result.document.ir,
-        operation="stilyagi.engine.extract_document",
-    )
+    if result.document.ir is not None:
+        _extraction.warn_unknown_ir_region_kinds(
+            result.document.ir.regions,
+            operation="stilyagi.engine.extract_document",
+        )
     return result
 
 
@@ -157,8 +164,9 @@ def hydrate_ir_json(canonical_json: str) -> _extraction.ExtractionResult:
     True
     """
     result = hydrate_canonical_ir(canonical_json)
-    _extraction.warn_unknown_ir_region_kinds(
-        result.document.ir,
-        operation="stilyagi.engine.hydrate_ir_json",
-    )
+    if result.document.ir is not None:
+        _extraction.warn_unknown_ir_region_kinds(
+            result.document.ir.regions,
+            operation="stilyagi.engine.hydrate_ir_json",
+        )
     return result

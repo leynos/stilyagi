@@ -8,7 +8,6 @@ the log, and neither shows up as a failure anywhere else.
 """
 
 import logging
-import typing as typ
 
 import pytest
 from stilyagi import diagnostics, model
@@ -17,11 +16,7 @@ from stilyagi.engine.fix_planning.plan import FixPlanRequest, plan_fixes
 from stilyagi.fixes import Applicability, Fix, FixLevel, TextEdit
 
 from tests.support.assertions import assert_with_context
-from tests.support.fix_fixtures import find_source_span
 from tests.support.log_records import record_field
-
-if typ.TYPE_CHECKING:
-    from stilyagi.engine import ir_view
 
 _LOGGER_NAME = "stilyagi.engine.fix_planning.plan"
 
@@ -62,24 +57,13 @@ def _planner_record(caplog: pytest.LogCaptureFixture) -> logging.LogRecord:
     return records[0]
 
 
-def _source_with_one_span(source: str) -> tuple[model.Document, ir_view.SourceSpan]:
+def _source_with_one_span(source: str) -> tuple[model.Document, model.SourceSpan]:
     """Return a one-segment document and the span covering its whole text."""
-    document = model.Document(
-        model.Syntax.MARKDOWN,
-        ir={
-            "regions": [
-                {
-                    "segments": [
-                        {
-                            "text": source,
-                            "source": {"byte_start": 0, "byte_end": len(source)},
-                        }
-                    ]
-                }
-            ]
-        },
-    )
-    return document, find_source_span(document, source)
+    span = model.SourceSpan(0, len(source.encode()))
+    segment = model.IrSegment(span, source, None)
+    region = model.IrRegion(None, (segment,))
+    ir = model.DocumentIr(regions=(region,))
+    return model.Document(model.Syntax.MARKDOWN, ir=ir), span
 
 
 def _request(

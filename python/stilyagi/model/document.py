@@ -1,12 +1,11 @@
-"""Document model placeholders for Stilyagi."""
+"""Source documents and their supported syntaxes."""
 
 import dataclasses as dc
 import enum
 import typing as typ
 
 if typ.TYPE_CHECKING:
-    import collections.abc as cabc
-
+    from .ir import DocumentIr
     from .region import Region
 
 
@@ -20,18 +19,25 @@ class Syntax(enum.StrEnum):
 
 @dc.dataclass(frozen=True, slots=True)
 class Document:
-    """Placeholder document model for the package skeleton.
+    """Extracted prose and optional structured source information.
 
     Parameters
     ----------
     syntax:
         Source syntax represented by the document.
     regions:
-        Flattened future prose regions contained by the document.
+        Flattened prose regions in extraction order.
     ir:
-        Full IR document envelope when the extractor provides one.
+        Typed source facts when the extractor provides them.
+
+    Examples
+    --------
+    >>> from stilyagi.model import DocumentIr
+    >>> document = Document(Syntax.MARKDOWN, ir=DocumentIr(line_index=(0,)))
+    >>> document.ir.line_index
+    (0,)
     """
 
     syntax: Syntax
     regions: tuple[Region, ...] = ()
-    ir: cabc.Mapping[str, object] | None = None
+    ir: DocumentIr | None = None

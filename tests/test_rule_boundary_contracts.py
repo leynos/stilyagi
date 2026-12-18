@@ -4,7 +4,10 @@ import pytest
 from stilyagi import diagnostics, model
 from stilyagi.engine import renderers, rule_view
 from stilyagi.engine.ir_mapping import segment_with_text, source_span, span_fields
-from stilyagi.model.source import SourceSpan
+from stilyagi.engine.ir_payload import decode_document_ir
+from stilyagi.model.ir_projection import IrNode, IrProjection, IrRuleRegion
+from stilyagi.model.region import RegionSegment
+from stilyagi.model.source import SourceSpan, source_text_matches
 
 from tests.support.rule_fixtures import LintSetup, spans_of
 
@@ -38,6 +41,18 @@ class TestSourceSpan:
         )
         assert SourceSpan(0, 5).overlaps(SourceSpan(4, 8)), (
             "expected overlapping spans to be detected"
+        )
+
+    def test_source_text_matches_bounds_and_utf8(self) -> None:
+        """Only an in-bounds, complete UTF-8 slice matches its segment text."""
+        assert source_text_matches(b"hello", SourceSpan(0, 5), "hello"), (
+            "expected an exact bounded slice to match"
+        )
+        assert not source_text_matches(b"hello", SourceSpan(0, 6), "hello"), (
+            "expected a slice past the end to be rejected"
+        )
+        assert not source_text_matches("é".encode(), SourceSpan(0, 1), "é"), (
+            "expected a split UTF-8 code point to be rejected"
         )
 
 
@@ -153,23 +168,21 @@ class TestIrRegionView:
         """Heading depth and scope survive the projection."""
         document = model.Document(
             syntax=model.Syntax.MARKDOWN,
-            ir={
-                "regions": [
-                    {
-                        "id": "r0",
-                        "kind": "heading",
-                        "scope": ["markdown", "heading", "h1"],
-                        "attrs": {"depth": 1},
-                        "segments": [
-                            {
-                                "text": "Title",
-                                "node": "n1",
-                                "source": {"byte_start": 2, "byte_end": 7},
-                            }
-                        ],
-                    }
-                ]
-            },
+            ir=model.DocumentIr(
+                projection=IrProjection(
+                    regions=(
+                        IrRuleRegion(
+                            "r0",
+                            "heading",
+                            scope=("markdown", "heading", "h1"),
+                            heading_depth=1,
+                            segments=(
+                                RegionSegment(SourceSpan(2, 7), "Title", node="n1"),
+                            ),
+                        ),
+                    )
+                )
+            ),
         )
         regions = list(rule_view.iter_regions(document))
         assert len(regions) == 1, "expected the document to expose one region"
@@ -189,25 +202,41 @@ class TestIrRegionView:
             "expected the segment source span to survive the projection"
         )
 
+    def test_decoded_region_attributes_survive_the_projection(self) -> None:
+        """Attributes beyond heading depth remain available to rules."""
+        document = model.Document(
+            syntax=model.Syntax.MARKDOWN,
+            ir=decode_document_ir({
+                "regions": [
+                    {
+                        "id": "r0",
+                        "kind": "frontmatter",
+                        "attrs": {"format": "yaml", "source_backed": True},
+                        "segments": [],
+                    }
+                ]
+            }),
+        )
+
+        regions = list(rule_view.iter_regions(document))
+
+        assert regions[0].attrs == {"format": "yaml", "source_backed": True}, (
+            "expected decoded region attributes to survive the projection"
+        )
+
     def test_inline_code_spans_come_from_canonical_nodes(self) -> None:
         """Inline-code exclusion uses node spans rather than region ownership."""
         document = model.Document(
             syntax=model.Syntax.MARKDOWN,
-            ir={
-                "nodes": [
-                    {
-                        "id": "n5",
-                        "kind": "inlineCode",
-                        "span": {"byte_start": 9, "byte_end": 17},
-                    },
-                    {
-                        "id": "n6",
-                        "kind": "text",
-                        "span": {"byte_start": 17, "byte_end": 25},
-                    },
-                ],
-                "regions": [],
-            },
+            ir=model.DocumentIr(
+                projection=IrProjection(
+                    nodes=(
+                        IrNode(SourceSpan(9, 17), node_id="n5", kind="inlineCode"),
+                        IrNode(SourceSpan(17, 25), node_id="n6", kind="text"),
+                    ),
+                    regions=(),
+                )
+            ),
         )
         spans = rule_view.inline_code_spans(document)
         assert spans == (SourceSpan(9, 17),), (
@@ -219,17 +248,17 @@ def _heading_region(
     depth: int,
     *,
     origin_nodes: tuple[str, ...] = (),
-) -> dict[str, object]:
+) -> IrRuleRegion:
     """Build one heading region with no source-backed segments."""
-    return {
-        "id": f"r{depth}",
-        "kind": "heading",
-        "syntax": "markdown",
-        "scope": ["markdown", "heading", f"h{depth}"],
-        "attrs": {"depth": depth},
-        "segments": [{"text": "heading", "synthetic": "placeholder"}],
-        "origin_nodes": list(origin_nodes),
-    }
+    return IrRuleRegion(
+        f"r{depth}",
+        "heading",
+        syntax="markdown",
+        scope=("markdown", "heading", f"h{depth}"),
+        origin_nodes=origin_nodes,
+        heading_depth=depth,
+        segments=(RegionSegment(None, "heading", synthetic_reason="placeholder"),),
+    )
 
 
 class TestNodeSpanValidation:
@@ -238,22 +267,24 @@ class TestNodeSpanValidation:
     @pytest.mark.parametrize(
         "node_span",
         [
-            pytest.param({"byte_start": 0, "byte_end": 99}, id="past-end-of-file"),
-            pytest.param({"byte_start": 0, "byte_end": 1}, id="cuts-a-code-point"),
-            pytest.param({"byte_start": 1, "byte_end": 2}, id="starts-mid-point"),
+            pytest.param(SourceSpan(0, 99), id="past-end-of-file"),
+            pytest.param(SourceSpan(0, 1), id="cuts-a-code-point"),
+            pytest.param(SourceSpan(1, 2), id="starts-mid-point"),
         ],
     )
     def test_an_unaddressable_node_span_is_dropped(
         self,
-        node_span: dict[str, int],
+        node_span: SourceSpan,
     ) -> None:
         """Out-of-bounds and mid-code-point node spans never reach a rule."""
         document = model.Document(
             syntax=model.Syntax.MARKDOWN,
-            ir={
-                "nodes": [{"id": "n1", "kind": "heading", "span": node_span}],
-                "regions": [_heading_region(1, origin_nodes=("n1",))],
-            },
+            ir=model.DocumentIr(
+                projection=IrProjection(
+                    nodes=(IrNode(node_span, node_id="n1", kind="heading"),),
+                    regions=(_heading_region(1, origin_nodes=("n1",)),),
+                )
+            ),
         )
 
         view = rule_view.project(document, source_bytes="é\n".encode())
@@ -269,16 +300,12 @@ class TestNodeSpanValidation:
         """A bounded, code-point-aligned span remains the canonical node span."""
         document = model.Document(
             syntax=model.Syntax.MARKDOWN,
-            ir={
-                "nodes": [
-                    {
-                        "id": "n1",
-                        "kind": "heading",
-                        "span": {"byte_start": 0, "byte_end": 3},
-                    }
-                ],
-                "regions": [_heading_region(1, origin_nodes=("n1",))],
-            },
+            ir=model.DocumentIr(
+                projection=IrProjection(
+                    nodes=(IrNode(SourceSpan(0, 3), node_id="n1", kind="heading"),),
+                    regions=(_heading_region(1, origin_nodes=("n1",)),),
+                )
+            ),
         )
 
         view = rule_view.project(document, source_bytes="é\n".encode())
@@ -293,20 +320,16 @@ def test_a_heading_without_a_node_span_is_omitted_but_still_sets_depth() -> None
     source = b"# One\n### Three\n##### Five\n"
     document = model.Document(
         syntax=model.Syntax.MARKDOWN,
-        ir={
-            "nodes": [
-                {
-                    "id": "n5",
-                    "kind": "heading",
-                    "span": {"byte_start": 16, "byte_end": 26},
-                }
-            ],
-            "regions": [
-                _heading_region(1),
-                _heading_region(3),
-                _heading_region(5, origin_nodes=("n5",)),
-            ],
-        },
+        ir=model.DocumentIr(
+            projection=IrProjection(
+                nodes=(IrNode(SourceSpan(16, 26), node_id="n5", kind="heading"),),
+                regions=(
+                    _heading_region(1),
+                    _heading_region(3),
+                    _heading_region(5, origin_nodes=("n5",)),
+                ),
+            )
+        ),
     )
 
     result = LintSetup().run_document(document, source)

@@ -6,6 +6,7 @@ half-validated. The real extractor never emits these payloads, so the tests
 inject them at the adapter seam.
 """
 
+import json
 import logging
 
 import pytest
@@ -82,6 +83,15 @@ def test_a_malformed_bridge_payload_is_rejected(
         _extract_with(monkeypatch, payload)
 
 
+def test_invalid_ir_json_propagates_the_decoder_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Keep JSON parsing failures outside the bridge exception translation."""
+    payload = {"syntax": "markdown", "regions": [], "ir_json": "{"}
+    with pytest.raises(json.JSONDecodeError):
+        _extract_with(monkeypatch, payload)
+
+
 def test_an_absent_ir_payload_is_accepted(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -97,10 +107,9 @@ def test_an_absent_ir_payload_is_accepted(
 def test_unknown_region_kinds_are_ignored_when_absent(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Absent or non-list region data produces no warning."""
+    """An empty region tuple produces no warning."""
     with caplog.at_level(logging.WARNING):
-        extraction.warn_unknown_ir_region_kinds(None, operation="test")
-        extraction.warn_unknown_ir_region_kinds({"regions": "nope"}, operation="test")
+        extraction.warn_unknown_ir_region_kinds((), operation="test")
 
     assert not caplog.records, "expected no warning for absent region data"
 
@@ -108,14 +117,17 @@ def test_unknown_region_kinds_are_ignored_when_absent(
 def test_an_unknown_region_kind_is_warned(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """A non-mapping entry is skipped and an unknown kind is reported."""
-    payload = {"regions": [42, {"kind": "mystery"}]}
+    """Skip a missing kind while preserving the next region's position."""
+    regions = (
+        model.IrRegion(kind=None, segments=()),
+        model.IrRegion(kind="mystery", segments=()),
+    )
 
     with caplog.at_level(logging.WARNING):
-        extraction.warn_unknown_ir_region_kinds(payload, operation="test")
+        extraction.warn_unknown_ir_region_kinds(regions, operation="test")
 
     assert len(caplog.records) == 1, "expected exactly one unknown-kind warning"
     assert_with_context(
-        "mystery" in caplog.records[0].getMessage(),
-        "expected the warning to name the unknown region kind",
+        caplog.records[0].args == ("test", 1, "mystery"),
+        "expected the operation, typed region index and unknown spelling",
     )

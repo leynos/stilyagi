@@ -1,10 +1,7 @@
-"""Safe, typed access to the extractor's untyped IR envelope.
+"""Tolerant decoding primitives for bridge values and span utilities.
 
-The IR is a plain mapping whose shape is owned by Rust. Every Python consumer
-must tolerate a missing envelope, malformed fields, and non-mapping entries
-without raising, because the extractor is allowed to evolve. These helpers are
-the single place that tolerance lives, so it is written and tested once rather
-than re-derived by each projection.
+Only extraction adapters read bridge mappings. These helpers centralize their
+shape checks, while sorted span merging is shared with fix planning.
 """
 
 import collections.abc as cabc
@@ -12,13 +9,8 @@ import typing as typ
 
 from stilyagi.model.source import SourceSpan
 
-if typ.TYPE_CHECKING:  # pragma: no cover - typing only
-    from stilyagi import model
-
 __all__ = [
     "ir_mapping",
-    "ir_sequence",
-    "ir_value",
     "is_sequence",
     "merge_touching_spans",
     "segment_with_text",
@@ -26,55 +18,6 @@ __all__ = [
     "span_fields",
     "string_tuple",
 ]
-
-
-def ir_value(document: model.Document, key: str) -> object:
-    """Return one raw IR field when an envelope is available.
-
-    Parameters
-    ----------
-    document:
-        Extracted document whose IR envelope may carry ``key``.
-    key:
-        IR field name, for example ``"regions"``.
-
-    Returns
-    -------
-    object
-        The raw field value, or ``None`` when the envelope or field is absent.
-
-    Examples
-    --------
-    >>> from stilyagi import model
-    >>> ir_value(model.Document(syntax=model.Syntax.MARKDOWN), "regions") is None
-    True
-    """
-    return document.ir.get(key) if document.ir is not None else None
-
-
-def ir_sequence(document: model.Document, key: str) -> cabc.Sequence[object]:
-    """Return one sequence-valued IR field, or an empty sequence.
-
-    Parameters
-    ----------
-    document:
-        Extracted document whose IR envelope may carry ``key``.
-    key:
-        IR field name, for example ``"nodes"``.
-
-    Returns
-    -------
-    collections.abc.Sequence[object]
-        The field when it is a non-text sequence, otherwise ``()``.
-
-    Examples
-    --------
-    >>> from stilyagi import model
-    >>> ir_sequence(model.Document(syntax=model.Syntax.MARKDOWN), "nodes")
-    ()
-    """
-    value = ir_value(document, key)
-    return value if is_sequence(value) else ()
 
 
 def is_sequence(value: object) -> typ.TypeGuard[cabc.Sequence[object]]:
@@ -215,7 +158,7 @@ def span_fields(value: object) -> tuple[int, int] | None:
         return None
     start = typed.get("byte_start")
     end = typed.get("byte_end")
-    if not isinstance(start, int) or not isinstance(end, int):
+    if type(start) is not int or type(end) is not int:
         return None
     return start, end
 

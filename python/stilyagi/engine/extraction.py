@@ -189,10 +189,12 @@ def extract_document(
     >>> document = extract_document(
     ...     "# Title", model.Syntax.MARKDOWN, path="README.md"
     ... )
-    >>> document.ir["document"]["path"]
+    >>> document.ir.metadata.path
     'README.md'
-    >>> document.ir["document"]["uri"] is None
+    >>> document.ir.metadata.uri is None
     True
+    >>> document.ir.regions[0].kind
+    'heading'
     """
     return extract_document_result(source, syntax, path=path, uri=uri).document
 
@@ -231,8 +233,12 @@ def extract_document_result(
     ...     path="README.md",
     ...     uri="urn:stilyagi:readme",
     ... )
-    >>> result.document.ir["document"]["uri"]
+    >>> result.document.ir.metadata.path
+    'README.md'
+    >>> result.document.ir.metadata.uri
     'urn:stilyagi:readme'
+    >>> result.document.ir.regions[0].kind
+    'heading'
     >>> result.canonical_json.endswith("\n")
     True
     """
@@ -258,47 +264,37 @@ def _extract_bridge_payload(
 
 
 def _iter_unknown_region_kinds(
-    regions: list[object],
-    known_region_kinds: frozenset[str],
+    regions: tuple[model.IrRegion, ...],
 ) -> cabc.Iterator[UnknownIrRegionKind]:
-    """Yield diagnostics for every unknown region kind."""
+    """Yield the position and spelling of each unrecognized region kind."""
+    known_region_kinds = _known_ir_region_kinds()
     for index, region in enumerate(regions):
-        if not isinstance(region, dict):
-            continue
-        kind = typ.cast("dict[str, object]", region).get("kind")
-        if isinstance(kind, str) and kind not in known_region_kinds:
-            yield UnknownIrRegionKind(region_index=index, kind=kind)
+        if region.kind is not None and region.kind not in known_region_kinds:
+            yield UnknownIrRegionKind(region_index=index, kind=region.kind)
 
 
-def _unknown_ir_region_kinds(
-    ir_payload: cabc.Mapping[str, object] | None,
-) -> tuple[UnknownIrRegionKind, ...]:
-    """Return unknown canonical IR region-kind diagnostics."""
-    if ir_payload is None:
-        return ()
-    regions = ir_payload.get("regions")
-    if not isinstance(regions, list):
-        return ()
-    regions = typ.cast("list[object]", regions)
-    return tuple(_iter_unknown_region_kinds(regions, _known_ir_region_kinds()))
-
-
-# R503 requires the explicit terminal return below.
-# pylint: disable=useless-return
 def warn_unknown_ir_region_kinds(
-    ir_payload: cabc.Mapping[str, object] | None,
+    regions: tuple[model.IrRegion, ...],
     *,
     operation: str,
 ) -> None:
-    """Warn when canonical IR includes region kinds unknown to Python."""
-    for diagnostic in _unknown_ir_region_kinds(ir_payload):
+    """Warn when canonical IR includes region kinds unknown to Python.
+
+    Parameters
+    ----------
+    regions
+        Ordered typed regions returned by the adapter.
+    operation
+        Public command name to identify in the warning.
+
+    Examples
+    --------
+    >>> warn_unknown_ir_region_kinds((), operation="example")
+    """
+    for diagnostic in _iter_unknown_region_kinds(regions):
         _LOGGER.warning(
             "Unknown IR region kind from Rust bridge during %s: index=%s kind=%r",
             operation,
             diagnostic.region_index,
             diagnostic.kind,
         )
-    return  # ruff: ignore[useless-return]  # R503 requires this explicit terminal return.
-
-
-# pylint: enable=useless-return

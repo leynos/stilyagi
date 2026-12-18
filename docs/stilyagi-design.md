@@ -931,10 +931,13 @@ Current implementation note for roadmap item 3.1.1:
   docstring, and Rust documentation comment extraction. Markdown, Python
   docstrings, and Rust documentation comments are implemented and surface the
   canonical IR envelope through the in-process bridge.
-- Markdown and Python docstring extraction now carry the canonical IR envelope
-  through the in-process bridge. The Python `Document.ir` mapping exposes
-  schema metadata, `line_index`, bounded or debug-only tree node access, region
-  `segments`, synthetic insertions, and content hashes for supported inputs.
+- Markdown and Python docstring extraction carry canonical IR through the
+  in-process bridge. The public `Document.ir` value is typed and contains
+  bridge-independent regions, segments, errors, line-index offsets, and
+  document metadata with source identity. The rule-facing projection retains
+  typed region, node, suppression, and anomaly data. Raw canonical JSON keys
+  remain owned by the extraction adapter. The canonical JSON representation is
+  available from `dump-ir` and the extension, not from `Document`.
 - Markdown was the first concrete IR producer, not a limitation of the IR
   model. The `IrDocument` envelope and metadata vocabulary remain
   syntax-neutral, so the later Rust documentation comment producer can emit the
@@ -1058,7 +1061,8 @@ suppression policy still applies. Internal boundaries:
   projected as absent.
 - `RegionTarget.syntaxes` is a tuple, and `RegionTarget.owner_kinds` gates on
   owner kind. An empty tuple is unrestricted, including regions with no owner.
-- `engine/region_views.py` owns the raw-to-typed region conversion;
+- `engine/ir_payload.py` decodes bridge mappings into typed regions;
+  `engine/region_views.py` validates decoded regions against source bytes;
   `engine/rule_projection.py` keeps the per-document collection pass.
 - `rules/builtin/summary.py` is the only summary-analysis helper: physical
   lines, first-line and first-paragraph selection, and character-to-source-byte

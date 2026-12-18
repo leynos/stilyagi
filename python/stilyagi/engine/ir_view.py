@@ -1,47 +1,24 @@
-"""Provide a typed, read-only view over the extractor's IR mapping."""
+"""Expose typed IR segments and source ranges for fix planning."""
 
-import collections.abc as cabc
-import dataclasses as dc
 import typing as typ
 
-from stilyagi.engine.ir_mapping import (
-    ir_mapping,
-    ir_sequence,
-    ir_value,
-    is_sequence,
-    merge_touching_spans,
-    segment_with_text,
-    source_span,
-)
-from stilyagi.model.source import SourceSpan
+from stilyagi.engine.ir_mapping import merge_touching_spans
+from stilyagi.model import IrSegment as SegmentView
+from stilyagi.model import SourceSpan
 
 if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
     from stilyagi import model
 
 __all__ = [
     "SegmentView",
     "SourceSpan",
-    "byte_start_from_span",
     "iter_segments",
     "line_index",
     "segment_for_span",
     "source_backed_spans",
 ]
-
-
-@dc.dataclass(frozen=True, slots=True)
-class SegmentView:
-    """One IR segment with source provenance when the extractor provides it.
-
-    Examples
-    --------
-    >>> SegmentView(SourceSpan(0, 4), "Text", None).span
-    SourceSpan(byte_start=0, byte_end=4)
-    """
-
-    span: SourceSpan | None
-    text: str
-    synthetic_reason: str | None
 
 
 def iter_segments(document: model.Document) -> cabc.Iterator[SegmentView]:
@@ -56,10 +33,17 @@ def iter_segments(document: model.Document) -> cabc.Iterator[SegmentView]:
     ------
     SegmentView
         Source-backed or synthetic segments that can be interpreted safely.
+
+    Examples
+    --------
+    >>> from stilyagi import model
+    >>> tuple(iter_segments(model.Document(model.Syntax.MARKDOWN)))
+    ()
     """
-    raw_regions = ir_sequence(document, "regions")
-    for raw_region in raw_regions:
-        yield from _region_segments(raw_region)
+    if document.ir is None:
+        return
+    for region in document.ir.regions:
+        yield from region.segments
 
 
 def source_backed_spans(document: model.Document) -> tuple[SourceSpan, ...]:
@@ -74,6 +58,15 @@ def source_backed_spans(document: model.Document) -> tuple[SourceSpan, ...]:
     -------
     tuple[SourceSpan, ...]
         Disjoint source ranges suitable for later containment checks.
+
+    Examples
+    --------
+    >>> from stilyagi import model
+    >>> segment = SegmentView(SourceSpan(0, 4), "Text", None)
+    >>> region = model.IrRegion("paragraph", (segment,))
+    >>> ir = model.DocumentIr(regions=(region,))
+    >>> source_backed_spans(model.Document(model.Syntax.MARKDOWN, ir=ir))
+    (SourceSpan(byte_start=0, byte_end=4),)
     """
     spans = sorted(
         segment.span for segment in iter_segments(document) if segment.span is not None
@@ -98,6 +91,13 @@ def segment_for_span(
     -------
     SegmentView | None
         The containing source-backed segment, or ``None`` when absent.
+
+    Examples
+    --------
+    >>> from stilyagi import model
+    >>> document = model.Document(model.Syntax.MARKDOWN)
+    >>> segment_for_span(document, SourceSpan(0, 1)) is None
+    True
     """
     return next(
         (
@@ -123,61 +123,12 @@ def line_index(document: model.Document) -> tuple[int, ...] | None:
     -------
     tuple[int, ...] | None
         Typed line-start offsets, or ``None`` for malformed input.
+
+    Examples
+    --------
+    >>> from stilyagi import model
+    >>> ir = model.DocumentIr(line_index=(0, 8))
+    >>> line_index(model.Document(model.Syntax.MARKDOWN, ir=ir))
+    (0, 8)
     """
-    raw_line_index = ir_value(document, "line_index")
-    if not is_sequence(raw_line_index):
-        return None
-    values = raw_line_index
-    if not all(isinstance(start, int) for start in values):
-        return None
-    return tuple(typ.cast("int", start) for start in values)
-
-
-def byte_start_from_span(span: object) -> int | None:
-    """Return a span mapping's byte start when the IR provides one.
-
-    Parameters
-    ----------
-    span:
-        Untyped IR span candidate.
-
-    Returns
-    -------
-    int | None
-        The byte start when it is an integer, otherwise ``None``.
-    """
-    typed_span = ir_mapping(span)
-    if typed_span is None:
-        return None
-    byte_start = typed_span.get("byte_start")
-    return byte_start if isinstance(byte_start, int) else None
-
-
-def _region_segments(raw_region: object) -> cabc.Iterator[SegmentView]:
-    """Yield well-formed segment views from one raw region mapping."""
-    if not isinstance(raw_region, cabc.Mapping):
-        return
-    typed_region = typ.cast("cabc.Mapping[str, object]", raw_region)
-    raw_segments = typed_region.get("segments")
-    if not is_sequence(raw_segments):
-        return
-    for raw_segment in raw_segments:
-        segment = _segment_view(raw_segment)
-        if segment is not None:
-            yield segment
-
-
-def _segment_view(raw_segment: object) -> SegmentView | None:
-    """Convert one raw segment mapping into a safe typed view."""
-    typed = segment_with_text(raw_segment)
-    if typed is None:
-        return None
-    typed_segment, text = typed
-    source = typed_segment.get("source")
-    if source is None:
-        synthetic = typed_segment.get("synthetic")
-        return SegmentView(
-            None, text, synthetic if isinstance(synthetic, str) else None
-        )
-    span = source_span(source)
-    return SegmentView(span, text, None) if span is not None else None
+    return document.ir.line_index if document.ir is not None else None

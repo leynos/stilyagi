@@ -118,3 +118,43 @@ class SourceSpan:
         False
         """
         return self.byte_start < other.byte_end and other.byte_start < self.byte_end
+
+
+def source_text_matches(source_bytes: bytes, span: SourceSpan, text: str) -> bool:
+    """Return whether ``span`` addresses exactly ``text`` in source bytes.
+
+    The bounds check is explicit because Python clamps an over-long slice, so
+    a span running past end-of-file would otherwise compare a prefix and
+    advertise an interval the file does not have. UTF-8 decoding is strict, so
+    a span that ends inside a multi-byte character cannot match.
+
+    Parameters
+    ----------
+    source_bytes:
+        The encoded source the span addresses.
+    span:
+        Half-open byte range to verify.
+    text:
+        Segment text the span must reproduce exactly.
+
+    Returns
+    -------
+    bool
+        ``True`` only when the span is in bounds, decodes as UTF-8, and equals
+        ``text``.
+
+    Examples
+    --------
+    >>> source_text_matches(b"hello", SourceSpan(0, 5), "hello")
+    True
+    >>> source_text_matches(b"hello", SourceSpan(0, 6), "hello")
+    False
+    >>> source_text_matches("é".encode(), SourceSpan(0, 1), "é")
+    False
+    """
+    if span.byte_start < 0 or span.byte_end > len(source_bytes):
+        return False
+    try:
+        return source_bytes[span.byte_start : span.byte_end].decode("utf-8") == text
+    except UnicodeDecodeError:
+        return False

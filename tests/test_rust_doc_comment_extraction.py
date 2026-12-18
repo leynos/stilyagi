@@ -11,6 +11,7 @@ from stilyagi import engine, model
 from syrupy.extensions.json import JSONSnapshotExtension
 
 from tests.support.assertions import assert_with_context
+from tests.support.canonical_ir import canonical_ir
 from tests.support.ir_identity import load_insta_json_snapshot, normalize_ir_identity
 
 type JSONType = dict[str, JSONType] | list[JSONType] | str | int | float | bool | None
@@ -134,7 +135,10 @@ def rust_document_contains_doc_comment_regions(
 @then("the Rust IR records owner metadata")
 def rust_ir_records_owner_metadata(rust_doc_comment_state: RustDocCommentState) -> None:
     """Assert owner metadata parsed from the bridge IR payload."""
-    regions = _rust_doc_comment_ir_regions(_scenario_ir(rust_doc_comment_state))
+    canonical = canonical_ir(
+        rust_doc_comment_state["source"], model.Syntax.RUST_DOC_COMMENT
+    )
+    regions = _rust_doc_comment_ir_regions(canonical)
 
     assert_with_context(
         [_owner_tuple(region) for region in regions]
@@ -173,30 +177,30 @@ def rust_ir_records_a_recoverable_parse_error(
     rust_doc_comment_state: RustDocCommentState,
 ) -> None:
     """Assert malformed extraction records tree-sitter recovery diagnostics."""
-    ir = _scenario_ir(rust_doc_comment_state)
-    errors = typ.cast("list[dict[str, JSONType]]", ir["errors"])
+    ir = _scenario_document(rust_doc_comment_state).ir
+    assert ir is not None, "expected typed IR for malformed input"
+    errors = ir.errors
 
     assert errors, "expected errors"
     assert_with_context(
-        {error["code"] for error in errors}
+        {error.code for error in errors}
         == {
             "rust-doc-comment-error-subtree",
             "rust-parse-recovery",
         },
-        "expected <error['code'] for error in errors> == <'ru...",
+        "expected Rust subtree and parse recovery errors",
     )
 
 
 def test_rust_doc_comment_ir_matches_reviewed_rust_snapshot() -> None:
-    """Keep Python IR adaptation aligned with the reviewed Rust snapshot."""
+    """Check canonical bridge output against the reviewed Rust snapshot."""
     source = _fixture_source(SHARED_RUST_FIXTURE)
-    document = engine.extract_document(source, model.Syntax.RUST_DOC_COMMENT)
+    canonical = canonical_ir(source, model.Syntax.RUST_DOC_COMMENT)
     rust_snapshot = load_insta_json_snapshot(REPOSITORY_ROOT / RUST_IR_SNAPSHOT)
 
-    assert document.ir is not None, "expected document.ir is not None"
     assert_with_context(
         normalize_ir_identity(
-            document.ir,
+            canonical,
             producer_name="tree-sitter-rust",
             producer_version_placeholder="<tree-sitter-rust-version>",
         )
@@ -205,7 +209,7 @@ def test_rust_doc_comment_ir_matches_reviewed_rust_snapshot() -> None:
             producer_name="tree-sitter-rust",
             producer_version_placeholder="<tree-sitter-rust-version>",
         ),
-        "expected normalize_ir_identity(document.ir, producer...",
+        "expected canonical IR to match the reviewed snapshot",
     )
 
 
@@ -214,19 +218,18 @@ def test_shared_rust_fixture_ir_matches_json_snapshot(
 ) -> None:
     """Pin the Python-parsed IR contract for the shared Rust fixture."""
     source = _fixture_source(SHARED_RUST_FIXTURE)
-    document = engine.extract_document(source, model.Syntax.RUST_DOC_COMMENT)
+    canonical = canonical_ir(source, model.Syntax.RUST_DOC_COMMENT)
 
-    assert document.ir is not None, "expected document.ir is not None"
     assert_with_context(
         normalize_ir_identity(
-            document.ir,
+            canonical,
             producer_name="tree-sitter-rust",
             producer_version_placeholder="<tree-sitter-rust-version>",
         )
         == snapshot(
             extension_class=JSONSnapshotExtension,
         ),
-        "expected normalize_ir_identity(document.ir, producer...",
+        "expected canonical IR to match the reviewed snapshot",
     )
 
 
@@ -255,7 +258,8 @@ def test_generated_rust_doc_comments_preserve_owner_and_text(
         [region.text for region in document.regions] == [f" {body}"],
         "expected [region.text for region in document.regions...",
     )
-    region = _rust_doc_comment_ir_regions(_require_ir(document))[0]
+    canonical = canonical_ir(source, model.Syntax.RUST_DOC_COMMENT)
+    region = _rust_doc_comment_ir_regions(canonical)[0]
     assert_with_context(
         _owner_tuple(region) == ("function", name, name),
         "expected _owner_tuple(region) == ('function', name, ...",
@@ -274,7 +278,8 @@ def test_rust_doc_comments_survive_attribute_interleaving() -> None:
         ],
         "expected [region.text for region in document.regions...",
     )
-    region = _rust_doc_comment_ir_regions(_require_ir(document))[0]
+    canonical = canonical_ir(source, model.Syntax.RUST_DOC_COMMENT)
+    region = _rust_doc_comment_ir_regions(canonical)[0]
     assert_with_context(
         _owner_tuple(region)
         == (
@@ -296,17 +301,6 @@ def _scenario_document(state: RustDocCommentState) -> model.Document:
     document = state["document"]
     assert document is not None, "expected document is not None"
     return document
-
-
-def _scenario_ir(state: RustDocCommentState) -> cabc.Mapping[str, JSONType]:
-    """Return the parsed IR from BDD scenario state."""
-    return _require_ir(_scenario_document(state))
-
-
-def _require_ir(document: model.Document) -> cabc.Mapping[str, JSONType]:
-    """Return a document IR payload, failing if it is absent."""
-    assert document.ir is not None, "expected document.ir is not None"
-    return typ.cast("cabc.Mapping[str, JSONType]", document.ir)
 
 
 def _rust_doc_comment_ir_regions(

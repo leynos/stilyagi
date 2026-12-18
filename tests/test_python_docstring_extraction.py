@@ -12,6 +12,7 @@ from stilyagi import engine, model
 from syrupy.extensions.json import JSONSnapshotExtension
 
 from tests.support.assertions import assert_with_context
+from tests.support.canonical_ir import canonical_ir
 
 type JSONType = dict[str, JSONType] | list[JSONType] | str | int | float | bool | None
 
@@ -133,7 +134,10 @@ def python_ir_records_owner_metadata(
     python_docstring_state: PythonDocstringState,
 ) -> None:
     """Assert owner metadata parsed from the bridge IR payload."""
-    regions = _python_docstring_ir_regions(_scenario_ir(python_docstring_state))
+    canonical = canonical_ir(
+        python_docstring_state["source"], model.Syntax.PYTHON_DOCSTRING
+    )
+    regions = _python_docstring_ir_regions(canonical)
 
     assert_with_context(
         [_owner_tuple(region) for region in regions]
@@ -168,12 +172,13 @@ def python_ir_records_a_recoverable_parse_error(
     python_docstring_state: PythonDocstringState,
 ) -> None:
     """Assert malformed extraction records tree-sitter recovery diagnostics."""
-    ir = _scenario_ir(python_docstring_state)
-    errors = typ.cast("list[dict[str, JSONType]]", ir["errors"])
+    ir = _scenario_document(python_docstring_state).ir
+    assert ir is not None, "expected typed IR for malformed input"
+    errors = ir.errors
 
     assert errors, "Expected recoverable parse errors"
     assert_with_context(
-        {error["code"] for error in errors}
+        {error.code for error in errors}
         == {
             "python-parse-recovery",
         },
@@ -182,15 +187,14 @@ def python_ir_records_a_recoverable_parse_error(
 
 
 def test_python_docstring_ir_matches_reviewed_rust_snapshot() -> None:
-    """Keep Python IR adaptation aligned with the reviewed Rust snapshot."""
+    """Check canonical bridge output against the reviewed Rust snapshot."""
     source = _fixture_source(SHARED_PYTHON_FIXTURE)
-    document = engine.extract_document(source, model.Syntax.PYTHON_DOCSTRING)
+    canonical = canonical_ir(source, model.Syntax.PYTHON_DOCSTRING)
     rust_snapshot = _load_insta_json_snapshot(REPOSITORY_ROOT / RUST_PYTHON_SNAPSHOT)
 
-    assert document.ir is not None, "expected document.ir is not None"
     assert_with_context(
-        _normalize_python_ir(document.ir) == _normalize_python_ir(rust_snapshot),
-        "expected _normalize_python_ir(document.ir) == _norma...",
+        _normalize_python_ir(canonical) == _normalize_python_ir(rust_snapshot),
+        "expected canonical IR to match the reviewed snapshot",
     )
 
 
@@ -199,15 +203,14 @@ def test_shared_python_fixture_ir_matches_json_snapshot(
 ) -> None:
     """Pin the Python-parsed IR contract for the shared fixture."""
     source = _fixture_source(SHARED_PYTHON_FIXTURE)
-    document = engine.extract_document(source, model.Syntax.PYTHON_DOCSTRING)
+    canonical = canonical_ir(source, model.Syntax.PYTHON_DOCSTRING)
 
-    assert document.ir is not None, "expected document.ir is not None"
     assert_with_context(
-        _normalize_python_ir(document.ir)
+        _normalize_python_ir(canonical)
         == snapshot(
             extension_class=JSONSnapshotExtension,
         ),
-        "expected _normalize_python_ir(document.ir) == snapsh...",
+        "expected canonical IR to match the reviewed snapshot",
     )
 
 
@@ -236,7 +239,8 @@ def test_generated_function_docstrings_preserve_owner_and_text(
         [region.text for region in document.regions] == [body],
         "expected [region.text for region in document.regions...",
     )
-    region = _python_docstring_ir_regions(_require_ir(document))[0]
+    canonical = canonical_ir(source, model.Syntax.PYTHON_DOCSTRING)
+    region = _python_docstring_ir_regions(canonical)[0]
     assert_with_context(
         _owner_tuple(region) == ("function", name, name),
         "expected _owner_tuple(region) == ('function', name, ...",
@@ -253,17 +257,6 @@ def _scenario_document(state: PythonDocstringState) -> model.Document:
     document = state["document"]
     assert document is not None, "expected document is not None"
     return document
-
-
-def _scenario_ir(state: PythonDocstringState) -> cabc.Mapping[str, JSONType]:
-    """Return the parsed IR from BDD scenario state."""
-    return _require_ir(_scenario_document(state))
-
-
-def _require_ir(document: model.Document) -> cabc.Mapping[str, JSONType]:
-    """Return a document IR payload, failing if it is absent."""
-    assert document.ir is not None, "expected document.ir is not None"
-    return typ.cast("cabc.Mapping[str, JSONType]", document.ir)
 
 
 def _python_docstring_ir_regions(
