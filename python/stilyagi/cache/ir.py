@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 import typing as typ
+from itertools import accumulate
 
 from stilyagi import engine
 
@@ -20,8 +21,6 @@ class InvalidCacheEntryError(ValueError):
 
 def _reject_cache_entry(message: str, cause: Exception | None = None) -> typ.NoReturn:
     """Raise a classified cache-entry failure with its validation detail."""
-    if cause is None:
-        raise InvalidCacheEntryError(message)
     raise InvalidCacheEntryError(message) from cause
 
 
@@ -47,23 +46,15 @@ def encode_cache_entry(key: str, canonical_json: str) -> bytes:
 def _line_index_for(source_text: str) -> list[int]:
     """Return byte offsets for each line start plus the document end."""
     encoded = source_text.encode("utf-8")
-    offsets = [0]
-    for offset, byte in enumerate(encoded):
-        if byte == ord("\n"):
-            offsets.append(offset + 1)
-    if offsets[-1] != len(encoded):
-        offsets.append(len(encoded))
-    return offsets
+    offsets = (len(line) + 1 for line in encoded.split(b"\n")[:-1])
+    return sorted({0, *accumulate(offsets), len(encoded)})
 
 
 def _line_index_matches(actual: object, expected: list[int]) -> bool:
     """Return whether a hydrated line index is the expected exact integer list."""
-    if not isinstance(actual, list) or len(actual) != len(expected):
+    if not isinstance(actual, list):
         return False
-    return all(
-        type(value) is int and value == wanted
-        for value, wanted in zip(actual, expected, strict=True)
-    )
+    return actual == expected and all(type(value) is int for value in actual)
 
 
 def _validate_ir_identity(
