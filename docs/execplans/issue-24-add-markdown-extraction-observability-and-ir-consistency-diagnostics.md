@@ -141,22 +141,20 @@ force the directory-module decision.
   `issue-24-add-markdown-extraction-observability-and-ir-consistency-diagnostics`;
   Lody session linked from issue #24.
 - [x] (2026-12-16 03:30Z) `EP-M1` rule catalogue, phase classification, and
-  extraction accessors. Delivered in `fb7661bf` (`901426a1` after the rebase
-  onto `a10b751b`).
+  extraction accessors. Delivered in `901426a1`.
 - [x] (2026-12-16 03:30Z) `EP-M2` observability: span, counters, events, and
-  skip diagnostics. Delivered in `fb7661bf` (`901426a1` after the rebase onto
-  `a10b751b`).
+  skip diagnostics. Delivered in `901426a1`.
 - [x] (2026-12-16 03:30Z) `EP-M3` boundary verification tests at IR,
-  extraction, and extension levels. Delivered in `fb7661bf` (`901426a1` after
-  the rebase onto `a10b751b`).
+  extraction, and extension levels. Delivered in `901426a1`.
 - [x] (2026-12-17 03:00Z) `EP-M4` documentation, ExecPlan updates, and local
-  gates. Documentation is committed in `fb7661bf` (`901426a1` after the rebase
-  onto `a10b751b`); the gate evidence is recorded above. Pull request
+  gates. Documentation is committed in `901426a1`; the gate evidence is
+  recorded above. Pull request
   [#362](https://github.com/leynos/stilyagi/pull/362) is open.
-- [x] (2026-12-17 10:48Z) CodeRabbit findings from all three review rounds
-  (`39eb9a11`, `2f792653`, `0e2d509b`) addressed, the branch rebased onto
-  `origin/main` at `a10b751b`, and the fourth-round repair rebased on top of
-  it. Only the merge step remains.
+- [x] (2026-12-18 11:00Z) CodeRabbit findings from all review rounds
+  (`39eb9a11`, `2f792653`, `0e2d509b`, `ea4c45e2`) addressed; the branch was
+  rebased onto `origin/main` at `a10b751b`, and `bac5d780` recorded the rebase
+  and the shared `extract_with_identity` boundary wording. Only the merge step
+  remains.
 - [ ] Pull request merged to `main`.
 
 ## Surprises & discoveries
@@ -233,33 +231,43 @@ force the directory-module decision.
 
 ## Outcomes & retrospective
 
-Delivered. Gate evidence for the fourth-round repair on top of tip `ac55f30`,
-run on this worktree:
+Delivered. The branch was rebased onto `origin/main` at `a10b751b` (the
+source-identity redesign from #23 and the Rust-surface declaration from #354);
+the first commit and the first review-remediation commit conflicted in the
+`markdown_ir_document` doc comment and context struct. The resolution keeps
+main's identity wording and `MarkdownDiagnosticContexts` beside this branch's
+span, injected parser, and recording calls.
 
-- `make check-fmt` passed.
-- `make typecheck` passed (`ty 0.0.74`, "All checks passed!").
-- `make lint` passed in full: ruff, interrogate at 100%, both pylint stages,
-  ambrleaks, the skylos dead-code scan, the duplication gate, `cargo doc` with
-  warnings denied, `cargo clippy` with every restriction lint, the Whitaker
-  Dylint suite, yamllint, and actionlint.
-- `make markdownlint` passed with zero issues, including the spelling gate.
-- `make nixie` validated every diagram.
-- `make build` passed: `maturin develop` built the CPython 3.14 wheel and the
-  smoke check passed.
-- The focused `cargo nextest` run over `stilyagi-markdown` and `stilyagi-pyext`
-  (excluding the trybuild UI case) passed 157/157 with two skipped, and the
-  observability suite passed 18/18. The targeted pytest selection for check
-  metrics, Markdown IR metadata consistency, and rule-projection observability
-  passed 31 tests with two snapshots.
-- `make test` aborted in the nextest stage after 419 of 422 tests passed: the
-  queue-bound `snapshot_update_e2e` case hit its 180-second timeout and the
-  `stilyagi-ir::ui` trybuild case consumed its 1500-second budget waiting for
-  compile slots, leaving `stilyagi-pyext::compile_tests` unrun. A supplementary
-  full pytest pass reported 2844 passed and three queue-bound timeouts (one
-  clippy lint-policy case and both maturin wheel cases), each of which passed
-  on its immediate retry; the doctest lane passed 226 with three skipped.
-  Hosted pull-request CI, which runs on an uncontended runner, is the authority
-  for the timed-out cases.
+Gate evidence for the rebased code commit `bac5d780` (base `a10b751b`) is
+hosted Smoke run
+[50205508209](https://github.com/leynos/stilyagi/actions/runs/50205508209)
+(attempt 2), which passed every job and step:
+
+- `lint-test`: `make check-fmt`, Markdown lint, spelling, `make nixie`,
+  `make typecheck`, `make lint`, the skylos dead-code gate, the duplication
+  gate, `make test-doc`, and the coverage lane's Rust and Python suites (Rust
+  92.06% against a 91.48% baseline; Python 94.0% against a 93.94% baseline).
+- `release-smoke`: wheel builds for Linux x86_64 and aarch64, hosted macOS
+  arm64 and Intel, and hosted Windows, plus `verify-wheel-install`.
+
+Locally on the rebased tree, `make check-fmt` passed and
+`cs delta a10b751b bac5d780` reported no issues. The fourth-round local gate
+run before the rebase passed: `make check-fmt`, `make typecheck`, `make lint`
+(ruff, interrogate at 100%, both pylint stages, ambrleaks, skylos, duplication,
+`cargo doc`, `cargo clippy`, Whitaker, yamllint, and actionlint),
+`make markdownlint`, `make nixie`, and `make build`; focused `cargo nextest`
+passed 157/157 with two skipped, the observability suite passed 18/18, and the
+targeted pytest selection passed 31 tests with two snapshots. Its `make test`
+aborted in the nextest stage after 419 of 422 passed: the queue-bound
+`snapshot_update_e2e` case hit its 180-second timeout and the `stilyagi-ir::ui`
+trybuild case consumed its 1500-second compile-slot budget, leaving
+`stilyagi-pyext::compile_tests` unrun. A supplementary full pytest pass
+reported 2844 passed and three queue-bound timeouts (one clippy lint-policy
+case and both maturin wheel cases), each of which passed on its immediate
+retry; the doctest lane passed 226 with three skipped. Hosted pull-request CI
+on an uncontended runner clears those timeouts. After `bac5d780`, a
+documentation-only commit updates this ExecPlan and changes no code, test, or
+configuration.
 
 The fourth review round resolved the remaining findings. The Markdown
 extraction counters are now recorded in the bounded check metrics snapshot at
@@ -694,4 +702,7 @@ pub(super) fn record_extraction_outcome(document: &IrDocument);
   `MarkdownDiagnosticContexts` struct with the branch's injected parser and
   recording calls. The rebased commits are `901426a1`, `5c4c164b`, `c1f778cb`,
   `52984a5d`, `a6ffd3ce`, `39eb9a11`, `2f792653`, `0e2d509b`, `19c3ba06`, and
-  `ea4c45e2`; the remaining eight replay identically.
+  `ea4c45e2`; the remaining eight replay identically. `bac5d780` records this
+  rebase in the plan and names the shared `extract_with_identity` boundary in
+  the developer's guide. The documentation-only commit carrying this note adds
+  the hosted gate evidence for `bac5d780`.
