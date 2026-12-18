@@ -121,8 +121,8 @@ force the directory-module decision.
   lockfile resolves offline before editing production code.
 - Risk: capturing formatted `tracing` output asserts on formatting that
   changes with a subscriber version. Severity: low. Likelihood: medium.
-  Mitigation: assert on field fragments such as `phase="validate"` and
-  `rule_id="parser-panic"`, never on whole lines.
+  Mitigation: assert on bounded field fragments such as `phase="validate"` and
+  `category="parser-panic"`, never on whole lines.
 - Risk: a new counter label accidentally carries a path.
   Severity: high. Likelihood: low. Mitigation: the label set is a two-element
   constant; tests assert the rendered key contains only `phase` and `category`.
@@ -161,10 +161,11 @@ force the directory-module decision.
   and a miss-and-re-extract cache test.
 - [x] (2026-12-18 13:10Z) Coding Plan findings addressed in `aadda7fb`: the
   fatal event reports `path`, `uri`, and `error` alongside `phase` and
-  `rule_id` while metric labels remain `phase` and `category`; the HTML skip
-  event reports `node_kind = "html"`; and `_line_index_matches` requires an
-  exact integer list, rejecting booleans, with the cache corruption test using
-  a character-offset sequence for a multibyte UTF-8 source.
+  `rule_id` while metric labels remain `phase` and `category` (later superseded
+  by D10); the HTML skip event reports `node_kind = "html"`; and
+  `_line_index_matches` requires an exact integer list, rejecting booleans,
+  with the cache corruption test using a character-offset sequence for a
+  multibyte UTF-8 source.
 - [x] (2026-12-18 13:20Z) CodeScene module complexity finding cleared in
   `f1e32c6b`: `_line_index_for` and `_line_index_matches` simplify without
   changing byte offsets or boolean rejection, and local `cs delta e5cc1216`
@@ -173,8 +174,13 @@ force the directory-module decision.
   findings addressed in `a4b4f546`: ADR 0014 has a dated source-identity
   revalidation amendment, the design document records the cache recheck, the
   Python cache line-index invariant has a Hypothesis property over generated
-  UTF-8 sources, and unknown-rule fallback is a proptest. Only the merge step
-  remains.
+  UTF-8 sources, and unknown-rule fallback is a proptest.
+- [x] (2026-12-18 14:16Z) Security-compatible fatal-event contract adopted in
+  `3ce1778f` after the assessment replies on `a954b46c` withdrew the earlier
+  request for raw event context: `record_fatal_error` emits only bounded
+  `phase` and `category` fields, tests assert source identity and reason text
+  do not leak while the returned diagnostic reason stays unchanged, and the
+  developer's guide, design document, and D10 record the decision.
 - [ ] Pull request merged to `main`.
 
 ## Surprises & discoveries
@@ -273,7 +279,18 @@ force the directory-module decision.
   Rationale: the Coding Plan requires the event context that was previously
   narrowed away, advertises a node kind for both optional-emission helpers, and
   Python equality would otherwise accept `False` for the initial zero byte
-  offset. Date/Author: 2026-12-18, review remediation.
+  offset. Date/Author: 2026-12-18, review remediation. Superseded in part by
+  D10 for the fatal-event fields.
+- D10. Decision: supersede the D9 event-context part. `record_fatal_error`
+  takes only the diagnostic error and emits bounded `phase` and `category`
+  fields in both the event and the counter; raw source paths, URIs, and reason
+  text stay out of logs, traces, and metric labels, while the returned
+  `Message` keeps its full reason. Rationale: repository security guidance
+  requires sensitive paths and raw payloads out of logs and traces; the
+  assessment replies on `a954b46c` withdrew the earlier request for raw event
+  fields, and validation reasons can include source-derived text. The HTML skip
+  event and cache line-index decision from D9 are unchanged. Date/Author:
+  2026-12-18, assessment remediation.
 
 ## Outcomes & retrospective
 
@@ -346,7 +363,7 @@ an uncontended runner, is the authority for that test. The second rebase onto
 `e5cc1216` removed `snapshot_update_e2e` from the base.
 
 Size against the rebased base: counted with `git diff --numstat e5cc1216` and
-excluding ExecPlan files, the branch changes 31 code and test files with 2016
+excluding ExecPlan files, the branch changes 31 code and test files with 2028
 net lines across `crates/**/*.rs`, `python/**/*.py`, and `tests/**/*.py`, 3
 manifest files with 72 net lines including `Cargo.lock`, one snapshot line, and
 128 net documentation lines excluding ExecPlans. The first implementation
@@ -463,6 +480,10 @@ identifier the producer can emit and for any foreign identifier that
   maps to a phase other than `Other`.
 - `INV-label-bounds`: the fatal-error counter's label set is exactly
   `{phase, category}`, and `category ∈ CATALOGUE ∪ {"other"}`.
+- `INV-event-bounds`: the fatal-error event carries exactly the bounded
+  `phase` and `category` fields; raw source paths, URIs, and diagnostic reason
+  text never enter events, spans, or metric labels, while the returned
+  diagnostic reason stays unchanged.
 - `INV-metadata`: for every source `s` that parses, the returned document
   satisfies `document.document.content_hash == content_hash_for(s)` and
   `document.line_index == line_index_for(s)`.
@@ -499,6 +520,14 @@ identifier the producer can emit and for any foreign identifier that
   `stilyagi_markdown_extraction_fatal_errors_total[phase=...,category=...]`.
   Non-vacuity: the negative control is the absence of `path=` and `uri=` in the
   same key.
+- `INV-event-bounds`: the `observe()` harness captures formatted tracing
+  output. Artefact: `src/tests/observability/fatal_errors.rs`, which supplies a
+  sensitive source identity and diagnostic reason, asserts that the event
+  carries only `phase` and `category`, and asserts the absence of `path=`,
+  `uri=`, `error=`, the identity strings, and the reason text. It also checks
+  that the returned validation `Message` still contains its context and reason.
+  Non-vacuity: removing the omission of any raw field makes the negative
+  assertion fail; the positive assertions keep the event from being empty.
 - `INV-metadata`: `#[rstest]` cases (empty, Unicode, CRLF, trailing newline) in
   `crates/stilyagi-ir/src/tests/mod.rs`,
   `crates/stilyagi-extract/tests/extract/ir_metadata_consistency.rs`, and
@@ -730,7 +759,7 @@ impl MarkdownIrFailure {
 Required internal surface in `crates/stilyagi-markdown/src/observe.rs`:
 
 ```rust
-pub(super) fn record_fatal_error(error: &Message, path: &str, uri: &str);
+pub(super) fn record_fatal_error(error: &Message);
 pub(super) fn record_document_attempt();
 pub(super) fn record_extraction_outcome(document: &IrDocument);
 ```
@@ -812,3 +841,10 @@ pub(super) fn record_extraction_outcome(document: &IrDocument);
   property over generated UTF-8 sources for the cache line-index check,
   converts unknown-rule fallback to a proptest, and records the cache
   source-identity decision in an ADR 0014 amendment and the design document.
+- 2026-12-18: the assessment replies to the `a954b46c` requests withdrew the
+  earlier recommendation to emit raw fatal-event context and identified it as a
+  security blocker under `AGENTS.md`; commit `3ce1778f` adopts D10, which
+  supersedes that part of D9. The fatal event now carries only bounded `phase`
+  and `category` fields, tests assert that source identity and reason text do
+  not leak while the returned diagnostic reason is unchanged, and the
+  developer's guide, design document, and this plan record the contract.
