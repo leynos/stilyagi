@@ -15,10 +15,10 @@
 //! crate's tests with that variable set, and an in-process probe would silently
 //! take the update path there.
 //!
-//! The target itself is covered with real Cargo by `snapshot_update_e2e`,
-//! which runs the recipe narrowed to its own ignored probes. A text contract on
-//! the Makefile and the hosted workflows then pins where update mode may be
-//! enabled.
+//! The target itself is deliberately not run here: a test that drove the real
+//! recipe with nested Cargo builds spent minutes of every pull request's
+//! coverage run on a Makefile target. A text contract on the Makefile and the
+//! hosted workflows pins where update mode may be enabled.
 //!
 //! Files are read through `cap_std` directory handles, matching the
 //! capability-oriented filesystem policy the rest of the test estate follows.

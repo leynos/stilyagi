@@ -403,38 +403,18 @@ make update-snapshots
 INSTA_UPDATE=always cargo test -p stilyagi-extract -p stilyagi-pyext
 ```
 
-The recipe appends `SNAPSHOT_UPDATE_ARGS` to that Cargo command; it is empty in
-normal use. The target's end-to-end test
-(`crates/stilyagi-extract/tests/extract/snapshot_update_e2e.rs`) sets it to
-`--lib -- --ignored snapshot_update_probe`, so the test can drive the real
-recipe without re-entering the suite that invoked it. The test stages a stale
-snapshot for both crates, checks that an ordinary run fails, runs the target,
-and checks that each staged snapshot was rewritten and that the next ordinary
-run passes.
-
-Each crate carries one ignored lib probe that asserts a fixed value against a
-staged file, and `stilyagi-test-support::snapshot_update` holds the names both
-sides use. The staged root is the untracked `target/tmp/snapshot_update_e2e`
-directory, derived from the fixture crate's compiled-in manifest directory
-rather than from the process environment, so no tracked snapshot is touched and
-the probes need no environment seam. A developer's real `make update-snapshots`
-also runs this test; its nested run is narrowed to the probes and completes
-harmlessly beside it.
-
-Because the probes resolve one compiled-in root, the end-to-end driver takes an
-exclusive cross-process lock on `target/tmp/snapshot_update_e2e.lock` before it
-resets and stages the root. It holds that lock through the mismatch run, the
-target run, and its final read, removes the staged tree, and only then releases
-the lock. A second driver that starts meanwhile polls the lock for up to ten
-minutes and then runs against a tree it stages itself, so two concurrent suite
-invocations cannot restage the root under each other's assertions. The driver
-is Unix-only, because it drives `make` and its guard is a POSIX advisory lock,
-so the integration-test root declares its module under `cfg(unix)`. The unit
-driver in `snapshot_workflow.rs` needs no such lock: it owns a scratch
-directory named from its process id and a nanosecond timestamp, keeps it alive
-across all three child runs, releases the directory handle before deleting the
-tree so Windows can remove it, and reports a removal failure after the final
-probe. `Drop` keeps a best-effort cleanup for a failed assertion.
+The recipe is deliberately not run by the test suite. An end-to-end test that
+drove it through real nested Cargo builds took about 141 s of every pull
+request's coverage run, so it was removed (ruling DF12-109: no tests that spend
+real builds on testing a Makefile target). `snapshot_workflow.rs` covers the
+behaviour that matters without a nested Cargo build, by running a probe in a
+child process of the test binary: an ordinary run fails on a stale snapshot
+without rewriting it, update mode regenerates it, and the next ordinary run
+passes. It owns a scratch directory named from its process id and a nanosecond
+timestamp, keeps it alive across all three child runs, releases the directory
+handle before deleting the tree so Windows can remove it, and reports a removal
+failure after the final probe. `Drop` keeps a best-effort cleanup for a failed
+assertion.
 
 Python snapshots are regenerated separately:
 

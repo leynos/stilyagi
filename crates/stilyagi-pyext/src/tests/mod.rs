@@ -13,7 +13,6 @@ pub(crate) mod payload;
 mod projection;
 mod python_docstring;
 mod rust_doc_comment;
-mod snapshot_update_probe;
 mod vocabulary;
 
 use payload::{dict_list, dict_string, list_dict_at, parse_ir_json, region_kind_and_text};
