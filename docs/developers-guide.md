@@ -407,7 +407,8 @@ The recipe is deliberately not run by the test suite. An end-to-end test that
 drove it through real nested Cargo builds took about 141 s of every pull
 request's coverage run, so it was removed (ruling DF12-109: no tests that spend
 real builds on testing a Makefile target). `snapshot_workflow.rs` covers the
-behaviour that matters in-process: an ordinary run fails on a stale snapshot
+behaviour that matters without a nested Cargo build, by running a probe in a
+child process of the test binary: an ordinary run fails on a stale snapshot
 without rewriting it, update mode regenerates it, and the next ordinary run
 passes. It owns a scratch directory named from its process id and a nanosecond
 timestamp, keeps it alive across all three child runs, releases the directory
