@@ -141,20 +141,22 @@ force the directory-module decision.
   `issue-24-add-markdown-extraction-observability-and-ir-consistency-diagnostics`;
   Lody session linked from issue #24.
 - [x] (2026-12-16 03:30Z) `EP-M1` rule catalogue, phase classification, and
-  extraction accessors. Delivered in `fb7661bf`.
+  extraction accessors. Delivered in `fb7661bf` (`901426a1` after the rebase
+  onto `a10b751b`).
 - [x] (2026-12-16 03:30Z) `EP-M2` observability: span, counters, events, and
-  skip diagnostics. Delivered in `fb7661bf`.
+  skip diagnostics. Delivered in `fb7661bf` (`901426a1` after the rebase onto
+  `a10b751b`).
 - [x] (2026-12-16 03:30Z) `EP-M3` boundary verification tests at IR,
-  extraction, and extension levels. Delivered in `fb7661bf`.
+  extraction, and extension levels. Delivered in `fb7661bf` (`901426a1` after
+  the rebase onto `a10b751b`).
 - [x] (2026-12-17 03:00Z) `EP-M4` documentation, ExecPlan updates, and local
-  gates. Documentation is committed in `fb7661bf`; the gate evidence is
-  recorded above. Pull request
+  gates. Documentation is committed in `fb7661bf` (`901426a1` after the rebase
+  onto `a10b751b`); the gate evidence is recorded above. Pull request
   [#362](https://github.com/leynos/stilyagi/pull/362) is open.
 - [x] (2026-12-17 10:48Z) CodeRabbit findings from all three review rounds
-  (`13d36ca`, `fcf474f`, `0abd427`) addressed, the branch rebased onto
-  `origin/main` at `45cb75d8`, and the tip `ac55f30` pushed. The
-  collection-path and skip-path test findings are addressed in the follow-up
-  commit on top of `ac55f30`; only the merge step remains.
+  (`39eb9a11`, `2f792653`, `0e2d509b`) addressed, the branch rebased onto
+  `origin/main` at `a10b751b`, and the fourth-round repair rebased on top of
+  it. Only the merge step remains.
 - [ ] Pull request merged to `main`.
 
 ## Surprises & discoveries
@@ -254,10 +256,10 @@ run on this worktree:
   `stilyagi-ir::ui` trybuild case consumed its 1500-second budget waiting for
   compile slots, leaving `stilyagi-pyext::compile_tests` unrun. A supplementary
   full pytest pass reported 2844 passed and three queue-bound timeouts (one
-  clippy lint-policy case and both maturin wheel cases), each of which passed on
-  its immediate retry; the doctest lane passed 226 with three skipped. Hosted
-  pull-request CI, which runs on an uncontended runner, is the authority for
-  the timed-out cases.
+  clippy lint-policy case and both maturin wheel cases), each of which passed
+  on its immediate retry; the doctest lane passed 226 with three skipped.
+  Hosted pull-request CI, which runs on an uncontended runner, is the authority
+  for the timed-out cases.
 
 The fourth review round resolved the remaining findings. The Markdown
 extraction counters are now recorded in the bounded check metrics snapshot at
@@ -671,9 +673,10 @@ pub(super) fn record_extraction_outcome(document: &IrDocument);
   than a missing CI profile. No source changes were needed for the rebase; the
   review fixes in this revision are recorded in the commit that follows it.
 - 2026-12-17: second and third CodeRabbit review rounds resolved in `fcf474f`
-  and `0abd427`: one `CATALOGUE` table drives classification and category
-  lookup, `labelled_counter` compares complete rendered label sets, the fatal
-  error event carries only bounded `phase` and `rule_id` fields, the ExecPlan's
+  and `0abd427` (`2f792653` and `0e2d509b` after the rebase onto `a10b751b`):
+  one `CATALOGUE` table drives classification and category lookup,
+  `labelled_counter` compares complete rendered label sets, the fatal error
+  event carries only bounded `phase` and `rule_id` fields, the ExecPlan's
   metadata-check claims were corrected, and the rule catalogue was split into
   `rule_ids.rs` plus `rule_ids/tests.rs` to stay under the 400-line limit.
 - 2026-12-17: rebased onto `origin/main` at `45cb75d8` and resolved the fourth
@@ -682,3 +685,13 @@ pub(super) fn record_extraction_outcome(document: &IrDocument);
   harness, the completed 2.1.1 ExecPlan is restored to its historical state, and
   `docs/stilyagi-design.md` section 7.1 records the Markdown instrumentation
   counterpart.
+- 2026-12-18: rebased onto `origin/main` at `a10b751b`. Only the first commit
+  and the first review-remediation commit conflicted, both in the doc comment
+  and context struct of `markdown_ir_document`, where main's source-identity
+  rewrite (#23) met this branch's observability seam. The resolution keeps
+  main's caller-supplied identity wording beside the branch's span and
+  single-reporting-point description, and keeps main's
+  `MarkdownDiagnosticContexts` struct with the branch's injected parser and
+  recording calls. The rebased commits are `901426a1`, `5c4c164b`, `c1f778cb`,
+  `52984a5d`, `a6ffd3ce`, `39eb9a11`, `2f792653`, `0e2d509b`, `19c3ba06`, and
+  `ea4c45e2`; the remaining eight replay identically.

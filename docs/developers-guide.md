@@ -2259,9 +2259,9 @@ metrics recorder, so the host application owns both, as it does for the
 tree-sitter extractors.
 
 The application's collection path is the bounded check metrics snapshot in
-`crates/stilyagi-pyext/src/check_metrics/`. The PyO3 extraction boundary in
-`extract_document_py` records Markdown document attempts, recovery errors, and
-fatal failures beside the Python and Rust counters, and
+`crates/stilyagi-pyext/src/check_metrics/`. The shared PyO3 extraction boundary
+in `extract_with_identity` records Markdown document attempts, recovery errors,
+and fatal failures beside the Python and Rust counters, and
 `stilyagi check --verbose` emits that snapshot to standard error. The `metrics`
 facade counters still reach any recorder an embedding host installs, and the
 `tracing` events reach any host subscriber, without the library claiming either
