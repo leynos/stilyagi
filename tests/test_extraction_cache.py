@@ -142,14 +142,16 @@ def _corrupt_cache_entry(entry: pathlib.Path, corruption: str) -> None:
 def _mutated_ir_json(ir_json: str, corruption: str) -> str:
     """Return re-serialized IR carrying one chosen semantic mutation."""
     payload = json.loads(ir_json)
-    if corruption == "line-index":
-        # `# Café\r\n` is 8 characters but 9 UTF-8 bytes, so a character-indexed
-        # sequence is structurally valid yet disagrees with the byte offsets.
-        payload["line_index"] = [0, 8]
-    elif corruption in {"frontmatter-checksum", "frontmatter-structure"}:
-        _mutate_frontmatter(payload, corruption)
-    else:
-        payload["document"]["path"] = "wrong.md"
+    match corruption:
+        case "line-index":
+            # `# Café\r\n` is 8 characters but 9 UTF-8 bytes, so a
+            # character-indexed sequence is structurally valid yet disagrees
+            # with the byte offsets.
+            payload["line_index"] = [0, 8]
+        case "frontmatter-checksum" | "frontmatter-structure":
+            _mutate_frontmatter(payload, corruption)
+        case _:
+            payload["document"]["path"] = "wrong.md"
     return json.dumps(payload, sort_keys=True, separators=(",", ":"))
 
 
