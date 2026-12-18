@@ -1203,6 +1203,14 @@ includes that IR representation in its integrity checksum and invalidates on
 frontmatter-only changes; configurable exclusion and YAML parser robustness
 remain deferred.
 
+Cache hydration rechecks the stored IR's `content_hash` and `line_index`
+against the request source before returning it. A mismatch is an invalid entry
+that misses and re-extracts;
+[ADR 0014](adrs/adr-0014-markdown-cli-inspection-and-cache.md#2026-12-18-source-identity-revalidation-on-cache-hydration)
+records the decision and
+[developer guide section 4.5](developers-guide.md#45-markdown-extraction-observability-and-ir-consistency)
+records the consumer re-validation rule.
+
 Strong points in RFC 0003:
 
 - The compact Ruff-like command surface is right.[^6][^7]

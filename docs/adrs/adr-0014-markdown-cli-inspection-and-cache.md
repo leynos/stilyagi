@@ -8,6 +8,10 @@ are recorded in the associated ExecPlan.
 Amended by ADR-0014 (2026-12-16): cache-entry and ownership-marker reads are
 bounded, and a decoder refusal is a cache miss. See [Amendments](#amendments).
 
+Amended by ADR-0014 (2026-12-18): cached IR revalidates `content_hash` and
+`line_index` against the request source on hydration. See
+[Amendments](#amendments).
+
 ## Date
 
 2026-10-24.
@@ -180,3 +184,22 @@ _Table 1: The recovery each bounded-read fault keeps._
 | Entry above its bound    | `ENTRY_INVALID`    | Store discarded; fresh extraction         |
 | Marker above its bound   | `MARKER_UNTRUSTED` | Namespace kept; fault reported            |
 | Decoder refusal of entry | `ENTRY_INVALID`    | Recorded as an invalid miss; re-extracted |
+
+### 2026-12-18: source-identity revalidation on cache hydration
+
+The original decision validated cached IR with existing Rust serde types and
+left source identity and canonical serialization to Rust. Deserialization
+checks structure, not agreement with the source bytes named by the cache key.
+`python/stilyagi/cache/ir.py` already checked the hydrated `content_hash`,
+syntax, and path against the request; it now also recomputes the byte-offset
+`line_index` from the request source and requires an exact integer sequence,
+rejecting booleans and every other near match.
+
+A mismatch raises `InvalidCacheEntryError`, which the existing invalid-miss
+path treats as a cache miss and repairs by fresh extraction. This Python-side
+check sits beside the Rust serde validation because the cache adapter owns the
+request source and the invalid-miss route; the producer-side
+`validate_ir_consistency` gate for fresh extraction is unchanged. The consumer
+rule is recorded in
+[`docs/developers-guide.md` section 4.5](../developers-guide.md#45-markdown-extraction-observability-and-ir-consistency)
+and decision D8 of the #24 ExecPlan. No cache format version changes.

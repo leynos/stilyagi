@@ -1,5 +1,6 @@
 //! Tests for the Markdown rule catalogue and phase classification.
 
+use proptest::prelude::*;
 use rstest::rstest;
 
 use super::{CATALOGUE, MarkdownIrPhase, rule_category};
@@ -88,18 +89,21 @@ fn the_catalogue_has_no_duplicate_identifiers() {
     );
 }
 
-#[rstest]
-fn unknown_rule_ids_fall_back_to_other() {
-    assert_eq!(
-        rule_category("unknown-rule"),
-        "other",
-        "an unknown identifier must collapse to the other category"
-    );
-    assert_eq!(
-        MarkdownIrPhase::from_rule_id("unknown-rule"),
-        MarkdownIrPhase::Other,
-        "an unknown identifier must not claim a known phase"
-    );
+proptest! {
+    #[test]
+    fn unknown_rule_ids_fall_back_to_other(rule_id in any::<String>()) {
+        prop_assume!(!CATALOGUE.iter().any(|(known, _phase)| *known == rule_id));
+        prop_assert_eq!(
+            rule_category(&rule_id),
+            "other",
+            "an unknown identifier must collapse to the other category"
+        );
+        prop_assert_eq!(
+            MarkdownIrPhase::from_rule_id(&rule_id),
+            MarkdownIrPhase::Other,
+            "an unknown identifier must not claim a known phase"
+        );
+    }
 }
 
 #[rstest]
