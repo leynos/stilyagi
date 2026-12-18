@@ -228,6 +228,12 @@ force the directory-module decision.
   Markdown document, recovery, and `(phase, category)` fatal counts to
   `stilyagi check --verbose` without installing a global recorder. Date/Author:
   2026-12-17, review remediation.
+- D7. Decision: pursue no model checking or proof; the properties are total
+  functions over a 14-element catalogue and metadata agreement against a
+  published helper, so parameterized and property tests are proportionate.
+  Rationale: stronger methods would add no reachable state not already covered.
+  Date/Author: 2026-12-16, planning agent; reaffirmed 2026-12-18 during review
+  remediation.
 
 ## Outcomes & retrospective
 
@@ -432,10 +438,10 @@ identifier the producer can emit and for any foreign identifier that
 ### Methods per obligation
 
 - `INV-catalogue-total`: parameterized `rstest` over `rule_ids::CATALOGUE`
-  plus an unknown-id case. Artefact: `crates/stilyagi-markdown/src/rule_ids.rs`
-  unit tests. Evidence: the test fails if a constant is added without a phase
-  entry. Non-vacuity: `CATALOGUE` has 14 members across three phases; the
-  unknown-id case exercises the fallback.
+  plus an unknown-id case. Artefact: the `rule_ids` unit tests in
+  `crates/stilyagi-markdown/src/rule_ids/tests.rs`. Evidence: the test fails if
+  a constant is added without a phase entry. Non-vacuity: `CATALOGUE` has 14
+  members across three phases; the unknown-id case exercises the fallback.
 - `INV-label-bounds`: local recorder plus a `metrics::Key` renderer that joins
   labels. Artefact: `src/tests/observability/harness.rs` and the fatal-error
   cases. Evidence: the rendered key equals
@@ -469,7 +475,7 @@ identifier the producer can emit and for any foreign identifier that
 No model checking or proof is warranted: the properties are total functions
 over a 14-element catalogue and metadata agreement against a published helper.
 The parameterized and property tests above are proportionate; stronger methods
-would add no reachable state not already covered. Recorded as D5.
+would add no reachable state not already covered. Recorded as D7.
 
 ### Suggested BDD features
 
@@ -500,9 +506,9 @@ crate. Create `crates/stilyagi-markdown/src/observe.rs` mirroring the
 tree-sitter module. Delegation through `markdown_ir_document_with_parser` gives
 one fatal-error reporting point and one outcome point. Add the
 `markdown_extraction` span and `documents_total` counter. Add debug events for
-the three silent skips. Add `src/tests/observability/` with `harness.rs`,
-`fatal_errors.rs`, and `outcomes.rs`. Acceptance: existing snapshots pass
-unchanged and the new tests pass.
+the silent frontmatter and HTML span skips. Add `src/tests/observability/` with
+`harness.rs`, `fatal_errors.rs`, and `outcomes.rs`. Acceptance: existing
+snapshots pass unchanged and the new tests pass.
 
 ### `EP-M3` boundary verification tests
 
@@ -674,6 +680,7 @@ Required internal surface in `crates/stilyagi-markdown/src/observe.rs`:
 
 ```rust
 pub(super) fn record_fatal_error(error: &Message);
+pub(super) fn record_document_attempt();
 pub(super) fn record_extraction_outcome(document: &IrDocument);
 ```
 
@@ -716,5 +723,8 @@ pub(super) fn record_extraction_outcome(document: &IrDocument);
   `ea4c45e2`; the remaining eight replay identically. `bac5d780` records this
   rebase in the plan and names the shared `extract_with_identity` boundary in
   the developer's guide. The documentation-only commit carrying this note adds
-  the hosted gate evidence for `bac5d780`, and a follow-up documentation commit
-  records the final size against the rebased base.
+  the hosted gate evidence for `bac5d780`, a follow-up documentation commit
+  records the final size against the rebased base, and a further documentation
+  commit records the formal-verification decision as D7 in the decision log and
+  aligns the verification artefact paths and skip wording with the
+  implementation.
