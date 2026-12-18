@@ -5,7 +5,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: IN PROGRESS (delivered; pull request in review)
+Status: COMPLETE (delivered; pull request open for review and merge)
 
 Branch:
 `issue-24-add-markdown-extraction-observability-and-ir-consistency-diagnostics`
@@ -141,18 +141,21 @@ force the directory-module decision.
   `issue-24-add-markdown-extraction-observability-and-ir-consistency-diagnostics`;
   Lody session linked from issue #24.
 - [x] (2026-12-16 03:30Z) `EP-M1` rule catalogue, phase classification, and
-  extraction accessors. Committed in `af102377`.
+  extraction accessors. Delivered in `fb7661bf`.
 - [x] (2026-12-16 03:30Z) `EP-M2` observability: span, counters, events, and
-  skip diagnostics. Committed in `af102377`.
+  skip diagnostics. Delivered in `fb7661bf`.
 - [x] (2026-12-16 03:30Z) `EP-M3` boundary verification tests at IR,
-  extraction, and extension levels. Committed in `af102377`.
+  extraction, and extension levels. Delivered in `fb7661bf`.
 - [x] (2026-12-17 03:00Z) `EP-M4` documentation, ExecPlan updates, and local
-  gates. Documentation is committed in `af102377`; the gate evidence is
-  recorded above. Draft pull request
+  gates. Documentation is committed in `fb7661bf`; the gate evidence is
+  recorded above. Pull request
   [#362](https://github.com/leynos/stilyagi/pull/362) is open.
-- [ ] CodeRabbit findings addressed and the pull request merged. The first
-  review pass returned twelve findings across two rounds; the fixes are in
-  progress.
+- [x] (2026-12-17 10:48Z) CodeRabbit findings from all three review rounds
+  (`13d36ca`, `fcf474f`, `0abd427`) addressed, the branch rebased onto
+  `origin/main` at `45cb75d8`, and the tip `ac55f30` pushed. The
+  collection-path and skip-path test findings are addressed in the follow-up
+  commit on top of `ac55f30`; only the merge step remains.
+- [ ] Pull request merged to `main`.
 
 ## Surprises & discoveries
 
@@ -211,21 +214,63 @@ force the directory-module decision.
   `stilyagi-markdown` only. Rationale: tests need a real subscriber to capture
   formatted events; no production code needs it, and the host owns the
   subscriber. Date/Author: 2026-12-16, implementing agent.
+- D5. Decision: verify the catalogue with direct table iteration rather than a
+  constant projected `ALL` array. Rationale: a compile-time projection needed a
+  scoped `clippy::indexing_slicing` exception, which the repository's exception
+  policy does not accept. `from_rule_id` and `rule_category` read `CATALOGUE`
+  directly, and the tests iterate the table and an independent list of emitted
+  literals. Date/Author: 2026-12-17, review remediation.
+- D6. Decision: collect the Markdown counters in the bounded check metrics
+  snapshot at the PyO3 boundary, beside the Python and Rust extraction
+  counters. Rationale: the repository requires new operational telemetry to be
+  observable through one application collection path. The `metrics` facade
+  counters and `tracing` events remain host-owned, and the snapshot adds
+  Markdown document, recovery, and `(phase, category)` fatal counts to
+  `stilyagi check --verbose` without installing a global recorder. Date/Author:
+  2026-12-17, review remediation.
 
 ## Outcomes & retrospective
 
-Delivered. Gate evidence on tip `ada39d44`, run in this worktree:
+Delivered. Gate evidence for the fourth-round repair on top of tip `ac55f30`,
+run on this worktree:
 
 - `make check-fmt` passed.
+- `make typecheck` passed (`ty 0.0.74`, "All checks passed!").
 - `make lint` passed in full: ruff, interrogate at 100%, both pylint stages,
   ambrleaks, the skylos dead-code scan, the duplication gate, `cargo doc` with
-  warnings denied, `cargo clippy` with every restriction lint, and the Whitaker
-  Dylint suite.
+  warnings denied, `cargo clippy` with every restriction lint, the Whitaker
+  Dylint suite, yamllint, and actionlint.
 - `make markdownlint` passed with zero issues, including the spelling gate.
 - `make nixie` validated every diagram.
-- `make typecheck` passed.
-- The focused `cargo nextest` run over the three touched crates passed
-  407/409 with every new case green.
+- `make build` passed: `maturin develop` built the CPython 3.14 wheel and the
+  smoke check passed.
+- The focused `cargo nextest` run over `stilyagi-markdown` and `stilyagi-pyext`
+  (excluding the trybuild UI case) passed 157/157 with two skipped, and the
+  observability suite passed 18/18. The targeted pytest selection for check
+  metrics, Markdown IR metadata consistency, and rule-projection observability
+  passed 31 tests with two snapshots.
+- `make test` aborted in the nextest stage after 419 of 422 tests passed: the
+  queue-bound `snapshot_update_e2e` case hit its 180-second timeout and the
+  `stilyagi-ir::ui` trybuild case consumed its 1500-second budget waiting for
+  compile slots, leaving `stilyagi-pyext::compile_tests` unrun. A supplementary
+  full pytest pass reported 2844 passed and three queue-bound timeouts (one
+  clippy lint-policy case and both maturin wheel cases), each of which passed on
+  its immediate retry; the doctest lane passed 226 with three skipped. Hosted
+  pull-request CI, which runs on an uncontended runner, is the authority for
+  the timed-out cases.
+
+The fourth review round resolved the remaining findings. The Markdown
+extraction counters are now recorded in the bounded check metrics snapshot at
+the PyO3 boundary, so `stilyagi check --verbose` reports
+`stilyagi_markdown_extraction_documents_total`,
+`stilyagi_markdown_extraction_recovery_errors_total`, and
+`stilyagi_markdown_extraction_fatal_errors_total` beside the Python and Rust
+counters. The optional-emission skip events gained tests through the
+`observe()` harness, the rule catalogue dropped its projected `ALL` array and
+its scoped lint expectation, the completed 2.1.1 ExecPlan was restored to its
+historical state, and `docs/stilyagi-design.md` section 7.1 gained the Markdown
+instrumentation counterpart. The snapshot serializer groups the fatal counts by
+phase in one pass over the snapshot map.
 
 One failure is environmental and pre-existing: `stilyagi-extract`'s
 `snapshot_update_e2e::make_update_snapshots_regenerates_stale_snapshots_for_`
@@ -313,7 +358,8 @@ REQ-observability -> EP-M1 (stable classification) -> EP-M2 (emission)
                   -> tests::observability::* -> docs/developers-guide.md 4.5
 REQ-consistency   -> EP-M3 -> tests::ir_metadata_consistency,
                              tests::properties::*, tests/test_markdown_ir_metadata_consistency.py
-REQ-separation    -> EP-M4 -> docs/execplans/2-1-1-markdown-ir-envelope.md revision note
+REQ-separation    -> EP-M4 -> docs/developers-guide.md section 4.5,
+                             docs/stilyagi-design.md section 7.1
 ```
 
 ## Verification plan
@@ -335,10 +381,10 @@ identifier the producer can emit and for any foreign identifier that
 ### Invariants and lemmas
 
 - `INV-catalogue-total`: every identifier emitted by `lib.rs`, `builder.rs`, or
-  `validation.rs` is in `rule_ids::ALL`, and every member of `ALL` maps to a
-  phase other than `Other`.
+  `validation.rs` is in `rule_ids::CATALOGUE`, and every member of `CATALOGUE`
+  maps to a phase other than `Other`.
 - `INV-label-bounds`: the fatal-error counter's label set is exactly
-  `{phase, category}`, and `category ∈ ALL ∪ {"other"}`.
+  `{phase, category}`, and `category ∈ CATALOGUE ∪ {"other"}`.
 - `INV-metadata`: for every source `s` that parses, the returned document
   satisfies `document.document.content_hash == content_hash_for(s)` and
   `document.line_index == line_index_for(s)`.
@@ -364,11 +410,11 @@ identifier the producer can emit and for any foreign identifier that
 
 ### Methods per obligation
 
-- `INV-catalogue-total`: parameterized `rstest` over `rule_ids::ALL` plus an
-  unknown-id case. Artefact: `crates/stilyagi-markdown/src/rule_ids.rs` unit
-  tests. Evidence: the test fails if a constant is added without a phase arm.
-  Non-vacuity: `ALL` has 14 members across three phases; the unknown-id case
-  exercises the fallback.
+- `INV-catalogue-total`: parameterized `rstest` over `rule_ids::CATALOGUE`
+  plus an unknown-id case. Artefact: `crates/stilyagi-markdown/src/rule_ids.rs`
+  unit tests. Evidence: the test fails if a constant is added without a phase
+  entry. Non-vacuity: `CATALOGUE` has 14 members across three phases; the
+  unknown-id case exercises the fallback.
 - `INV-label-bounds`: local recorder plus a `metrics::Key` renderer that joins
   labels. Artefact: `src/tests/observability/harness.rs` and the fatal-error
   cases. Evidence: the rendered key equals
@@ -416,8 +462,8 @@ behaviour touched (suppression errors remaining authored-directive errors).
 ### `EP-M1` rule catalogue and phase classification
 
 Create `crates/stilyagi-markdown/src/rule_ids.rs` with `pub(crate)` constants
-for all 14 identifiers, `ALL`, a public `MarkdownIrPhase` enum with
-`as_str()`/`from_rule_id()`, and a public `rule_category()`. Replace every
+for all 14 identifiers, the `CATALOGUE` table, a public `MarkdownIrPhase` enum
+with `as_str()`/`from_rule_id()`, and a public `rule_category()`. Replace every
 literal in `lib.rs` and `validation.rs` with the constant. Re-export the enum
 and classifier from `lib.rs`. Add `phase()` and `category()` to
 `MarkdownIrFailure` in `crates/stilyagi-extract/src/error.rs`, plus tests
@@ -448,13 +494,15 @@ Python doctest and pytest lanes.
 ### `EP-M4` documentation and delivery
 
 Add section 4.5 to `docs/developers-guide.md` describing counter names, bounded
-labels, the span, event fields, host-owned subscribers and recorders, and the
-producer-side gate, including the `phase=parse` reason-text caveat and the rule
-that caches and loaders must re-validate stored IR. Append a dated revision
-note to `docs/execplans/2-1-1-markdown-ir-envelope.md` recording delivery and
-the separation from issue #19. Issue-named ExecPlans are not indexed in
-`docs/contents.md` (`issue-17` is not either), so this plan follows that
-precedent. Run `make check-fmt`, `make lint`, `make test`, and
+labels, the span, event fields, host-owned subscribers and recorders, the
+application collection path, and the producer-side gate, including the
+`phase=parse` reason-text caveat and the rule that caches and loaders must
+re-validate stored IR. Record the Markdown counterpart in
+`docs/stilyagi-design.md` section 7.1. The completed
+`docs/execplans/2-1-1-markdown-ir-envelope.md` plan stays untouched, because
+completed ExecPlans are historical documents. Issue-named ExecPlans are not
+indexed in `docs/contents.md` (`issue-17` is not either), so this plan follows
+that precedent. Run `make check-fmt`, `make lint`, `make test`, and
 `make markdownlint`, then push, open a draft pull request, request
 `coderabbit review --agent`, and merge once the review and required checks are
 green.
@@ -622,3 +670,15 @@ pub(super) fn record_extraction_outcome(document: &IrDocument);
   timeout recorded above is a property of the default 180-second budget rather
   than a missing CI profile. No source changes were needed for the rebase; the
   review fixes in this revision are recorded in the commit that follows it.
+- 2026-12-17: second and third CodeRabbit review rounds resolved in `fcf474f`
+  and `0abd427`: one `CATALOGUE` table drives classification and category
+  lookup, `labelled_counter` compares complete rendered label sets, the fatal
+  error event carries only bounded `phase` and `rule_id` fields, the ExecPlan's
+  metadata-check claims were corrected, and the rule catalogue was split into
+  `rule_ids.rs` plus `rule_ids/tests.rs` to stay under the 400-line limit.
+- 2026-12-17: rebased onto `origin/main` at `45cb75d8` and resolved the fourth
+  round: the Markdown extraction counters now reach the bounded check metrics
+  snapshot, the skip-path diagnostic events have tests through the `observe()`
+  harness, the completed 2.1.1 ExecPlan is restored to its historical state, and
+  `docs/stilyagi-design.md` section 7.1 records the Markdown instrumentation
+  counterpart.

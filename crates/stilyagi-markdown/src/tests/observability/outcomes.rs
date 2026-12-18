@@ -74,7 +74,7 @@ fn authored_directive_errors_are_not_recovery_errors() {
         "expected the directive error count in {events:?}"
     );
     assert!(
-        !events.contains("recovered from parse anomalies"),
+        !events.contains("markdown extraction recovered from parse anomalies"),
         "authored directive errors must not emit a recovery warning, got {events:?}"
     );
 }
@@ -96,6 +96,10 @@ fn extraction_anomalies_are_counted_as_recovery_errors() {
     assert!(
         events.contains("recovery_error_count=1"),
         "expected the recovery count in {events:?}"
+    );
+    assert!(
+        events.contains("markdown extraction recovered from parse anomalies"),
+        "expected the recovery warning in {events:?}"
     );
     assert!(
         events.contains("directive_error_count=1"),

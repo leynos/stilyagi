@@ -992,11 +992,12 @@ without changing its ownership or lifetime. The standalone `--verbose` JSON
 snapshot is independent of that recorder and is written to stderr.
 
 The setter helpers in `check_metrics/snapshot.rs` (`set_categories`,
-`set_run_counters`, `set_failure_counters`, `set_extraction_totals` and
-`set_extraction_fatal_errors`) are private to that file. `set_check_counters`
-calls `set_run_counters` and `set_failure_counters`, and
-`set_extraction_counters` calls `set_extraction_totals` and
-`set_extraction_fatal_errors`; the three groups that record categories
+`set_run_counters`, `set_failure_counters`, `set_extraction_totals`,
+`set_extraction_fatal_errors` and `set_markdown_fatal_errors`) are private to
+that file. `set_check_counters` calls `set_run_counters` and
+`set_failure_counters`, and `set_extraction_counters` calls
+`set_extraction_totals`, `set_extraction_fatal_errors` and
+`set_markdown_fatal_errors`; the three groups that record categories
 (`set_run_counters`, `set_failure_counters` and `set_extraction_fatal_errors`)
 call `set_categories`. They exist to keep each function's branching low, so a
 new counter joins the group it belongs to rather than growing one long setter.
@@ -1028,10 +1029,11 @@ for the lock would invert that order: two tests then hold one resource each and
 wait for the other for ever. A test that only re-reads the returned payload
 after the call attaches Python without the lock, which cannot invert anything.
 
-The rule is uniform even though Markdown extraction records no extraction
-metric. A test does not have to know which syntaxes currently record, and one
-lock acquisition per extraction is cheap next to the risk of a syntax gaining a
-counter later.
+The rule is uniform across every syntax: Markdown extraction records extraction
+metrics at the same PyO3 boundary, so the lock covers it exactly as it covers
+Python and Rust. A test does not have to know which syntaxes currently record,
+and one lock acquisition per extraction is cheap next to the risk of a syntax
+gaining a counter later.
 
 The helper recovers a poisoned lock with `PoisonError::into_inner` rather than
 propagating the poison. A panicking test therefore fails only itself; later
@@ -2256,6 +2258,19 @@ events and increments counters. It never installs a global subscriber or
 metrics recorder, so the host application owns both, as it does for the
 tree-sitter extractors.
 
+The application's collection path is the bounded check metrics snapshot in
+`crates/stilyagi-pyext/src/check_metrics/`. The PyO3 extraction boundary in
+`extract_document_py` records Markdown document attempts, recovery errors, and
+fatal failures beside the Python and Rust counters, and
+`stilyagi check --verbose` emits that snapshot to standard error. The `metrics`
+facade counters still reach any recorder an embedding host installs, and the
+`tracing` events reach any host subscriber, without the library claiming either
+global facility. The snapshot exposes
+`stilyagi_markdown_extraction_documents_total`,
+`stilyagi_markdown_extraction_recovery_errors_total`, and
+`stilyagi_markdown_extraction_fatal_errors_total`, the last keyed by phase and
+then by bounded category.
+
 The counters are:
 
 - `stilyagi_markdown_extraction_documents_total`, incremented once per
@@ -2287,11 +2302,17 @@ processing. A successful extraction emits one `tracing::debug!` event with
 a non-zero recovery count also emits a `tracing::warn!` event with
 `recovery_error_count`.
 
-Skipped emission work is diagnostic only. A frontmatter node without a
-position, a node span that cannot be derived, and an HTML span outside the
-source each emit a `tracing::debug!` event with the node kind and every
-available byte offset. They add no metric and no IR error, because the
-extraction still succeeds.
+Optional-emission helpers emit `tracing::debug!` events for spans they cannot
+use, and these skips add no metric and no IR error. The frontmatter helper
+reports a node without a position, an inverted span with both offsets, and a
+span outside the source with its byte bounds; the HTML helper reports an
+out-of-source span before skipping the suppression scan. Along the normal
+traversal the missing-position and inverted-span cases are defensive:
+`MarkdownIrBuilder::push_node` validates every required node span first and
+aborts extraction with the fatal `missing-node-span` or `invalid-node-span`
+build diagnostic instead of reaching optional emission. The out-of-source
+checks happen only after a node passes that required-span validation, so
+extraction still returns `Ok` with no IR error.
 
 `MarkdownIrPhase` classifies a rule identifier as `Parse`, `Build`, `Validate`,
 or `Other`, and `MarkdownIrFailure::phase()` and

@@ -9,3 +9,4 @@
 mod fatal_errors;
 mod harness;
 mod outcomes;
+mod skip_paths;

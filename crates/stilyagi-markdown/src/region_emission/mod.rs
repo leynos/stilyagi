@@ -194,10 +194,12 @@ impl MarkdownIrBuilder<'_> {
 
     /// Builds a source-backed region for YAML or TOML frontmatter.
     ///
-    /// Returns `None` when the node has no position or its span falls outside
-    /// the source. Each skip is diagnostic only and emits a debug event with
-    /// the node kind and every available byte offset, because the extraction
-    /// still succeeds without the region.
+    /// Returns `None` when the optional emission cannot derive a usable span
+    /// from the node or the span lies outside the source. Each skip emits a
+    /// debug event with the node kind and every available byte offset and
+    /// does not fail extraction. Along the normal traversal `push_node` has
+    /// already rejected a missing or inverted required node span before
+    /// calling this helper.
     fn frontmatter_region(
         &self,
         identity: RegionIdentity<'_>,

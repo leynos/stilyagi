@@ -50,9 +50,9 @@ pub(crate) const IR_SUPPRESSION_SOURCE_MISMATCH: &str = "ir-suppression-source-m
 
 /// One catalogue entry: a rule identifier and the phase that produces it.
 ///
-/// This table is the single declaration. `ALL` and `from_rule_id` both derive
-/// from it, so an identifier cannot be classified without also entering the
-/// catalogue, or the reverse.
+/// This table is the single declaration. Both [`MarkdownIrPhase::from_rule_id`]
+/// and [`rule_category`] read it directly, so an identifier cannot be
+/// classified without being a catalogue entry, or the reverse.
 const CATALOGUE: [(&str, MarkdownIrPhase); 14] = [
     (PARSER_PANIC, MarkdownIrPhase::Parse),
     (MISSING_NODE_SPAN, MarkdownIrPhase::Build),
@@ -69,32 +69,6 @@ const CATALOGUE: [(&str, MarkdownIrPhase); 14] = [
     (IR_SUPPRESSION_ORIGIN_UNRESOLVED, MarkdownIrPhase::Validate),
     (IR_SUPPRESSION_SOURCE_MISMATCH, MarkdownIrPhase::Validate),
 ];
-/// Project the identifiers out of [`CATALOGUE`] at compile time.
-///
-/// Indexing is the only way to build a fixed-length array in a constant
-/// context, and both bounds are compile-time constants that agree, so the
-/// index cannot panic. The lint is scoped to this function for that reason.
-#[expect(
-    clippy::indexing_slicing,
-    reason = "constant-context projection over two equal fixed lengths"
-)]
-const fn catalogue_ids() -> [&'static str; 14] {
-    let mut ids = [""; 14];
-    let mut index = 0;
-    while index < CATALOGUE.len() {
-        ids[index] = CATALOGUE[index].0;
-        index += 1;
-    }
-    ids
-}
-
-/// Return every rule identifier the Markdown producer can emit.
-///
-/// The list is projected from [`CATALOGUE`], so it cannot drift from the phase
-/// mapping. The parameterized tests iterate it, so an identifier added to the
-/// table without a phase is impossible by construction, and an identifier
-/// added anywhere else has no way to enter the catalogue unnoticed.
-pub(crate) const ALL: [&str; 14] = catalogue_ids();
 
 /// Pipeline phase that produced a Markdown diagnostic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -226,9 +200,9 @@ impl MarkdownIrPhase {
 /// ```
 #[must_use]
 pub fn rule_category(rule_id: &str) -> &'static str {
-    ALL.iter()
-        .copied()
-        .find(|known| *known == rule_id)
+    CATALOGUE
+        .iter()
+        .find_map(|(known, _phase)| (*known == rule_id).then_some(*known))
         .unwrap_or("other")
 }
 

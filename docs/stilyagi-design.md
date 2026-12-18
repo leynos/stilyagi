@@ -963,6 +963,17 @@ Current implementation note for roadmap item 3.1.1:
   `metrics` counters record document throughput and fatal and recovery error
   rates. As a library the producer only emits `tracing` and `metrics`; hosts
   install the subscribers and recorders.
+- Markdown extraction follows the same instrumentation contract. Its entry
+  point opens a `markdown_extraction` span with bounded fields, emits
+  `stilyagi_markdown_extraction_documents_total`,
+  `stilyagi_markdown_extraction_fatal_errors_total`, and
+  `stilyagi_markdown_extraction_recovery_errors_total`, and classifies fatal
+  failures with the bounded `phase` and `category` labels from
+  `MarkdownIrPhase` and the rule catalogue. The fatal-error event carries only
+  `phase` and `rule_id`; source paths, URIs, and raw reason text stay out of
+  labels and events. The host owns subscribers and recorders; the application
+  collection path is the bounded check metrics snapshot, and the developer's
+  guide section 4.5 documents the counters, event fields, and consistency gate.
 - The compatibility payload still includes `syntax` plus regions with `kind`
   and `text` fields, while later roadmap slices migrate callers onto richer
   source-fidelity surfaces.

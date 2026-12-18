@@ -1298,19 +1298,3 @@ now pass `SourceIdentity` through the Rust extraction boundary.
 metadata still matches `content_hash_for(source)` and `line_index_for(source)`.
 Mismatch diagnostics use `stilyagi-markdown` messages with stable rule IDs and
 phase/path/URI context.
-
-2026-12-16: delivered follow-up issue #24, "Add Markdown extraction
-observability and IR consistency diagnostics". The Markdown rule identifiers
-now live in a single catalogue, `MarkdownIrPhase` maps them to parse, build,
-validate, or other phases, and `MarkdownIrFailure` exposes `phase()` and
-`category()` without changing its payload or the extract error-size budget.
-Markdown extraction emits a `markdown_extraction` span, three bounded-label
-counters, fatal-error events, completion events, and diagnostic events for
-skipped emission, with host-owned subscribers and recorders. The producer-side
-`validate_ir_consistency` gate stays the only runtime metadata check, and new
-Rust and Python tests prove canonical metadata at the IR, extraction, and
-bridge boundaries. This work is separate from issue #19, which covers the
-structural performance probe and its logging, and from the probe itself: #24
-adds no timing or throughput instrumentation and changes no extraction output.
-This ExecPlan remains DONE; issue #24 is delivered as follow-up hardening
-rather than as a reopening of the 2.1.1 acceptance history.

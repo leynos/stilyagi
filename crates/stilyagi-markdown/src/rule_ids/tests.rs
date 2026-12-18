@@ -2,38 +2,41 @@
 
 use rstest::rstest;
 
-use super::{ALL, CATALOGUE, MarkdownIrPhase, rule_category};
+use super::{CATALOGUE, MarkdownIrPhase, rule_category};
 
 #[rstest]
 fn every_catalogue_rule_has_a_known_category_and_phase() {
-    for rule_id in ALL {
+    for (rule_id, phase) in CATALOGUE {
         assert_eq!(
             rule_category(rule_id),
             rule_id,
             "catalogue rule {rule_id} must be its own category"
         );
-        assert_ne!(
+        assert_eq!(
             MarkdownIrPhase::from_rule_id(rule_id),
+            phase,
+            "catalogue rule {rule_id} must classify as its table phase"
+        );
+        assert_ne!(
+            phase,
             MarkdownIrPhase::Other,
             "catalogue rule {rule_id} must have a known phase"
         );
     }
 }
 
-/// Guards the direction `every_catalogue_rule_has_a_known_category_and_phase`
-/// cannot see: an identifier given a phase arm but omitted from `ALL`.
+/// Guards the populating direction: every rule identifier the producer emits
+/// must have a catalogue entry, and no catalogue entry may be left unemitted.
 ///
-/// `rule_category` looks an identifier up in `ALL`, so such an identifier
-/// would classify with a real phase yet collapse to `"other"` as a
-/// category. The fixed expected length is the drift detector: adding a
-/// phase arm without adding the identifier to `ALL` leaves the classified
-/// count above the expected length.
+/// The test holds an independent list of the literals the producer emits at
+/// each site. A constant added to `CATALOGUE` but never emitted is harmless
+/// in production, but it would still mean the catalogue and the emission
+/// sites disagree, so the lengths are compared as well.
 #[rstest]
 fn every_emitted_identifier_is_in_the_catalogue() {
-    // Independent of `ALL`: these are the literals the producer emits at
-    // each site. A constant added to `CATALOGUE` or its projection but
-    // never emitted is harmless; an identifier emitted at a site and
-    // missing from the catalogue is the drift this test exists to catch.
+    // Independent of `CATALOGUE`: these are the literals the producer emits at
+    // each site. An identifier emitted at a site and missing from the
+    // catalogue is the drift this test exists to catch.
     const EMITTED: [&str; 14] = [
         "parser-panic",
         "missing-node-span",
@@ -53,7 +56,7 @@ fn every_emitted_identifier_is_in_the_catalogue() {
 
     for rule_id in EMITTED {
         assert!(
-            ALL.contains(&rule_id),
+            CATALOGUE.iter().any(|(known, _phase)| *known == rule_id),
             "emitted rule {rule_id} is missing from the catalogue"
         );
         assert_ne!(
@@ -64,41 +67,23 @@ fn every_emitted_identifier_is_in_the_catalogue() {
     }
     assert_eq!(
         EMITTED.len(),
-        ALL.len(),
+        CATALOGUE.len(),
         "the catalogue holds an identifier the producer never emits"
     );
 }
 
 #[rstest]
-fn the_catalogue_table_and_projection_agree() {
-    assert_eq!(
-        ALL.len(),
-        CATALOGUE.len(),
-        "the projected identifier list must match the table length"
-    );
-    for (index, (rule_id, phase)) in CATALOGUE.iter().enumerate() {
-        assert_eq!(
-            ALL.get(index),
-            Some(rule_id),
-            "the projection must preserve table order at index {index}"
-        );
-        assert_eq!(
-            MarkdownIrPhase::from_rule_id(rule_id),
-            *phase,
-            "classification of {rule_id} must match its table entry"
-        );
-    }
-}
-
-#[rstest]
 fn the_catalogue_has_no_duplicate_identifiers() {
-    let mut sorted = ALL.to_vec();
+    let mut sorted = CATALOGUE
+        .iter()
+        .map(|(rule_id, _phase)| *rule_id)
+        .collect::<Vec<_>>();
     sorted.sort_unstable();
     sorted.dedup();
 
     assert_eq!(
         sorted.len(),
-        ALL.len(),
+        CATALOGUE.len(),
         "the catalogue must not repeat an identifier"
     );
 }
@@ -138,9 +123,12 @@ fn parser_and_node_span_rules_use_their_expected_phases() {
 
 #[rstest]
 fn every_ir_rule_uses_the_validate_phase() {
-    for rule_id in ALL.iter().filter(|rule_id| rule_id.starts_with("ir-")) {
+    let ir_rules = CATALOGUE
+        .iter()
+        .filter(|(rule_id, _phase)| rule_id.starts_with("ir-"));
+    for (rule_id, phase) in ir_rules {
         assert_eq!(
-            MarkdownIrPhase::from_rule_id(rule_id),
+            *phase,
             MarkdownIrPhase::Validate,
             "IR rule {rule_id} must validate"
         );
