@@ -188,6 +188,10 @@ force the directory-module decision.
   the bounded fatal-event constraint at lines 65-66 and recorded the tolerance
   escalation outcome for the review-mandated expansion; no production code
   changed.
+- [x] (2026-12-18 17:31Z) Pre-merge User-Facing Documentation warning addressed
+  in the docs-only follow-up: `docs/users-guide.md` now documents the Markdown
+  extraction counters in the `--verbose` metrics snapshot and the cache
+  revalidation of `line_index` and the other source metadata.
 - [ ] Pull request merged to `main`.
 
 ## Surprises & discoveries
@@ -373,7 +377,7 @@ Size against the rebased base: counted with `git diff --numstat e5cc1216` and
 excluding ExecPlan files, the branch changes 31 code and test files with 2028
 net lines across `crates/**/*.rs`, `python/**/*.py`, and `tests/**/*.py`, 3
 manifest files with 72 net lines including `Cargo.lock`, one snapshot line, and
-128 net documentation lines excluding ExecPlans. The first implementation
+139 net documentation lines excluding ExecPlans. The first implementation
 commit changed 24 files and 1301 net code lines; the remaining review-mandated
 remediation adds the bounded check metrics collection path
 (`crates/stilyagi-pyext/src/check_metrics/`), skip-path and fatal-event
@@ -868,3 +872,9 @@ pub(super) fn record_extraction_outcome(document: &IrDocument);
   `phase` and `category`, with source paths, URIs, and reason text out of
   telemetry and the returned reason format unchanged. The Outcomes section
   records the tolerance escalation outcome for the review-mandated expansion.
+- 2026-12-18: the fresh pre-merge walkthrough on `2962044e` raised a
+  User-Facing Documentation warning because `docs/users-guide.md` did not
+  mention the Markdown counters added to the `--verbose` metrics snapshot or
+  the cache revalidation of `line_index`. The docs-only follow-up documents
+  both in the users' guide without changing code, tests, build configuration,
+  or dependencies.

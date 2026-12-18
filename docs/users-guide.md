@@ -372,7 +372,9 @@ warn and fall back to fresh extraction.
 Cache entries are treated as untrusted input, because any process that can
 write the cache directory can rewrite one. An entry that is too large or whose
 JSON the decoder refuses is discarded as if it were corrupt, and the file is
-extracted afresh; this costs one extraction, not a failed run. The ownership
+extracted afresh; this costs one extraction, not a failed run. An entry whose
+stored content hash, syntax, path, or byte-offset `line_index` disagrees with
+the request is likewise discarded as corrupt and re-extracted. The ownership
 marker is bounded too, and `stilyagi clean` reports a marker above its limit as
 a fault without removing the namespace that holds it.
 
@@ -493,6 +495,15 @@ it; Stilyagi neither claims nor replaces that recorder.
 The `stilyagi_check_phase_duration_seconds` histogram has the fixed labels
 `discovery`, `read`, `extract`, `config`, `rules`, `render`, and `total`. The
 `total` observation measures one whole `stilyagi check` invocation.
+
+The snapshot also reports Markdown extraction counts.
+`stilyagi_markdown_extraction_documents_total` is the number of Markdown
+extraction attempts, and `stilyagi_markdown_extraction_recovery_errors_total`
+counts recovery errors from successful Markdown extractions.
+`stilyagi_markdown_extraction_fatal_errors_total` groups fatal extraction
+failures by the bounded `phase` (`parse`, `build`, `validate`, or `other`) and
+then by the bounded `category` (a rule identifier or `other`). Each count is
+bounded and excludes source paths, URIs, and reason text.
 
 #### Configuration
 
