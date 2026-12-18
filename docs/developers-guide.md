@@ -2289,13 +2289,13 @@ and `category` appear on the counter.
 The public `markdown_ir_document` function carries a `markdown_extraction` span
 with the fields `syntax = "markdown"` and `source_len`. The span skips the
 `source` and `identity` arguments so that document text and source identity do
-not enter span data. A fatal failure emits one `tracing::error!` event with the
-fields `phase`, `rule_id`, `path`, `uri`, and `error`, where `error` is the
-unchanged diagnostic reason. Parse, build, and validation failures all report
-through the single point in `markdown_ir_document_with_parser`; a missing
-source path or URI is reported as `<anonymous>`, matching the reason text. The
-path, URI, and reason stay in event fields only and never become metric labels.
-A successful extraction emits one `tracing::debug!` event with `node_count`,
+not enter span data. A fatal failure emits one `tracing::error!` event carrying
+only the bounded `phase` and `category` classifications. Source paths, URIs,
+and diagnostic reason text can contain sensitive or source-derived data, so
+they stay out of events, spans, and metric labels; the returned `Message` keeps
+the full diagnostic reason unchanged. Parse, build, and validation failures all
+report through the single point in `markdown_ir_document_with_parser`. A
+successful extraction emits one `tracing::debug!` event with `node_count`,
 `region_count`, `suppression_count`, and `directive_error_count`; a non-zero
 recovery count also emits a `tracing::warn!` event with `recovery_error_count`.
 

@@ -969,11 +969,11 @@ Current implementation note for roadmap item 3.1.1:
   `stilyagi_markdown_extraction_fatal_errors_total`, and
   `stilyagi_markdown_extraction_recovery_errors_total`, and classifies fatal
   failures with the bounded `phase` and `category` labels from
-  `MarkdownIrPhase` and the rule catalogue. The fatal-error event adds `phase`,
-  `rule_id`, `path`, `uri`, and `error` fields, while source paths, URIs, and
-  reason text stay out of metric labels. The host owns subscribers and
-  recorders; the application collection path is the bounded check metrics
-  snapshot, and the
+  `MarkdownIrPhase` and the rule catalogue. The fatal-error event carries only
+  the bounded `phase` and `category` fields, keeping source paths, URIs, and
+  reason text out of events and metric labels while the returned diagnostic
+  reason stays unchanged. The host owns subscribers and recorders; the
+  application collection path is the bounded check metrics snapshot, and the
   [developer's guide section 4.5](developers-guide.md#45-markdown-extraction-observability-and-ir-consistency)
   documents the counters, event fields, and consistency gate.
 - The compatibility payload still includes `syntax` plus regions with `kind`

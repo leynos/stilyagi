@@ -13,11 +13,11 @@ use crate::{MarkdownIrPhase, rule_ids};
 /// Emit a log and metric for a fatal extraction failure at any reporting
 /// phase.
 ///
-/// The metric carries only the bounded `phase` and `category` labels. The
-/// event also records the document's `path`, `uri`, and diagnostic reason so
-/// an operator can locate the failing source without parsing the message; the
-/// unbounded values stay out of metric labels.
-pub(super) fn record_fatal_error(error: &Message, path: &str, uri: &str) {
+/// Both the metric and the event carry only the bounded `phase` and `category`
+/// classifications. Source paths, URIs, and diagnostic reason text can contain
+/// sensitive or source-derived data, so they stay out of logs, traces, and
+/// metric labels; the caller still returns the full diagnostic reason.
+pub(super) fn record_fatal_error(error: &Message) {
     let phase = MarkdownIrPhase::from_rule_id(&error.rule_id);
     let category = rule_ids::rule_category(&error.rule_id);
     metrics::counter!(
@@ -28,10 +28,7 @@ pub(super) fn record_fatal_error(error: &Message, path: &str, uri: &str) {
     .increment(1);
     tracing::error!(
         phase = phase.as_str(),
-        rule_id = error.rule_id.as_ref(),
-        path = path,
-        uri = uri,
-        error = error.reason.as_str(),
+        category = category,
         "markdown extraction failed"
     );
 }

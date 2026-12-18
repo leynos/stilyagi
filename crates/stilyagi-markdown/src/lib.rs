@@ -210,7 +210,7 @@ fn markdown_ir_document_with_parser(
         },
     };
     let document = markdown_ir_document_with_context(source, context, &contexts, parser)
-        .inspect_err(|error| record_fatal_error(error, &source_path, &source_uri))?;
+        .inspect_err(record_fatal_error)?;
     record_extraction_outcome(&document);
     Ok(document)
 }

@@ -48,20 +48,17 @@ fn parser_panic_records_parse_phase_and_category() {
         observation.events()
     );
     assert!(
-        observation.events().contains("rule_id=\"parser-panic\""),
-        "expected the parser-panic rule id in {:?}",
+        observation.events().contains("category=\"parser-panic\""),
+        "expected the parser-panic category in {:?}",
         observation.events()
     );
-    assert!(
-        observation.events().contains("path=\"<anonymous>\""),
-        "expected the anonymous path fallback in {:?}",
-        observation.events()
-    );
-    assert!(
-        observation.events().contains("uri=\"<anonymous>\""),
-        "expected the anonymous URI fallback in {:?}",
-        observation.events()
-    );
+    for forbidden in ["path=", "uri=", "error=", "forced parser panic"] {
+        assert!(
+            !observation.events().contains(forbidden),
+            "the fatal event must not carry unbounded {forbidden:?} data in {:?}",
+            observation.events()
+        );
+    }
     assert_eq!(
         fatal_event_count(observation.events()),
         1,
@@ -74,7 +71,7 @@ fn parser_panic_records_parse_phase_and_category() {
 fn fatal_event_count(events: &str) -> usize { events.matches("markdown extraction failed").count() }
 
 #[rstest]
-fn fatal_error_event_carries_context_without_unbounded_metric_labels() {
+fn fatal_error_event_omits_source_identity_and_reason_data() {
     let identity = SourceIdentity::new(
         Some("docs/guide.md".to_owned()),
         Some("file:///repo/docs/guide.md".to_owned()),
@@ -84,17 +81,23 @@ fn fatal_error_event_carries_context_without_unbounded_metric_labels() {
     });
 
     let events = observation.events();
-    for expected in [
-        "phase=\"parse\"",
-        "rule_id=\"parser-panic\"",
-        "path=\"docs/guide.md\"",
-        "uri=\"file:///repo/docs/guide.md\"",
-        "error=\"phase=parse path=docs/guide.md uri=file:///repo/docs/guide.md detail=markdown \
-         parser panicked: forced parser panic\"",
-    ] {
+    for expected in ["phase=\"parse\"", "category=\"parser-panic\""] {
         assert!(
             events.contains(expected),
-            "the fatal event must carry {expected}, got {events:?}"
+            "the fatal event must carry bounded {expected}, got {events:?}"
+        );
+    }
+    for forbidden in [
+        "path=",
+        "uri=",
+        "error=",
+        "docs/guide.md",
+        "file:///repo/docs/guide.md",
+        "forced parser panic",
+    ] {
+        assert!(
+            !events.contains(forbidden),
+            "the fatal event must not leak {forbidden:?}, got {events:?}"
         );
     }
     assert_eq!(
@@ -190,7 +193,7 @@ fn validation_failure_records_validate_phase() {
         .expect_err("expected a content hash validation failure");
 
     let observation = observe(|| {
-        record_fatal_error(&error, context.path, context.uri);
+        record_fatal_error(&error);
     });
 
     assert_eq!(
@@ -204,23 +207,35 @@ fn validation_failure_records_validate_phase() {
         1,
         "expected one validate-phase content-hash counter"
     );
+    for expected in [
+        "path=docs/example.md",
+        "uri=file:///repo/docs/example.md",
+        "phase=validate",
+    ] {
+        assert!(
+            error.reason.contains(expected),
+            "the returned diagnostic reason must stay intact and mention {expected}, got {:?}",
+            error.reason
+        );
+    }
     let events = observation.events();
     assert!(
-        events.contains("rule_id=\"ir-content-hash-mismatch\""),
-        "expected the content-hash rule id in {events:?}"
+        events.contains("category=\"ir-content-hash-mismatch\""),
+        "expected the content-hash category in {events:?}"
     );
-    assert!(
-        events.contains("path=\"docs/example.md\""),
-        "expected the validation path field in {events:?}"
-    );
-    assert!(
-        events.contains("uri=\"file:///repo/docs/example.md\""),
-        "expected the validation URI field in {events:?}"
-    );
-    assert!(
-        events.contains("error=\"phase=validate"),
-        "expected the unchanged validation reason in {events:?}"
-    );
+    for forbidden in [
+        "path=",
+        "uri=",
+        "error=",
+        "docs/example.md",
+        "file:///repo/docs/example.md",
+        "content_hash",
+    ] {
+        assert!(
+            !events.contains(forbidden),
+            "the fatal event must not leak {forbidden:?} in {events:?}"
+        );
+    }
     assert_eq!(
         fatal_event_count(events),
         1,
