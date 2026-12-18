@@ -2276,37 +2276,35 @@ The counters are:
 - `stilyagi_markdown_extraction_documents_total`, incremented once per
   `markdown_ir_document` call.
 - `stilyagi_markdown_extraction_fatal_errors_total`, incremented once per
-  failure that prevents IR construction, with `phase` and `category` labels.
+  fatal extraction failure in any phase, with `phase` and `category` labels.
 - `stilyagi_markdown_extraction_recovery_errors_total`, incremented by the
   number of recovery errors in `document.errors`, excluding the authored
   directive error codes in `AUTHORED_DIRECTIVE_ERROR_CODES`.
 
 Both labels are bounded. `phase` is one of `parse`, `build`, `validate`, or
-`other`, and `category` is a catalogue rule identifier or `other`. Source paths
-and URIs are never metric labels, and the fatal-error event omits them too,
-because they are unbounded and the reason text already carries them.
+`other`, and `category` is a catalogue rule identifier or `other`. Source
+paths, URIs, and diagnostic reason text are never metric labels; only `phase`
+and `category` appear on the counter.
 
 The public `markdown_ir_document` function carries a `markdown_extraction` span
 with the fields `syntax = "markdown"` and `source_len`. The span skips the
 `source` and `identity` arguments so that document text and source identity do
 not enter span data. A fatal failure emits one `tracing::error!` event with the
-bounded fields `phase` and `rule_id`; parse, build, and validation failures all
-report through the single point in `markdown_ir_document_with_parser`. The
-event deliberately omits the source path, the URI, and the raw reason text.
-Every parser and validation reason already embeds the path and URI, so
-repeating them would place document identity in the log twice, and the raw
-reason is arbitrary text rather than a bounded field. A host that needs to
-locate a failing document correlates this event with the document it is already
-processing. A successful extraction emits one `tracing::debug!` event with
-`node_count`, `region_count`, `suppression_count`, and `directive_error_count`;
-a non-zero recovery count also emits a `tracing::warn!` event with
-`recovery_error_count`.
+fields `phase`, `rule_id`, `path`, `uri`, and `error`, where `error` is the
+unchanged diagnostic reason. Parse, build, and validation failures all report
+through the single point in `markdown_ir_document_with_parser`; a missing
+source path or URI is reported as `<anonymous>`, matching the reason text. The
+path, URI, and reason stay in event fields only and never become metric labels.
+A successful extraction emits one `tracing::debug!` event with `node_count`,
+`region_count`, `suppression_count`, and `directive_error_count`; a non-zero
+recovery count also emits a `tracing::warn!` event with `recovery_error_count`.
 
 Optional-emission helpers emit `tracing::debug!` events for spans they cannot
 use, and these skips add no metric and no IR error. The frontmatter helper
-reports a node without a position, an inverted span with both offsets, and a
-span outside the source with its byte bounds; the HTML helper reports an
-out-of-source span before skipping the suppression scan. Along the normal
+reports `node_kind` (`yaml` or `toml`) with a node without a position, an
+inverted span with both offsets, and a span outside the source with its byte
+bounds; the HTML helper reports `node_kind = "html"` and an out-of-source span
+with its byte bounds before skipping the suppression scan. Along the normal
 traversal the missing-position and inverted-span cases are defensive:
 `MarkdownIrBuilder::push_node` validates every required node span first and
 aborts extraction with the fatal `missing-node-span` or `invalid-node-span`

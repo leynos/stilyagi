@@ -1,4 +1,4 @@
-//! Tests that fatal Markdown failures report one bounded phase and category.
+//! Tests that fatal Markdown failures report one classified event and counter.
 //!
 //! Parse and build failures are driven through the public document boundary
 //! with an injected parser, so they exercise the single reporting point. The
@@ -52,6 +52,16 @@ fn parser_panic_records_parse_phase_and_category() {
         "expected the parser-panic rule id in {:?}",
         observation.events()
     );
+    assert!(
+        observation.events().contains("path=\"<anonymous>\""),
+        "expected the anonymous path fallback in {:?}",
+        observation.events()
+    );
+    assert!(
+        observation.events().contains("uri=\"<anonymous>\""),
+        "expected the anonymous URI fallback in {:?}",
+        observation.events()
+    );
     assert_eq!(
         fatal_event_count(observation.events()),
         1,
@@ -61,35 +71,41 @@ fn parser_panic_records_parse_phase_and_category() {
 }
 
 /// Count the fatal-error events in captured output.
-fn fatal_event_count(events: &str) -> usize {
-    events
-        .matches("markdown extraction failed before IR construction")
-        .count()
-}
+fn fatal_event_count(events: &str) -> usize { events.matches("markdown extraction failed").count() }
 
 #[rstest]
-fn fatal_error_events_carry_only_bounded_fields() {
+fn fatal_error_event_carries_context_without_unbounded_metric_labels() {
+    let identity = SourceIdentity::new(
+        Some("docs/guide.md".to_owned()),
+        Some("file:///repo/docs/guide.md".to_owned()),
+    );
     let observation = observe(|| {
-        markdown_ir_document_with_parser("content", SourceIdentity::anonymous(), |_| {
-            panic!("forced parser panic")
-        })
+        markdown_ir_document_with_parser("content", identity, |_| panic!("forced parser panic"))
     });
 
     let events = observation.events();
-    assert!(
-        events.contains("rule_id=\"parser-panic\""),
-        "the event must carry the bounded rule identifier, got {events:?}"
-    );
-    for unbounded in ["path=", "uri=", "error="] {
+    for expected in [
+        "phase=\"parse\"",
+        "rule_id=\"parser-panic\"",
+        "path=\"docs/guide.md\"",
+        "uri=\"file:///repo/docs/guide.md\"",
+        "error=\"phase=parse path=docs/guide.md uri=file:///repo/docs/guide.md detail=markdown \
+         parser panicked: forced parser panic\"",
+    ] {
         assert!(
-            !events.contains(unbounded),
-            "the event must not carry the unbounded field {unbounded:?}, got {events:?}"
+            events.contains(expected),
+            "the fatal event must carry {expected}, got {events:?}"
         );
     }
+    assert_eq!(
+        fatal_event_count(events),
+        1,
+        "a single fatal failure must emit exactly one error event, got {events:?}"
+    );
     for key in observation.counter_keys() {
         assert!(
-            !key.contains("path=") && !key.contains("uri="),
-            "metric key {key:?} must not carry an unbounded path or URI label"
+            !key.contains("path=") && !key.contains("uri=") && !key.contains("error="),
+            "metric key {key:?} must not carry an unbounded path, URI, or reason label"
         );
     }
 }
@@ -174,7 +190,7 @@ fn validation_failure_records_validate_phase() {
         .expect_err("expected a content hash validation failure");
 
     let observation = observe(|| {
-        record_fatal_error(&error);
+        record_fatal_error(&error, context.path, context.uri);
     });
 
     assert_eq!(
@@ -188,12 +204,27 @@ fn validation_failure_records_validate_phase() {
         1,
         "expected one validate-phase content-hash counter"
     );
+    let events = observation.events();
     assert!(
-        observation
-            .events()
-            .contains("rule_id=\"ir-content-hash-mismatch\""),
-        "expected the content-hash rule id in {:?}",
-        observation.events()
+        events.contains("rule_id=\"ir-content-hash-mismatch\""),
+        "expected the content-hash rule id in {events:?}"
+    );
+    assert!(
+        events.contains("path=\"docs/example.md\""),
+        "expected the validation path field in {events:?}"
+    );
+    assert!(
+        events.contains("uri=\"file:///repo/docs/example.md\""),
+        "expected the validation URI field in {events:?}"
+    );
+    assert!(
+        events.contains("error=\"phase=validate"),
+        "expected the unchanged validation reason in {events:?}"
+    );
+    assert_eq!(
+        fatal_event_count(events),
+        1,
+        "a validation failure must emit exactly one error event, got {events:?}"
     );
 }
 

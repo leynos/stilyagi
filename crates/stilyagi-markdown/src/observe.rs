@@ -10,17 +10,14 @@ use stilyagi_ir::{AUTHORED_DIRECTIVE_ERROR_CODES, IrDocument, IrError};
 
 use crate::{MarkdownIrPhase, rule_ids};
 
-/// Emit a log and metric for a fatal extraction failure at the document
-/// boundary.
+/// Emit a log and metric for a fatal extraction failure at any reporting
+/// phase.
 ///
-/// The metric and the event both carry only bounded classification: the
-/// `phase` label, the catalogue `category`, and the rule identifier. Source
-/// paths, URIs, and the raw reason text are deliberately omitted. The reason
-/// embeds the path and URI on every parser and validation diagnostic, so
-/// repeating them here would duplicate document identity in the log, and the
-/// raw text is arbitrary. Callers that need to locate the failing document
-/// correlate the event with the document they are already processing.
-pub(super) fn record_fatal_error(error: &Message) {
+/// The metric carries only the bounded `phase` and `category` labels. The
+/// event also records the document's `path`, `uri`, and diagnostic reason so
+/// an operator can locate the failing source without parsing the message; the
+/// unbounded values stay out of metric labels.
+pub(super) fn record_fatal_error(error: &Message, path: &str, uri: &str) {
     let phase = MarkdownIrPhase::from_rule_id(&error.rule_id);
     let category = rule_ids::rule_category(&error.rule_id);
     metrics::counter!(
@@ -32,7 +29,10 @@ pub(super) fn record_fatal_error(error: &Message) {
     tracing::error!(
         phase = phase.as_str(),
         rule_id = error.rule_id.as_ref(),
-        "markdown extraction failed before IR construction"
+        path = path,
+        uri = uri,
+        error = error.reason.as_str(),
+        "markdown extraction failed"
     );
 }
 

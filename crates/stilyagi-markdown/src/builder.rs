@@ -219,6 +219,7 @@ impl<'source> MarkdownIrBuilder<'source> {
     fn push_suppression_candidates_for_html(&mut self, node_id: &str, span: SourceSpan) {
         let Some(source_slice) = self.source.get(span.byte_start..span.byte_end) else {
             tracing::debug!(
+                node_kind = "html",
                 byte_start = span.byte_start,
                 byte_end = span.byte_end,
                 "HTML span falls outside the source; skipping suppression scan"

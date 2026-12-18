@@ -201,6 +201,13 @@ def test_decode_cache_entry_rejects_invalid_envelopes(
             "line index differs from its cache key",
             id="wrong-line-index",
         ),
+        # `False == 0` in Python, so an equality-only check would accept a
+        # boolean standing in for the initial zero byte offset.
+        pytest.param(
+            {"document": _identity(), "line_index": [False, 8]},
+            "line index differs from its cache key",
+            id="boolean-line-index",
+        ),
     ],
 )
 def test_decode_cache_entry_rejects_mismatched_source_identity(

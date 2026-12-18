@@ -56,6 +56,16 @@ def _line_index_for(source_text: str) -> list[int]:
     return offsets
 
 
+def _line_index_matches(actual: object, expected: list[int]) -> bool:
+    """Return whether a hydrated line index is the expected exact integer list."""
+    if not isinstance(actual, list) or len(actual) != len(expected):
+        return False
+    return all(
+        type(value) is int and value == wanted
+        for value, wanted in zip(actual, expected, strict=True)
+    )
+
+
 def _validate_ir_identity(
     result: engine.ExtractionResult,
     request: ExtractionRequest,
@@ -81,7 +91,8 @@ def _validate_ir_identity(
         _reject_cache_entry("canonical IR syntax differs from its cache key")
     if document.get("path") != request.reported_identity:
         _reject_cache_entry("canonical IR path differs from its cache key")
-    if payload.get("line_index") != _line_index_for(request.source_text):
+    expected_line_index = _line_index_for(request.source_text)
+    if not _line_index_matches(payload.get("line_index"), expected_line_index):
         _reject_cache_entry("canonical IR line index differs from its cache key")
 
 

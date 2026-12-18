@@ -169,6 +169,10 @@ fn html_span_outside_source_skips_without_failing_extraction() {
         "expected the out-of-source HTML skip event, got {events:?}"
     );
     assert!(
+        events.contains("node_kind=\"html\""),
+        "expected the node_kind field in {events:?}"
+    );
+    assert!(
         events.contains("byte_start=0"),
         "expected the start offset in {events:?}"
     );
