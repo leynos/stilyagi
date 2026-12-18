@@ -44,6 +44,18 @@ def encode_cache_entry(key: str, canonical_json: str) -> bytes:
     return f"{encoded}\n".encode()
 
 
+def _line_index_for(source_text: str) -> list[int]:
+    """Return byte offsets for each line start plus the document end."""
+    encoded = source_text.encode("utf-8")
+    offsets = [0]
+    for offset, byte in enumerate(encoded):
+        if byte == ord("\n"):
+            offsets.append(offset + 1)
+    if offsets[-1] != len(encoded):
+        offsets.append(len(encoded))
+    return offsets
+
+
 def _validate_ir_identity(
     result: engine.ExtractionResult,
     request: ExtractionRequest,
@@ -69,6 +81,8 @@ def _validate_ir_identity(
         _reject_cache_entry("canonical IR syntax differs from its cache key")
     if document.get("path") != request.reported_identity:
         _reject_cache_entry("canonical IR path differs from its cache key")
+    if payload.get("line_index") != _line_index_for(request.source_text):
+        _reject_cache_entry("canonical IR line index differs from its cache key")
 
 
 def _parse_envelope(content: bytes, key: str) -> cabc.Mapping[str, object]:

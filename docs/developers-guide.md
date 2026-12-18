@@ -2326,11 +2326,11 @@ same failure is `Build`, so consumers should read the phase from
 remains the single producer-side gate for canonical metadata.
 `stilyagi-extract`, `stilyagi-pyext`, and
 `python/stilyagi/engine/extraction.py` do not re-validate IR at runtime. The
-Markdown extraction cache already re-checks a hydrated document's
-`content_hash` against its cache key in `python/stilyagi/cache/ir.py`. Any
-future cache, loader, or persistence path that reads stored IR must likewise
-re-validate it against the source bytes before use, rather than trusting the
-stored `content_hash` and `line_index`.
+Markdown extraction cache re-checks a hydrated document's `content_hash` and
+`line_index` against the request's source in `python/stilyagi/cache/ir.py`
+before returning a cache hit. Any future cache, loader, or persistence path
+that reads stored IR must likewise re-validate it against the source bytes
+before use, rather than trusting the stored `content_hash` and `line_index`.
 
 ## 5. Build workflow
 

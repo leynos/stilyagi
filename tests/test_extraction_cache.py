@@ -142,7 +142,9 @@ def _corrupt_cache_entry(entry: pathlib.Path, corruption: str) -> None:
 def _mutated_ir_json(ir_json: str, corruption: str) -> str:
     """Return re-serialized IR carrying one chosen semantic mutation."""
     payload = json.loads(ir_json)
-    if corruption in {"frontmatter-checksum", "frontmatter-structure"}:
+    if corruption == "line-index":
+        payload["line_index"] = [0]
+    elif corruption in {"frontmatter-checksum", "frontmatter-structure"}:
         _mutate_frontmatter(payload, corruption)
     else:
         payload["document"]["path"] = "wrong.md"
@@ -166,6 +168,7 @@ def _mutate_frontmatter(payload: dict[str, typ.Any], corruption: str) -> None:
         "truncated",
         "checksum",
         "identity",
+        "line-index",
         "frontmatter-checksum",
         "frontmatter-structure",
     ],

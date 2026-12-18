@@ -191,6 +191,16 @@ def test_decode_cache_entry_rejects_invalid_envelopes(
             "path differs from its cache key",
             id="wrong-path",
         ),
+        pytest.param(
+            {"document": _identity()},
+            "line index differs from its cache key",
+            id="missing-line-index",
+        ),
+        pytest.param(
+            {"document": _identity(), "line_index": [0, 7]},
+            "line index differs from its cache key",
+            id="wrong-line-index",
+        ),
     ],
 )
 def test_decode_cache_entry_rejects_mismatched_source_identity(
@@ -235,7 +245,7 @@ class _Document:
 
 def _true_ir_payload() -> dict[str, object]:
     """Return the IR payload whose metadata matches the request identity."""
-    return {"document": _identity()}
+    return {"document": _identity(), "line_index": [0, 8]}
 
 
 def test_decode_cache_entry_accepts_a_matching_source_identity(

@@ -154,7 +154,11 @@ force the directory-module decision.
   (`cf4ed3a7`, `fd13b536`, `9538f73c`, `86a84605`) addressed; the branch was
   rebased onto `origin/main` at `e5cc1216`, with `af621ed0` carrying the shared
   `extract_with_identity` boundary wording and `4e7595f7` aligning this plan
-  with the implementation. Only the merge step remains.
+  with the implementation.
+- [x] (2026-12-18 12:45Z) Original-issue assessment finding addressed:
+  `_validate_ir_identity` in `python/stilyagi/cache/ir.py` now rejects a cached
+  IR `line_index` that disagrees with the request source, with unit coverage
+  and a miss-and-re-extract cache test. Only the merge step remains.
 - [ ] Pull request merged to `main`.
 
 ## Surprises & discoveries
@@ -172,12 +176,15 @@ force the directory-module decision.
   `validation.rs` and three in `lib.rs`. Impact: the catalogue must be
   introduced alongside literal replacement, or the classification silently
   drifts from the emitted set.
-- Observation: `python/stilyagi/cache/ir.py` already re-validates
-  `content_hash` against the cache key during hydration. Evidence:
-  `_validate_ir_identity` compares `document["content_hash"]` with
-  `sha256:<source bytes>`. Impact: the "future caches re-validate" requirement
-  is already satisfied for the cache; documentation must state it rather than
-  adding a second runtime gate.
+- Observation: `python/stilyagi/cache/ir.py` originally re-validated only
+  `content_hash`, syntax, and path against the cache key during hydration.
+  Evidence: the original-issue assessment on `e86c5c82` showed that a
+  checksummed entry with a tampered `line_index` could still return a cache
+  hit. Impact: `_validate_ir_identity` now also compares the hydrated
+  `line_index` with `_line_index_for(request.source_text)` and rejects a
+  mismatch as an invalid cache entry; `tests/test_extraction_cache.py` adds a
+  `line-index` corruption case that misses and re-extracts, and the developer's
+  guide states that the cache validates both metadata fields.
 - Observation: `docs/contents.md` indexes only roadmap-numbered ExecPlans, not
   issue-named ones; `issue-17` is absent from it. Evidence:
   `grep -c "execplans/" docs/contents.md` lists 18 entries, none of them
@@ -233,6 +240,15 @@ force the directory-module decision.
   published helper, so parameterized and property tests are proportionate.
   Rationale: stronger methods would add no reachable state not already covered.
   Date/Author: 2026-12-16, planning agent; reaffirmed 2026-12-18 during review
+  remediation.
+- D8. Decision: extend `python/stilyagi/cache/ir.py` `_validate_ir_identity` to
+  compare the hydrated `line_index` with the byte offsets recomputed from the
+  request source, rejecting mismatches as invalid cache entries. Rationale:
+  issue #24 requires `content_hash`/`line_index` consistency before IR is
+  exposed, and the cache exposes stored IR; the existing content-hash check
+  alone allowed a checksummed entry with an inconsistent stored index. The
+  single producer-side gate in `stilyagi-markdown` remains unchanged, and the
+  cache check applies only to stored IR. Date/Author: 2026-12-18, review
   remediation.
 
 ## Outcomes & retrospective
@@ -742,3 +758,9 @@ pub(super) fn record_extraction_outcome(document: &IrDocument);
   `86a84605`, `af621ed0`, `bf77bce5`, `788bce1f`, and `4e7595f7`. The
   documentation commit on top links developer guide section 4.5 from the design
   note.
+- 2026-12-18: the original-issue assessment on `e86c5c82` found that cached IR
+  hydration validated `content_hash` but not `line_index`.
+  `_validate_ir_identity` now compares the hydrated `line_index` with
+  `_line_index_for(request.source_text)`; tests cover a tampered `line_index`
+  envelope and its miss-and-re-extract path. The developer's guide and decision
+  log D8 record the contract.
