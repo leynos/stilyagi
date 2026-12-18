@@ -87,7 +87,7 @@ jobs:
           python-version: "3.14"
 
       - name: Setup Rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+        uses: leynos/shared-actions/.github/actions/setup-rust@ac64ac454151aefe368a7dbcf5e36b199f895267
         with:
           use-sccache: 'false'
           save-cache: 'false'
@@ -98,7 +98,7 @@ jobs:
       - name: Install makeutil
         id: makeutil
         # A digest-verified prebuilt release rather than a from-source build.
-        uses: leynos/shared-actions/.github/actions/install-makeutil@6f53870bc36cfac0c0c9893daaee77a5eb4327f4
+        uses: leynos/shared-actions/.github/actions/install-makeutil@ac64ac454151aefe368a7dbcf5e36b199f895267
 
       - name: Verify makeutil
         # Prove the installed binary runs, matches the release the action
@@ -136,7 +136,7 @@ jobs:
         # holds the value free of development flags.
         env:
           RUSTFLAGS: -D warnings
-        uses: leynos/shared-actions/.github/actions/generate-coverage@6f53870bc36cfac0c0c9893daaee77a5eb4327f4
+        uses: leynos/shared-actions/.github/actions/generate-coverage@ac64ac454151aefe368a7dbcf5e36b199f895267
         with:
           output-path: coverage.xml
           format: cobertura
@@ -174,7 +174,7 @@ jobs:
         # ratchets against it. CodeScene has no way to tell it was not
         # main, because the upload does not carry the ref.
         if: steps.codescene-token.outputs.available == 'true' && github.ref == 'refs/heads/main'
-        uses: leynos/shared-actions/.github/actions/upload-codescene-coverage@6f53870bc36cfac0c0c9893daaee77a5eb4327f4
+        uses: leynos/shared-actions/.github/actions/upload-codescene-coverage@ac64ac454151aefe368a7dbcf5e36b199f895267
         with:
           format: cobertura
           # Named rather than left to the default, because this is the
@@ -202,7 +202,7 @@ jobs:
       contents: read
     steps:
       - name: Publish the ratchet baseline
-        uses: leynos/shared-actions/.github/actions/publish-coverage-baseline@6f53870bc36cfac0c0c9893daaee77a5eb4327f4
+        uses: leynos/shared-actions/.github/actions/publish-coverage-baseline@ac64ac454151aefe368a7dbcf5e36b199f895267
         with:
           artefact-name: coverage-baseline-handover
 
@@ -231,7 +231,7 @@ jobs:
           python-version: "3.14"
 
       - name: Setup Rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+        uses: leynos/shared-actions/.github/actions/setup-rust@ac64ac454151aefe368a7dbcf5e36b199f895267
 
       - name: Install uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
@@ -244,7 +244,7 @@ jobs:
         # written here are the ones the pull-request lane reads.
         env:
           RUSTFLAGS: -D warnings
-        uses: leynos/shared-actions/.github/actions/generate-coverage@6f53870bc36cfac0c0c9893daaee77a5eb4327f4
+        uses: leynos/shared-actions/.github/actions/generate-coverage@ac64ac454151aefe368a7dbcf5e36b199f895267
         with:
           output-path: coverage.xml
           format: cobertura
