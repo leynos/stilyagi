@@ -168,7 +168,13 @@ force the directory-module decision.
 - [x] (2026-12-18 13:20Z) CodeScene module complexity finding cleared in
   `f1e32c6b`: `_line_index_for` and `_line_index_matches` simplify without
   changing byte offsets or boolean rejection, and local `cs delta e5cc1216`
-  reports no issues. Only the merge step remains.
+  reports no issues.
+- [x] (2026-12-18 13:45Z) Fresh pre-merge property/proof and documentation
+  findings addressed in `a4b4f546`: ADR 0014 has a dated source-identity
+  revalidation amendment, the design document records the cache recheck, the
+  Python cache line-index invariant has a Hypothesis property over generated
+  UTF-8 sources, and unknown-rule fallback is a proptest. Only the merge step
+  remains.
 - [ ] Pull request merged to `main`.
 
 ## Surprises & discoveries
@@ -258,8 +264,8 @@ force the directory-module decision.
   exposed, and the cache exposes stored IR; the existing content-hash check
   alone allowed a checksummed entry with an inconsistent stored index. The
   single producer-side gate in `stilyagi-markdown` remains unchanged, and the
-  cache check applies only to stored IR. Date/Author: 2026-12-18, review
-  remediation.
+  cache check applies only to stored IR. ADR 0014 records this decision in a
+  dated amendment. Date/Author: 2026-12-18, review remediation.
 - D9. Decision: restore the fatal event's `path`, `uri`, and `error` fields
   while keeping the counter labels to `phase` and `category`; add
   `node_kind = "html"` to the out-of-source HTML skip event; and require the
@@ -340,11 +346,11 @@ an uncontended runner, is the authority for that test. The second rebase onto
 `e5cc1216` removed `snapshot_update_e2e` from the base.
 
 Size against the rebased base: counted with `git diff --numstat e5cc1216` and
-excluding ExecPlan files, the branch changes 30 code and test files with 1949
+excluding ExecPlan files, the branch changes 31 code and test files with 2016
 net lines across `crates/**/*.rs`, `python/**/*.py`, and `tests/**/*.py`, 3
 manifest files with 72 net lines including `Cargo.lock`, one snapshot line, and
-97 net documentation lines excluding ExecPlans. The first implementation commit
-changed 24 files and 1301 net code lines; the remaining review-mandated
+128 net documentation lines excluding ExecPlans. The first implementation
+commit changed 24 files and 1301 net code lines; the remaining review-mandated
 remediation adds the bounded check metrics collection path
 (`crates/stilyagi-pyext/src/check_metrics/`), skip-path and fatal-event
 coverage, the cache line-index validation in `python/stilyagi/cache/ir.py`, and
@@ -801,3 +807,8 @@ pub(super) fn record_extraction_outcome(document: &IrDocument);
   rewrites `_line_index_for` using split line lengths and `accumulate`, narrows
   `_line_index_matches` after equality, and removes a redundant branch in
   `_reject_cache_entry`; local `cs delta e5cc1216` reports no issues.
+- 2026-12-18: the fresh pre-merge checks on `a954b46c` raised property/proof
+  and developer documentation findings. Commit `a4b4f546` adds a Hypothesis
+  property over generated UTF-8 sources for the cache line-index check,
+  converts unknown-rule fallback to a proptest, and records the cache
+  source-identity decision in an ADR 0014 amendment and the design document.
