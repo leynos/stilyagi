@@ -141,20 +141,20 @@ force the directory-module decision.
   `issue-24-add-markdown-extraction-observability-and-ir-consistency-diagnostics`;
   Lody session linked from issue #24.
 - [x] (2026-12-16 03:30Z) `EP-M1` rule catalogue, phase classification, and
-  extraction accessors. Delivered in `901426a1`.
+  extraction accessors. Delivered in `f452c2e0`.
 - [x] (2026-12-16 03:30Z) `EP-M2` observability: span, counters, events, and
-  skip diagnostics. Delivered in `901426a1`.
+  skip diagnostics. Delivered in `f452c2e0`.
 - [x] (2026-12-16 03:30Z) `EP-M3` boundary verification tests at IR,
-  extraction, and extension levels. Delivered in `901426a1`.
+  extraction, and extension levels. Delivered in `f452c2e0`.
 - [x] (2026-12-17 03:00Z) `EP-M4` documentation, ExecPlan updates, and local
-  gates. Documentation is committed in `901426a1`; the gate evidence is
+  gates. Documentation is committed in `f452c2e0`; the gate evidence is
   recorded above. Pull request
   [#362](https://github.com/leynos/stilyagi/pull/362) is open.
-- [x] (2026-12-18 11:00Z) CodeRabbit findings from all review rounds
-  (`39eb9a11`, `2f792653`, `0e2d509b`, `ea4c45e2`) addressed; the branch was
-  rebased onto `origin/main` at `a10b751b`, and `bac5d780` recorded the rebase
-  and the shared `extract_with_identity` boundary wording. Only the merge step
-  remains.
+- [x] (2026-12-18 12:30Z) CodeRabbit findings from all review rounds
+  (`cf4ed3a7`, `fd13b536`, `9538f73c`, `86a84605`) addressed; the branch was
+  rebased onto `origin/main` at `e5cc1216`, with `af621ed0` carrying the shared
+  `extract_with_identity` boundary wording and `4e7595f7` aligning this plan
+  with the implementation. Only the merge step remains.
 - [ ] Pull request merged to `main`.
 
 ## Surprises & discoveries
@@ -237,14 +237,18 @@ force the directory-module decision.
 
 ## Outcomes & retrospective
 
-Delivered. The branch was rebased onto `origin/main` at `a10b751b` (the
+Delivered. The branch was first rebased onto `origin/main` at `a10b751b` (the
 source-identity redesign from #23 and the Rust-surface declaration from #354);
 the first commit and the first review-remediation commit conflicted in the
 `markdown_ir_document` doc comment and context struct. The resolution keeps
 main's identity wording and `MarkdownDiagnosticContexts` beside this branch's
-span, injected parser, and recording calls.
+span, injected parser, and recording calls. It was then rebased onto
+`origin/main` at `e5cc1216`, which had advanced with the Dependabot schedule
+change and the removal of the `snapshot_update_e2e` test; the fourteen branch
+commits replayed cleanly and Weave combined the `extract_integration.rs` module
+registration.
 
-Gate evidence for the rebased code commit `bac5d780` (base `a10b751b`) is
+Gate evidence for the pre-rebase code commit `bac5d780` (base `a10b751b`) is
 hosted Smoke run
 [50205508209](https://github.com/leynos/stilyagi/actions/runs/50205508209)
 (attempt 2), which passed every job and step:
@@ -298,11 +302,12 @@ failure is neither caused nor affected by this branch. The recipe aborts the
 Rust suite before the pytest lanes run, so the Python suites were exercised
 through `make lint`'s interrogate and pylint stages and through the focused
 runs rather than a completed `make test`. Hosted pull-request CI, which runs on
-an uncontended runner, is the authority for that test.
+an uncontended runner, is the authority for that test. The second rebase onto
+`e5cc1216` removed `snapshot_update_e2e` from the base.
 
-Size against the rebased base: counted with `git diff --numstat a10b751b` and
+Size against the rebased base: counted with `git diff --numstat e5cc1216` and
 excluding ExecPlan files, the branch changes 33 files and 1875 net lines across
-`crates/**/*.rs` and `tests/**/*.py`, 4 configuration lines, and 97
+`crates/**/*.rs` and `tests/**/*.py`, 4 configuration lines, and 98
 documentation lines excluding ExecPlans. The first implementation commit
 changed 24 files and 1301 net code lines; the remaining 9 files and 574 lines
 are the review-mandated remediation: the bounded check metrics collection path
@@ -728,3 +733,12 @@ pub(super) fn record_extraction_outcome(document: &IrDocument);
   commit records the formal-verification decision as D7 in the decision log and
   aligns the verification artefact paths and skip wording with the
   implementation.
+- 2026-12-18: rebased onto `origin/main` at `e5cc1216`, which had advanced past
+  `a10b751b` with `e9fb5c66` (Dependabot schedule) and `e5cc1216` (delete the
+  `snapshot_update_e2e` test). All fourteen branch commits replayed cleanly;
+  Weave merged the `extract_integration.rs` module registration beside main's
+  reduction. The rebased commits are `f452c2e0`, `6a034feb`, `0288b970`,
+  `00f0d89d`, `83899b8e`, `cf4ed3a7`, `fd13b536`, `9538f73c`, `ee266e73`,
+  `86a84605`, `af621ed0`, `bf77bce5`, `788bce1f`, and `4e7595f7`. The
+  documentation commit on top links developer guide section 4.5 from the design
+  note.
