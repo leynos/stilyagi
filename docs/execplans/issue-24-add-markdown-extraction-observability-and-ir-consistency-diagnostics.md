@@ -192,6 +192,17 @@ force the directory-module decision.
   in the docs-only follow-up: `docs/users-guide.md` now documents the Markdown
   extraction counters in the `--verbose` metrics snapshot and the cache
   revalidation of `line_index` and the other source metadata.
+- [x] (2026-12-18 20:45Z) Local `make test` passed on `a494b517` in
+  `/tmp/test-a494b517-run3.out`: nextest ran 441 tests (441 passed, 1 skipped,
+  including both trybuild UI suites), Rust doctests passed for every crate (26
+  passed), and pytest ran 2995 passed plus the doctest lane at 226 passed and 3
+  skipped, with `REAL_EXIT=0`. The preceding identical run hit the 1500-second
+  per-test timeout on `stilyagi-pyext::compile_tests` while its scratch target
+  compiled under the shared compile queue; the warm rerun cleared it. The
+  second pre-merge warning attributing the pre-existing #364 Python API rename
+  to this PR was retracted by CodeRabbit because
+  `python/stilyagi/engine/api.py` is identical at base `e5cc1216` and head
+  `a494b517`.
 - [ ] Pull request merged to `main`.
 
 ## Surprises & discoveries
@@ -392,6 +403,19 @@ review change requests, so the review-mandated remediation beyond the original
 28-file and 1300-net-code-line budgets is accepted and disclosed here and in
 the pull request description; no public interface, dependency, or gate was
 relaxed.
+
+Local `make test` on the final docs head `a494b517`: two earlier attempts did
+not complete because trybuild rebuilt its scratch target behind the shared
+compile queue. Run 1 (`/tmp/test-a494b517-b43b87e8.out`) was stopped by the
+background harness's two-hour limit with 439 passed and 1 skipped while
+`stilyagi-ir::ui` was still running. Run 2 (`/tmp/test-a494b517-run2.out`)
+reported 440 passed, 1 skipped, and a 1500-second per-test timeout in
+`stilyagi-pyext::compile_tests::compile_time_ui`; no assertion failed. The
+third run on the same head (`/tmp/test-a494b517-run3.out`), with the scratch
+target warm, passed all lanes: nextest 441 tests (441 passed, 1 skipped) in 602
+s, Rust doctests 26 passed, pytest 2995 passed, Python doctest lane 226 passed
+and 3 skipped, `REAL_EXIT=0`. The incomplete runs were queue and harness-limit
+effects, not test failures.
 
 Lessons:
 
@@ -878,3 +902,12 @@ pub(super) fn record_extraction_outcome(document: &IrDocument);
   the cache revalidation of `line_index`. The docs-only follow-up documents
   both in the users' guide without changing code, tests, build configuration,
   or dependencies.
+- 2026-12-18: a later edit of the pre-merge table warned that the Python API
+  rename from `source_path` to `path`/`uri` needed a 0.3.0 migration guide.
+  CodeRabbit retracted the warning after base/head comparison showed
+  `python/stilyagi/engine/api.py` is byte-identical at `e5cc1216` and
+  `a494b517`; the rename landed before the base in #364 (`99f28671`). The
+  warning had compared against the last reviewed head rather than PR base.
+- 2026-12-18: local `make test` finally passed on `a494b517` once the trybuild
+  scratch targets were warm; see the Outcomes section for both timed-out runs
+  and the passing third run.
