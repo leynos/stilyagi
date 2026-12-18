@@ -294,6 +294,17 @@ through `make lint`'s interrogate and pylint stages and through the focused
 runs rather than a completed `make test`. Hosted pull-request CI, which runs on
 an uncontended runner, is the authority for that test.
 
+Size against the rebased base: counted with `git diff --numstat a10b751b` and
+excluding ExecPlan files, the branch changes 33 files and 1875 net lines across
+`crates/**/*.rs` and `tests/**/*.py`, 4 configuration lines, and 97
+documentation lines excluding ExecPlans. The first implementation commit
+changed 24 files and 1301 net code lines; the remaining 9 files and 574 lines
+are the review-mandated remediation: the bounded check metrics collection path
+(`crates/stilyagi-pyext/src/check_metrics/`) and the skip-path, bridge, and
+catalogue tests. The file and code totals therefore exceed the original
+tolerance budget of 28 files and 1300 net code lines set against `7aeb6106`. No
+public interface, dependency, or gate was relaxed to accommodate them.
+
 Lessons:
 
 - `cargo check` does not exercise Clippy's restriction lints, so a clean
@@ -705,4 +716,5 @@ pub(super) fn record_extraction_outcome(document: &IrDocument);
   `ea4c45e2`; the remaining eight replay identically. `bac5d780` records this
   rebase in the plan and names the shared `extract_with_identity` boundary in
   the developer's guide. The documentation-only commit carrying this note adds
-  the hosted gate evidence for `bac5d780`.
+  the hosted gate evidence for `bac5d780`, and a follow-up documentation commit
+  records the final size against the rebased base.
