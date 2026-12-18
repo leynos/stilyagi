@@ -62,8 +62,11 @@ instrumentation.
   `crates/stilyagi-extract/src/error.rs`; add no field to `MarkdownIrFailure`.
 - `stilyagi-markdown` must not install a global `tracing` subscriber or a
   global `metrics` recorder. Only events and counters are emitted.
-- Metric labels must stay bounded: only `phase` and `category`. `path` and
-  `uri` are event fields only.
+- Metric labels and fatal-event fields must stay bounded. Metric labels are
+  only `phase` and `category`; fatal events carry only the bounded `phase` and
+  `category` fields, and source paths, URIs, and diagnostic reason text stay
+  out of events, spans, and metric labels while the returned diagnostic reason
+  keeps its existing format.
 - `validate_ir_consistency` stays the single producer-side gate. Do not add
   runtime re-validation in `stilyagi-extract`, `stilyagi-pyext`, or
   `python/stilyagi/engine/extraction.py`.
@@ -181,6 +184,10 @@ force the directory-module decision.
   `phase` and `category` fields, tests assert source identity and reason text
   do not leak while the returned diagnostic reason stays unchanged, and the
   developer's guide, design document, and D10 record the decision.
+- [x] (2026-12-18 16:08Z) Assessment follow-up documentation fix: clarified
+  the bounded fatal-event constraint at lines 65-66 and recorded the tolerance
+  escalation outcome for the review-mandated expansion; no production code
+  changed.
 - [ ] Pull request merged to `main`.
 
 ## Surprises & discoveries
@@ -375,6 +382,12 @@ the supporting documentation. The file and code totals therefore exceed the
 original tolerance budget of 28 files and 1300 net code lines set against
 `7aeb6106`. No public interface, dependency, or gate was relaxed to accommodate
 them.
+
+Tolerance escalation: the assignment for this delivery required actioning all
+review change requests, so the review-mandated remediation beyond the original
+28-file and 1300-net-code-line budgets is accepted and disclosed here and in
+the pull request description; no public interface, dependency, or gate was
+relaxed.
 
 Lessons:
 
@@ -848,3 +861,10 @@ pub(super) fn record_extraction_outcome(document: &IrDocument);
   and `category` fields, tests assert that source identity and reason text do
   not leak while the returned diagnostic reason is unchanged, and the
   developer's guide, design document, and this plan record the contract.
+
+- 2026-12-18: assessment follow-up on `43634a1c` found the ExecPlan constraint
+  at lines 65-66 still described `path` and `uri` as event fields; the
+  constraint now states that metric labels and fatal-event fields are bounded to
+  `phase` and `category`, with source paths, URIs, and reason text out of
+  telemetry and the returned reason format unchanged. The Outcomes section
+  records the tolerance escalation outcome for the review-mandated expansion.
