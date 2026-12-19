@@ -1,6 +1,6 @@
 //! Python snapshot serialization for the bounded check metrics recorder.
 
-use std::{sync::atomic::Ordering, time::Duration};
+use std::{collections::BTreeMap, sync::atomic::Ordering, time::Duration};
 
 use pyo3::{prelude::*, types::PyDict};
 
@@ -25,6 +25,7 @@ use super::{
     SKIPPED_CANDIDATES,
     SYNTAXES,
     UNREADABLE_FILES,
+    markdown_fatal_errors_snapshot,
 };
 
 /// Build a Python dict mapping each category name to its counter value.
@@ -153,7 +154,8 @@ fn set_failure_counters<'py>(py: Python<'py>, snapshot: &Bound<'py, PyDict>) -> 
 /// Insert the extraction counters into `snapshot`.
 fn set_extraction_counters<'py>(py: Python<'py>, snapshot: &Bound<'py, PyDict>) -> PyResult<()> {
     set_extraction_totals(snapshot)?;
-    set_extraction_fatal_errors(py, snapshot)
+    set_extraction_fatal_errors(py, snapshot)?;
+    set_markdown_fatal_errors(py, snapshot)
 }
 
 /// Insert the extraction document and recovery-error counters.
@@ -167,12 +169,20 @@ fn set_extraction_totals(snapshot: &Bound<'_, PyDict>) -> PyResult<()> {
         counter_value(&EXTRACTION_DOCUMENTS, 1),
     )?;
     snapshot.set_item(
+        "stilyagi_markdown_extraction_documents_total",
+        counter_value(&EXTRACTION_DOCUMENTS, 2),
+    )?;
+    snapshot.set_item(
         "stilyagi_python_extraction_recovery_errors_total",
         counter_value(&EXTRACTION_RECOVERY_ERRORS, 0),
     )?;
     snapshot.set_item(
         "stilyagi_rust_extraction_recovery_errors_total",
         counter_value(&EXTRACTION_RECOVERY_ERRORS, 1),
+    )?;
+    snapshot.set_item(
+        "stilyagi_markdown_extraction_recovery_errors_total",
+        counter_value(&EXTRACTION_RECOVERY_ERRORS, 2),
     )
 }
 
@@ -194,6 +204,24 @@ fn set_extraction_fatal_errors<'py>(
         "stilyagi_rust_extraction_fatal_errors_total",
         &counter_categories(&kinds, &EXTRACTION_FATAL_ERRORS, 2),
     )
+}
+
+/// Insert the Markdown fatal-error counts grouped by bounded phase and
+/// category labels.
+fn set_markdown_fatal_errors<'py>(py: Python<'py>, snapshot: &Bound<'py, PyDict>) -> PyResult<()> {
+    let mut by_phase: BTreeMap<&'static str, Vec<(&'static str, u64)>> = BTreeMap::new();
+    for ((phase, category), count) in markdown_fatal_errors_snapshot() {
+        by_phase.entry(phase).or_default().push((category, count));
+    }
+    let phases = PyDict::new(py);
+    for (phase, categories) in by_phase {
+        let category_counts = PyDict::new(py);
+        for (category, count) in categories {
+            category_counts.set_item(category, count)?;
+        }
+        phases.set_item(phase, category_counts)?;
+    }
+    snapshot.set_item("stilyagi_markdown_extraction_fatal_errors_total", phases)
 }
 
 /// Insert the per-phase duration histograms into `snapshot`.

@@ -992,11 +992,12 @@ without changing its ownership or lifetime. The standalone `--verbose` JSON
 snapshot is independent of that recorder and is written to stderr.
 
 The setter helpers in `check_metrics/snapshot.rs` (`set_categories`,
-`set_run_counters`, `set_failure_counters`, `set_extraction_totals` and
-`set_extraction_fatal_errors`) are private to that file. `set_check_counters`
-calls `set_run_counters` and `set_failure_counters`, and
-`set_extraction_counters` calls `set_extraction_totals` and
-`set_extraction_fatal_errors`; the three groups that record categories
+`set_run_counters`, `set_failure_counters`, `set_extraction_totals`,
+`set_extraction_fatal_errors` and `set_markdown_fatal_errors`) are private to
+that file. `set_check_counters` calls `set_run_counters` and
+`set_failure_counters`, and `set_extraction_counters` calls
+`set_extraction_totals`, `set_extraction_fatal_errors` and
+`set_markdown_fatal_errors`; the three groups that record categories
 (`set_run_counters`, `set_failure_counters` and `set_extraction_fatal_errors`)
 call `set_categories`. They exist to keep each function's branching low, so a
 new counter joins the group it belongs to rather than growing one long setter.
@@ -1028,10 +1029,11 @@ for the lock would invert that order: two tests then hold one resource each and
 wait for the other for ever. A test that only re-reads the returned payload
 after the call attaches Python without the lock, which cannot invert anything.
 
-The rule is uniform even though Markdown extraction records no extraction
-metric. A test does not have to know which syntaxes currently record, and one
-lock acquisition per extraction is cheap next to the risk of a syntax gaining a
-counter later.
+The rule is uniform across every syntax: Markdown extraction records extraction
+metrics at the same PyO3 boundary, so the lock covers it exactly as it covers
+Python and Rust. A test does not have to know which syntaxes currently record,
+and one lock acquisition per extraction is cheap next to the risk of a syntax
+gaining a counter later.
 
 The helper recovers a poisoned lock with `PoisonError::into_inner` rather than
 propagating the poison. A panicking test therefore fails only itself; later
@@ -2245,6 +2247,88 @@ The Markdown crate's root tests live in
 `crates/stilyagi-markdown/src/tests/mod.rs`. Their snapshot assertions resolve
 `../snapshots` explicitly, so moving the test module under `tests/` keeps the
 existing `src/snapshots` goldens in place instead of regenerating them.
+
+### 4.5 Markdown extraction observability and IR consistency
+
+Markdown extraction reports failures and outcomes through `tracing` and
+`metrics`. The emission code lives in
+`crates/stilyagi-markdown/src/observe.rs`; the rule identifiers it classifies
+live in `crates/stilyagi-markdown/src/rule_ids.rs`. The library only emits
+events and increments counters. It never installs a global subscriber or
+metrics recorder, so the host application owns both, as it does for the
+tree-sitter extractors.
+
+The application's collection path is the bounded check metrics snapshot in
+`crates/stilyagi-pyext/src/check_metrics/`. The shared PyO3 extraction boundary
+in `extract_with_identity` records Markdown document attempts, recovery errors,
+and fatal failures beside the Python and Rust counters, and
+`stilyagi check --verbose` emits that snapshot to standard error. The `metrics`
+facade counters still reach any recorder an embedding host installs, and the
+`tracing` events reach any host subscriber, without the library claiming either
+global facility. The snapshot exposes
+`stilyagi_markdown_extraction_documents_total`,
+`stilyagi_markdown_extraction_recovery_errors_total`, and
+`stilyagi_markdown_extraction_fatal_errors_total`, the last keyed by phase and
+then by bounded category.
+
+The counters are:
+
+- `stilyagi_markdown_extraction_documents_total`, incremented once per
+  `markdown_ir_document` call.
+- `stilyagi_markdown_extraction_fatal_errors_total`, incremented once per
+  fatal extraction failure in any phase, with `phase` and `category` labels.
+- `stilyagi_markdown_extraction_recovery_errors_total`, incremented by the
+  number of recovery errors in `document.errors`, excluding the authored
+  directive error codes in `AUTHORED_DIRECTIVE_ERROR_CODES`.
+
+Both labels are bounded. `phase` is one of `parse`, `build`, `validate`, or
+`other`, and `category` is a catalogue rule identifier or `other`. Source
+paths, URIs, and diagnostic reason text are never metric labels; only `phase`
+and `category` appear on the counter.
+
+The public `markdown_ir_document` function carries a `markdown_extraction` span
+with the fields `syntax = "markdown"` and `source_len`. The span skips the
+`source` and `identity` arguments so that document text and source identity do
+not enter span data. A fatal failure emits one `tracing::error!` event carrying
+only the bounded `phase` and `category` classifications. Source paths, URIs,
+and diagnostic reason text can contain sensitive or source-derived data, so
+they stay out of events, spans, and metric labels; the returned `Message` keeps
+the full diagnostic reason unchanged. Parse, build, and validation failures all
+report through the single point in `markdown_ir_document_with_parser`. A
+successful extraction emits one `tracing::debug!` event with `node_count`,
+`region_count`, `suppression_count`, and `directive_error_count`; a non-zero
+recovery count also emits a `tracing::warn!` event with `recovery_error_count`.
+
+Optional-emission helpers emit `tracing::debug!` events for spans they cannot
+use, and these skips add no metric and no IR error. The frontmatter helper
+reports `node_kind` (`yaml` or `toml`) with a node without a position, an
+inverted span with both offsets, and a span outside the source with its byte
+bounds; the HTML helper reports `node_kind = "html"` and an out-of-source span
+with its byte bounds before skipping the suppression scan. Along the normal
+traversal the missing-position and inverted-span cases are defensive:
+`MarkdownIrBuilder::push_node` validates every required node span first and
+aborts extraction with the fatal `missing-node-span` or `invalid-node-span`
+build diagnostic instead of reaching optional emission. The out-of-source
+checks happen only after a node passes that required-span validation, so
+extraction still returns `Ok` with no IR error.
+
+`MarkdownIrPhase` classifies a rule identifier as `Parse`, `Build`, `Validate`,
+or `Other`, and `MarkdownIrFailure::phase()` and
+`MarkdownIrFailure::category()` delegate to that catalogue. The builder's
+reason text for a node-span failure still contains `phase=parse`, because that
+text is part of the existing diagnostic contract. The structured phase for the
+same failure is `Build`, so consumers should read the phase from
+`MarkdownIrPhase` rather than parse the reason string.
+
+`validate_ir_consistency` in `crates/stilyagi-markdown/src/validation.rs`
+remains the single producer-side gate for canonical metadata.
+`stilyagi-extract`, `stilyagi-pyext`, and
+`python/stilyagi/engine/extraction.py` do not re-validate IR at runtime. The
+Markdown extraction cache re-checks a hydrated document's `content_hash` and
+`line_index` against the request's source in `python/stilyagi/cache/ir.py`
+before returning a cache hit. Any future cache, loader, or persistence path
+that reads stored IR must likewise re-validate it against the source bytes
+before use, rather than trusting the stored `content_hash` and `line_index`.
 
 ## 5. Build workflow
 

@@ -136,6 +136,12 @@ macro_rules! assert_validation_reports {
         let failure = &$failure;
         assert_eq!(failure.source, "stilyagi-markdown");
         assert_eq!(failure.rule_id, $expected_rule_id);
+        assert_eq!(
+            crate::MarkdownIrPhase::from_rule_id(&failure.rule_id),
+            crate::MarkdownIrPhase::Validate,
+            "validation rule {:?} must classify as a validate-phase failure",
+            failure.rule_id,
+        );
         assert!(
             failure.reason.contains("phase=validate"),
             "reason {:?} is missing the validate phase context",

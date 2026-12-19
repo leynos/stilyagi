@@ -963,6 +963,19 @@ Current implementation note for roadmap item 3.1.1:
   `metrics` counters record document throughput and fatal and recovery error
   rates. As a library the producer only emits `tracing` and `metrics`; hosts
   install the subscribers and recorders.
+- Markdown extraction follows the same instrumentation contract. Its entry
+  point opens a `markdown_extraction` span with bounded fields, emits
+  `stilyagi_markdown_extraction_documents_total`,
+  `stilyagi_markdown_extraction_fatal_errors_total`, and
+  `stilyagi_markdown_extraction_recovery_errors_total`, and classifies fatal
+  failures with the bounded `phase` and `category` labels from
+  `MarkdownIrPhase` and the rule catalogue. The fatal-error event carries only
+  the bounded `phase` and `category` fields, keeping source paths, URIs, and
+  reason text out of events and metric labels while the returned diagnostic
+  reason stays unchanged. The host owns subscribers and recorders; the
+  application collection path is the bounded check metrics snapshot, and the
+  [developer's guide section 4.5](developers-guide.md#45-markdown-extraction-observability-and-ir-consistency)
+  documents the counters, event fields, and consistency gate.
 - The compatibility payload still includes `syntax` plus regions with `kind`
   and `text` fields, while later roadmap slices migrate callers onto richer
   source-fidelity surfaces.
@@ -1189,6 +1202,14 @@ positioned whole block rather than parsed YAML fields. The extraction cache
 includes that IR representation in its integrity checksum and invalidates on
 frontmatter-only changes; configurable exclusion and YAML parser robustness
 remain deferred.
+
+Cache hydration rechecks the stored IR's `content_hash` and `line_index`
+against the request source before returning it. A mismatch is an invalid entry
+that misses and re-extracts;
+[ADR 0014](adrs/adr-0014-markdown-cli-inspection-and-cache.md#2026-12-18-source-identity-revalidation-on-cache-hydration)
+records the decision and
+[developer guide section 4.5](developers-guide.md#45-markdown-extraction-observability-and-ir-consistency)
+records the consumer re-validation rule.
 
 Strong points in RFC 0003:
 

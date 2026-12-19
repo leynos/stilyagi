@@ -74,6 +74,43 @@ fn markdown_ir_builder_failures_map_to_extract_error() {
     assert_eq!(diagnostic.source, "stilyagi-markdown");
     assert_eq!(diagnostic.rule_id, "injected-ir-failure");
     assert_eq!(diagnostic.reason, "injected IR failure");
+    assert_eq!(
+        diagnostic.phase(),
+        stilyagi_markdown::MarkdownIrPhase::Other,
+        "an injected rule outside the catalogue must classify as other"
+    );
+    assert_eq!(
+        diagnostic.category(),
+        "other",
+        "an injected rule outside the catalogue must collapse to the other category"
+    );
+}
+
+#[rstest]
+#[case::parser_panic("parser-panic", stilyagi_markdown::MarkdownIrPhase::Parse)]
+#[case::missing_node_span("missing-node-span", stilyagi_markdown::MarkdownIrPhase::Build)]
+#[case::invalid_node_span("invalid-node-span", stilyagi_markdown::MarkdownIrPhase::Build)]
+#[case::content_hash(
+    "ir-content-hash-mismatch",
+    stilyagi_markdown::MarkdownIrPhase::Validate
+)]
+#[case::line_index("ir-line-index-mismatch", stilyagi_markdown::MarkdownIrPhase::Validate)]
+fn markdown_ir_failure_phase_and_category_follow_the_catalogue(
+    #[case] rule_id: &str,
+    #[case] expected_phase: stilyagi_markdown::MarkdownIrPhase,
+) {
+    let diagnostic = MarkdownIrFailure::new("stilyagi-markdown", rule_id, "reason");
+
+    assert_eq!(
+        diagnostic.phase(),
+        expected_phase,
+        "rule {rule_id} must report its catalogue phase"
+    );
+    assert_eq!(
+        diagnostic.category(),
+        rule_id,
+        "a catalogue rule must be its own category"
+    );
 }
 
 #[rstest]

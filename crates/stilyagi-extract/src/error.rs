@@ -2,6 +2,7 @@
 
 use core::fmt;
 
+use stilyagi_markdown::{MarkdownIrPhase, rule_category};
 use stilyagi_tree_sitter::{PythonExtractError, RustExtractError};
 
 use crate::ExtractSyntax;
@@ -86,6 +87,62 @@ impl MarkdownIrFailure {
             causes: Vec::new(),
         }
     }
+
+    /// Return the pipeline phase that produced this diagnostic.
+    ///
+    /// The phase is derived from the rule identifier, so a caller never has to
+    /// parse the human-readable reason. Builder-produced node-span reasons
+    /// still read `phase=parse`, while their structured phase is
+    /// [`MarkdownIrPhase::Build`].
+    ///
+    /// # Returns
+    ///
+    /// The `MarkdownIrPhase` that owns the failure's rule identifier, or
+    /// `MarkdownIrPhase::Other` when the identifier is outside the catalogue.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use stilyagi_extract::MarkdownIrFailure;
+    /// use stilyagi_markdown::MarkdownIrPhase;
+    ///
+    /// let failure = MarkdownIrFailure::new(
+    ///     "stilyagi-markdown",
+    ///     "ir-line-index-mismatch",
+    ///     "line index mismatch",
+    /// );
+    ///
+    /// assert_eq!(
+    ///     failure.phase(),
+    ///     MarkdownIrPhase::Validate,
+    ///     "an IR metadata rule must classify as the validate phase"
+    /// );
+    /// ```
+    #[must_use]
+    pub fn phase(&self) -> MarkdownIrPhase { MarkdownIrPhase::from_rule_id(&self.rule_id) }
+
+    /// Return the stable catalogue category, or `"other"` for an unknown id.
+    ///
+    /// # Returns
+    ///
+    /// The catalogue identifier, which is bounded by construction, or
+    /// `"other"` when the identifier is outside the catalogue.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use stilyagi_extract::MarkdownIrFailure;
+    ///
+    /// let failure = MarkdownIrFailure::new("stilyagi-markdown", "parser-panic", "panic");
+    ///
+    /// assert_eq!(
+    ///     failure.category(),
+    ///     "parser-panic",
+    ///     "a catalogue rule must be its own category"
+    /// );
+    /// ```
+    #[must_use]
+    pub fn category(&self) -> &'static str { rule_category(&self.rule_id) }
 }
 
 impl From<markdown::message::Message> for MarkdownIrFailure {
