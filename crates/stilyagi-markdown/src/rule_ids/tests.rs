@@ -3,7 +3,25 @@
 use proptest::prelude::*;
 use rstest::rstest;
 
-use super::{CATALOGUE, MarkdownIrPhase, rule_category};
+use super::{
+    CATALOGUE,
+    INVALID_NODE_SPAN,
+    IR_CONTENT_HASH_MISMATCH,
+    IR_DUPLICATE_NODE_ID,
+    IR_DUPLICATE_REGION_ID,
+    IR_LINE_INDEX_MISMATCH,
+    IR_ORIGIN_NODES_INVALID,
+    IR_PARENT_REGION_UNRESOLVED,
+    IR_REGION_TEXT_MISMATCH,
+    IR_SEGMENT_ORIGIN_INVALID,
+    IR_SEGMENT_SOURCE_MISMATCH,
+    IR_SUPPRESSION_ORIGIN_UNRESOLVED,
+    IR_SUPPRESSION_SOURCE_MISMATCH,
+    MISSING_NODE_SPAN,
+    MarkdownIrPhase,
+    PARSER_PANIC,
+    rule_category,
+};
 
 #[rstest]
 fn every_catalogue_rule_has_a_known_category_and_phase() {
@@ -29,30 +47,31 @@ fn every_catalogue_rule_has_a_known_category_and_phase() {
 /// Guards the populating direction: every rule identifier the producer emits
 /// must have a catalogue entry, and no catalogue entry may be left unemitted.
 ///
-/// The test holds an independent list of the literals the producer emits at
-/// each site. A constant added to `CATALOGUE` but never emitted is harmless
-/// in production, but it would still mean the catalogue and the emission
-/// sites disagree, so the lengths are compared as well.
+/// The emitted list references the producer constants directly; no string
+/// literals are copied into the test. A constant added to `CATALOGUE` but
+/// never emitted is harmless in production, but it would still mean the
+/// catalogue and the emission sites disagree, so the lengths are compared as
+/// well.
 #[rstest]
 fn every_emitted_identifier_is_in_the_catalogue() {
-    // Independent of `CATALOGUE`: these are the literals the producer emits at
-    // each site. An identifier emitted at a site and missing from the
-    // catalogue is the drift this test exists to catch.
+    // Derived from the producer constants so a rename updates this list and
+    // the catalogue together. An identifier emitted at a site and missing from
+    // the catalogue is the drift this test exists to catch.
     const EMITTED: [&str; 14] = [
-        "parser-panic",
-        "missing-node-span",
-        "invalid-node-span",
-        "ir-content-hash-mismatch",
-        "ir-line-index-mismatch",
-        "ir-duplicate-node-id",
-        "ir-duplicate-region-id",
-        "ir-region-text-mismatch",
-        "ir-parent-region-unresolved",
-        "ir-origin-nodes-invalid",
-        "ir-segment-origin-invalid",
-        "ir-segment-source-mismatch",
-        "ir-suppression-origin-unresolved",
-        "ir-suppression-source-mismatch",
+        PARSER_PANIC,
+        MISSING_NODE_SPAN,
+        INVALID_NODE_SPAN,
+        IR_CONTENT_HASH_MISMATCH,
+        IR_LINE_INDEX_MISMATCH,
+        IR_DUPLICATE_NODE_ID,
+        IR_DUPLICATE_REGION_ID,
+        IR_REGION_TEXT_MISMATCH,
+        IR_PARENT_REGION_UNRESOLVED,
+        IR_ORIGIN_NODES_INVALID,
+        IR_SEGMENT_ORIGIN_INVALID,
+        IR_SEGMENT_SOURCE_MISMATCH,
+        IR_SUPPRESSION_ORIGIN_UNRESOLVED,
+        IR_SUPPRESSION_SOURCE_MISMATCH,
     ];
 
     for rule_id in EMITTED {

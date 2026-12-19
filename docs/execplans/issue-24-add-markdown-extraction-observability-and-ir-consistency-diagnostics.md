@@ -203,6 +203,17 @@ force the directory-module decision.
   to this PR was retracted by CodeRabbit because
   `python/stilyagi/engine/api.py` is identical at base `e5cc1216` and head
   `a494b517`.
+- [x] (2026-12-19 01:30Z) CodeRabbit review `6420185954` on `d96fa16f`
+  addressed: the HTML out-of-source test now uses a source holding a valid
+  suppression directive and establishes the in-source suppression precondition
+  before asserting the out-of-source case yields none; `check_metrics` tests
+  cover `MARKDOWN_FATAL_ERRORS` saturation at `u64::MAX` and poisoned-lock
+  recovery; and the rule catalogue's emitted list is derived from the producer
+  constants. The two non-blocking coverage notes are dispositioned in the PR:
+  validation failures are exercised by
+  `validation_failure_records_validate_phase` and the deterministic
+  `line-index` corruption test covers character-offset rejection for a
+  multibyte source.
 - [ ] Pull request merged to `main`.
 
 ## Surprises & discoveries
@@ -911,3 +922,12 @@ pub(super) fn record_extraction_outcome(document: &IrDocument);
 - 2026-12-18: local `make test` finally passed on `a494b517` once the trybuild
   scratch targets were warm; see the Outcomes section for both timed-out runs
   and the passing third run.
+- 2026-12-19: CodeRabbit review `6420185954` on `d96fa16f` raised one minor
+  inline finding (the HTML out-of-source test lacked a valid suppression
+  directive and an in-source control) and four Testing (Overall) coverage
+  notes. The repair commit adds the directive-based in-source/out-of-source
+  contrast in `skip_paths.rs`, saturation and poisoned-lock recovery tests for
+  `MARKDOWN_FATAL_ERRORS` in `check_metrics`, and constant-derived emitted rule
+  identifiers in `rule_ids/tests.rs`. The validation-failure seam and
+  Hypothesis character-offset notes are answered in the PR with the existing
+  deterministic coverage.
