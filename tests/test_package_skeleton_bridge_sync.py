@@ -258,8 +258,8 @@ def test_extract_document_preserves_unknown_ir_region_kind(
 
     assert document.ir is not None, "expected document.ir is not None"
     assert_with_context(
-        document.ir["regions"] == [{"kind": "future_kind", "text": "Example"}],
-        "expected document.ir['regions'] == [<'kind': 'future...",
+        document.ir.regions[0].kind == "future_kind",
+        "expected the typed region to preserve the unknown spelling",
     )
     records = [
         record

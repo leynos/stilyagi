@@ -8,19 +8,19 @@ from tests.support.malformed_corpus import MALFORMED_MARKDOWN_CORPUS
 
 
 def test_map_ir_errors_maps_a_synthetic_error_to_a_diagnostic() -> None:
-    """Convert the IR error envelope into the public diagnostic model."""
+    """Convert a typed IR error into the public diagnostic model."""
     document = model.Document(
         syntax=model.Syntax.MARKDOWN,
-        ir={
-            "line_index": [0, 6, 12],
-            "errors": [
-                {
-                    "code": "suppression-blanket-forbidden",
-                    "message": "Synthetic IR error",
-                    "span": {"byte_start": 7, "byte_end": 9},
-                },
-            ],
-        },
+        ir=model.DocumentIr(
+            line_index=(0, 6, 12),
+            errors=(
+                model.IrError(
+                    code="suppression-blanket-forbidden",
+                    message="Synthetic IR error",
+                    byte_start=7,
+                ),
+            ),
+        ),
     )
 
     assert_with_context(
@@ -39,21 +39,38 @@ def test_map_ir_errors_maps_a_synthetic_error_to_a_diagnostic() -> None:
     )
 
 
-def test_map_ir_errors_demotes_unclassified_codes_to_warnings() -> None:
-    """Keep new extraction anomaly codes on the non-gating severity path."""
+def test_map_ir_errors_preserves_order_and_defaults_unclassified_errors() -> None:
+    """Warn on unknown codes, including unlisted suppression variants."""
     document = model.Document(
         syntax=model.Syntax.RUST_DOC_COMMENT,
-        ir={
-            "line_index": [0],
-            "errors": [{"code": "future-anomaly", "message": "Recovered"}],
-        },
+        ir=model.DocumentIr(
+            line_index=(0, 6, 12),
+            errors=(
+                model.IrError("future-anomaly", "Recovered", None),
+                model.IrError(None, "Missing code", None),
+                model.IrError("suppression-unknown-variant", "New", None),
+                model.IrError("", "Empty code", None),
+            ),
+        ),
     )
 
-    diagnostics_list = map_ir_errors(document, "src/lib.rs")
+    mapped = map_ir_errors(document, "src/lib.rs")
 
-    assert_with_context(
-        diagnostics_list[0].severity is diagnostics.Severity.WARNING,
-        "expected diagnostics_list[0].severity is diagnostics.Severity.WARNING",
+    assert [item.code for item in mapped] == [
+        "future-anomaly",
+        "IR000",
+        "suppression-unknown-variant",
+        "IR000",
+    ], "only missing and empty codes should fall back"
+    assert document.ir is not None, "expected synthetic errors"
+    assert [item.message for item in mapped] == [
+        error.message for error in document.ir.errors
+    ], "messages should survive code fallback in extraction order"
+    assert all(item.severity is diagnostics.Severity.WARNING for item in mapped), (
+        "only exact authored-directive matches should be errors"
+    )
+    assert all((item.line, item.column) == (1, 1) for item in mapped), (
+        "errors without spans should point at the beginning of the file"
     )
 
 
@@ -61,7 +78,7 @@ def test_map_ir_errors_handles_empty_or_missing_ir_errors() -> None:
     """Return no diagnostics when the IR carries no recoverable errors."""
     empty_document = model.Document(
         syntax=model.Syntax.MARKDOWN,
-        ir={"line_index": [0, 4], "errors": []},
+        ir=model.DocumentIr(line_index=(0, 4)),
     )
     none_document = model.Document(
         syntax=model.Syntax.MARKDOWN,
@@ -89,27 +106,8 @@ def test_map_ir_errors_keeps_real_malformed_markdown_clean() -> None:
         )
 
         assert document.ir is not None, "expected document.ir is not None"
-        assert document.ir["errors"] == [], "expected document.ir['errors'] == []"
+        assert document.ir.errors == (), "expected no recoverable extraction errors"
         assert_with_context(
             not map_ir_errors(document, fixture_path.as_posix()),
             "expected not map_ir_errors(document, fixture_path.as...",
         )
-
-
-def test_map_ir_errors_demotes_unknown_suppression_prefix_codes_to_warnings() -> None:
-    """Classify suppression codes by membership, not by a broad prefix rule."""
-    document = model.Document(
-        syntax=model.Syntax.MARKDOWN,
-        ir={
-            "line_index": [0],
-            "errors": [{"code": "suppression-unknown-variant", "message": "New"}],
-        },
-    )
-
-    diagnostics_list = map_ir_errors(document, "docs/example.md")
-
-    assert len(diagnostics_list) == 1, "expected exactly one mapped diagnostic"
-    assert_with_context(
-        diagnostics_list[0].severity is diagnostics.Severity.WARNING,
-        "expected an unlisted suppression-* code to fail safe to a warning",
-    )

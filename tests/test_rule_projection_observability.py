@@ -17,6 +17,7 @@ import typing as typ
 import pytest
 from stilyagi import check_metrics, cli, cli_log, config, engine, model
 from stilyagi.engine import rule_projection, rule_view
+from stilyagi.engine.ir_payload import decode_document_ir
 from stilyagi.rules import registry as rules_registry
 from stilyagi.rules.base import RegionTarget
 
@@ -115,7 +116,7 @@ def _anomaly_counts() -> dict[str, int]:
 
 def _document(ir: dict[str, object]) -> model.Document:
     """Return a Markdown document carrying the given handwritten IR."""
-    return model.Document(syntax=model.Syntax.MARKDOWN, ir=ir)
+    return model.Document(syntax=model.Syntax.MARKDOWN, ir=decode_document_ir(ir))
 
 
 def _project(

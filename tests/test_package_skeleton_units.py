@@ -49,7 +49,22 @@ def test_public_package_re_exports_the_supported_boundaries() -> None:
                 "supported_region_kinds",
             ],
         ),
-        (model, ["Document", "Region", "Sentence", "Syntax", "Token"]),
+        (
+            model,
+            [
+                "Document",
+                "DocumentIr",
+                "DocumentMetadata",
+                "IrError",
+                "IrRegion",
+                "IrSegment",
+                "Region",
+                "Sentence",
+                "SourceSpan",
+                "Syntax",
+                "Token",
+            ],
+        ),
         (nlp, ["NlpProvider", "SpacyProviderConfig"]),
     ],
 )

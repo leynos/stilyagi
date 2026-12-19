@@ -172,26 +172,16 @@ def extractor_emits_one_synthetic_ir_error_per_file(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Replace the Rust-backed extractor with a deterministic IR error stub."""
+    error = model.IrError(
+        "suppression-blanket-forbidden", "Synthetic IR error", byte_start=0
+    )
     synthetic_document = model.Document(
         syntax=model.Syntax.MARKDOWN,
-        ir={
-            "line_index": [0, 8],
-            "errors": [
-                {
-                    "code": "suppression-blanket-forbidden",
-                    "message": "Synthetic IR error",
-                    "span": {"byte_start": 0},
-                },
-            ],
-        },
+        ir=model.DocumentIr(line_index=(0, 8), errors=(error,)),
     )
+    result = engine.ExtractionResult(synthetic_document, None)
     monkeypatch.setattr(
-        engine,
-        "extract_document_result",
-        lambda _source, _syntax, **_kwargs: engine.ExtractionResult(
-            synthetic_document,
-            None,
-        ),
+        engine, "extract_document_result", lambda _source, _syntax, **_kwargs: result
     )
 
 
@@ -334,21 +324,11 @@ def the_text_output_attributes_the_synthetic_diagnostic_to_readme(
     check_command_state: CheckCommandState,
 ) -> None:
     """Assert the stdin path is reflected in the rendered text output."""
-    assert_with_context(
-        (
-            check_command_state["stdout"]
-            == (
-                "README.md:1:1: error suppression-blanket-forbidden "
-                "Synthetic IR error\n"
-                "checked 1 files (0 skipped, 0 unreadable); 1 errors, 0 warnings\n"
-            )
-        ),
-        "expected check_command_state['stdout'] == 'README.md...",
-    )
-    assert_with_context(
-        check_command_state["stderr"] == "",
-        "expected check_command_state['stderr'] == ''",
-    )
+    assert check_command_state["stdout"] == (
+        "README.md:1:1: error suppression-blanket-forbidden Synthetic IR error\n"
+        "checked 1 files (0 skipped, 0 unreadable); 1 errors, 0 warnings\n"
+    ), "expected a single diagnostic at the start of README.md"
+    assert not check_command_state["stderr"], "expected no diagnostic on stderr"
 
 
 @then("the text output reports a warning-severity diagnostic")

@@ -247,8 +247,9 @@ def test_an_unnamed_stream_records_anonymous_ir_identity(
     )
 
     assert result.document.ir is not None, "expected canonical IR from the bridge"
-    document = typ.cast("dict[str, object]", result.document.ir["document"])
-    assert document["path"] is None, "an unnamed stream must record an absent IR path"
+    assert result.document.ir.metadata.path is None, (
+        "an unnamed stream must record an absent IR path"
+    )
     service.close()
 
 
@@ -276,8 +277,7 @@ def test_a_named_placeholder_stream_records_that_path(
     )
 
     assert result.document.ir is not None, "expected canonical IR from the bridge"
-    document = typ.cast("dict[str, object]", result.document.ir["document"])
-    assert document["path"] == "<stdin>", (
+    assert result.document.ir.metadata.path == "<stdin>", (
         "a supplied placeholder-spelled name must reach IR identity"
     )
     service.close()

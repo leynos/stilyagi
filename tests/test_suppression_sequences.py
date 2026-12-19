@@ -16,6 +16,7 @@ from itertools import starmap
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from stilyagi import model
+from stilyagi.model.ir_projection import IrProjection, IrSuppression
 from stilyagi.model.source import SourceSpan
 from stilyagi.rules.suppression import SuppressionPlan, resolve_suppressions
 
@@ -156,25 +157,16 @@ def _named_case(
     )
 
 
-def _raw_suppressions(case: _SuppressionCase) -> list[dict[str, object]]:
-    """Return IR suppression entries for one generated case."""
-    ranges: list[dict[str, object]] = [
-        {
-            "kind": "range",
-            "range_role": role,
-            "codes": list(codes),
-            "span": {"byte_start": position, "byte_end": position},
-        }
+def _suppressions(case: _SuppressionCase) -> tuple[IrSuppression, ...]:
+    """Return typed suppression directives for one generated case."""
+    ranges = tuple(
+        IrSuppression("range", codes, SourceSpan(position, position), role)
         for position, role, codes in case.events
-    ]
-    inline: list[dict[str, object]] = [
-        {
-            "kind": "inline",
-            "codes": list(codes),
-            "span": {"byte_start": directive_end - 1, "byte_end": directive_end},
-        }
+    )
+    inline = tuple(
+        IrSuppression("inline", codes, SourceSpan(directive_end - 1, directive_end))
         for directive_end, codes in case.inline
-    ]
+    )
     return ranges + inline
 
 
@@ -183,7 +175,9 @@ def _resolve(case: _SuppressionCase) -> SuppressionPlan:
     return resolve_suppressions(
         model.Document(
             syntax=model.Syntax.MARKDOWN,
-            ir={"suppressions": _raw_suppressions(case)},
+            ir=model.DocumentIr(
+                projection=IrProjection(suppressions=_suppressions(case))
+            ),
         ),
         concrete_codes=_INVENTORY,
         source_length=_SOURCE_LENGTH,

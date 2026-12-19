@@ -5,6 +5,8 @@ import typing as typ
 
 from stilyagi import model
 
+from .ir_payload import decode_document_ir
+
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
@@ -27,7 +29,30 @@ class _BridgeDocument(typ.TypedDict):
 def adapt_bridge_payload(
     payload: object,
 ) -> tuple[model.Document, str | None]:
-    """Validate one bridge payload and adapt it to the shared Python model."""
+    """Validate one bridge payload and project its optional canonical IR.
+
+    Parameters
+    ----------
+    payload
+        Value returned by the Rust extraction or hydration bridge.
+
+    Returns
+    -------
+    tuple[model.Document, str | None]
+        A typed document and the unchanged canonical JSON when supplied.
+
+    Notes
+    -----
+    Validation propagates ``TypeError`` for unexpected bridge field or root
+    types and ``json.JSONDecodeError`` for invalid JSON.
+
+    Examples
+    --------
+    >>> payload = {"syntax": "markdown", "regions": [], "ir_json": "{}"}
+    >>> document, canonical = adapt_bridge_payload(payload)
+    >>> isinstance(document.ir, model.DocumentIr), canonical
+    (True, '{}')
+    """
     bridge_document = _coerce_bridge_document(payload)
     canonical_json = bridge_document.get("ir_json")
     ir_payload = _parse_ir_json(canonical_json)
@@ -37,7 +62,7 @@ def adapt_bridge_payload(
             model.Region(kind=region["kind"], text=region["text"])
             for region in bridge_document["regions"]
         ),
-        ir=ir_payload,
+        ir=decode_document_ir(ir_payload) if ir_payload is not None else None,
     )
     return document, canonical_json
 

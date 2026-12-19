@@ -1052,16 +1052,18 @@ projection-anomaly labels. Python and Rust extraction counters are recorded at
 the PyO3 boundary. No paths or raw error strings become labels, keeping metric
 cardinality independent of repository contents and failure text.
 
-`python/stilyagi/engine/rule_projection.py` is the rules boundary that converts
-the extractor's untyped IR into the typed facts rules consume. It recovers from
-malformed IR by dropping the offending entry or demoting a mismatched segment
-to synthetic, and it reports that recovery rather than hiding it:
-`stilyagi_check_projection_anomalies_total` counts each fixed category
-(`malformed_node`, `invalid_node_span`, `malformed_region`, `malformed_segment`,
-`invalid_segment_span`, `source_mismatch`), and one aggregated `INFO` line per
-document carries the counts. The vocabulary and that reporting live in
-`python/stilyagi/engine/projection_anomalies.py`, so a new recovery path adds a
-label to one list rather than inventing a metric name at its drop site.
+`python/stilyagi/engine/ir_payload.py` decodes bridge-shaped JSON into typed
+`DocumentIr` records. It decodes segments once for both fixes and rules.
+`rule_projection.py` validates the structural facts in
+`model.ir_projection.IrProjection` against the source bytes. Malformed bridge
+data is dropped or demoted to a synthetic segment, and the recovery is reported
+rather than hidden: `stilyagi_check_projection_anomalies_total` counts each
+fixed category (`malformed_node`, `invalid_node_span`, `malformed_region`,
+`malformed_segment`, `invalid_segment_span`, `source_mismatch`), and one
+aggregated `INFO` line per document carries the counts. The vocabulary and that
+reporting live in `python/stilyagi/engine/projection_anomalies.py`, so a new
+recovery path adds a label to one list rather than inventing a metric name at
+its drop site.
 
 Projecting is read-only. `project()` returns the document's counts as an
 immutable `anomaly_counts` snapshot on `DocumentRegionView` and records
@@ -1155,10 +1157,10 @@ file it resolves the per-file config before requesting Markdown extraction, so
 the cache key uses the same effective values as the rule run. It then collects
 diagnostics from two sources:
 
-- `engine/checker.py` `map_ir_errors(document, reported_path)` maps the
-  canonical IR error envelope on `Document.ir` into `diagnostics.Diagnostic`
-  objects, propagating each IR-provided error code and falling back to a generic
-  `IR000` placeholder only when the IR omits one.
+- `engine/checker.py` `map_ir_errors(document, reported_path)` maps typed
+  `model.IrError` values in `Document.ir.errors` into `diagnostics.Diagnostic`
+  objects. It propagates each IR-provided error code and supplies the generic
+  `IR000` placeholder when an error has no code.
 - Severity classification is deliberate: an IR error whose code is in the
   Rust-owned authored-directive vocabulary (`AUTHORED_DIRECTIVE_ERROR_CODES`,
   exposed to Python through the cached
@@ -1208,13 +1210,14 @@ it does not own.
 
 `engine/rule_projection.py` performs the one per-document pass:
 
-- `_node_facts` walks `ir["nodes"]` once, producing the node-id-to-span index
-  and the inline-code spans;
-- `region_views.region_view` projects each canonical region into a
-  `RegionView`, including its typed owner;
-- `region_views._segment_view` keeps an advertised span only when the source
-  slice decodes to exactly the segment text, otherwise demoting it to synthetic
-  with `synthetic_reason="source_mismatch"`;
+- `_node_facts` validates the decoded projection nodes once, producing the
+  node-id-to-span index and the inline-code spans;
+- `region_views.region_view` projects each decoded region into a `RegionView`,
+  including its decoded attributes and typed owner;
+- `region_views._region_segments` keeps an advertised span only when
+  `model.source.source_text_matches` proves the source slice decodes to exactly
+  the segment text; otherwise it demotes the segment to synthetic with
+  `synthetic_reason="source_mismatch"`;
 - `prose_units` records the heading, paragraph, and table-cell spans that
   `ignore-next` may consume;
 - `anomaly_counts` carries an immutable snapshot of every recovery the pass
@@ -1362,16 +1365,15 @@ Fix planning turns diagnostics into byte edits, and then either previews them
 or applies them. `python/stilyagi/engine/fix_planning/` holds the planner as a
 small package, one module per concern:
 
-- `ir_view.py` provides a read-only, typed view over the extractor's IR mapping,
-  so fix planning reads provenance through one interpreter rather than
-  re-deriving it from raw payloads. `SourceSpan` is a frozen, ordered dataclass
-  holding a half-open UTF-8 byte range (`byte_start`, `byte_end`) in the
-  original source. `iter_segments(document)` yields one `SegmentView` per
-  well-formed IR segment in document order; a `SegmentView` carries `text`, a
-  `span` when the segment is source-backed, and a `synthetic_reason` when it is
-  not. `source_backed_spans(document)` returns sorted, merged, disjoint spans,
-  and `segment_for_span(document, span)` returns the source-backed segment that
-  wholly contains a span, or `None`.
+- `ir_view.py` provides a read-only, typed view over `DocumentIr`, so fix
+  planning reads provenance through one interpreter. `SourceSpan` is a frozen,
+  ordered dataclass holding a half-open UTF-8 byte range (`byte_start`,
+  `byte_end`) in the original source. `iter_segments(document)` yields one
+  `SegmentView` per well-formed IR segment in document order; a `SegmentView`
+  carries `text`, a `span` when the segment is source-backed, and a
+  `synthetic_reason` when it is not. `source_backed_spans(document)` returns
+  sorted, merged, disjoint spans, and `segment_for_span(document, span)`
+  returns the source-backed segment that wholly contains a span, or `None`.
 - `offset_view.py` `OffsetView.of(source_bytes)` splits a leading UTF-8
   byte-order mark from the bytes IR offsets address, and `restore` puts it
   back. It exists because the reader decodes Markdown with `utf-8-sig`: every
@@ -1871,9 +1873,21 @@ That split is deliberate. Rust owns extraction mechanics, source-fidelity
 metadata, IR construction, and FFI adapter mechanics for exposing stable engine
 building blocks. Python owns the public model, package-level orchestration, and
 policy layer. The public Python surface adapts Rust bridge output into
-`stilyagi.model.Document`, `stilyagi.model.Region`, and the optional
-`Document.ir` mapping without moving user-facing policy into the extension
-crate.
+`stilyagi.model.Document`, `stilyagi.model.Region`, and optional typed
+`Document.ir` values. `engine/ir_payload.py` owns bridge-shaped JSON keys and
+decodes them into the bridge-independent `model.DocumentIr` records. The model
+contains typed regions, segments, errors, line-index offsets, and
+`model.DocumentMetadata` with source identity and content hash. Typed
+projection records in `model.ir_projection.IrProjection` retain rule-facing
+region, node, suppression and anomaly data. The model package does not depend
+on the engine, adapter or extension.
+
+`model.SourceSpan` stores half-open UTF-8 byte offsets. Its construction
+validates non-negative, ordered offsets. `model.source.source_text_matches`
+owns the bounded UTF-8 slice comparison shared by rule projection and
+frontmatter verification; callers retain their own recovery policies. A valid
+span describes source coordinates and does not establish that a proposed edit
+is safe.
 
 Source identity is caller-owned. Extraction begins from text, which has no
 inherent identity, so string-only extraction records anonymous IR metadata:
@@ -2167,8 +2181,9 @@ There are also three concrete cross-boundary rules worth preserving:
   reset that state through the dedicated test helper before observing patched
   vocabularies. Its `extract_document(source, syntax, *, path=None, uri=None)`
   adapter validates the bridge vocabulary, converts the Rust payload into a
-  `model.Document`, and preserves the optional IR mapping on that document.
-  Both keywords are recorded verbatim and default to anonymous identity.
+  `model.Document`, and decodes optional IR JSON through `engine/ir_payload.py`
+  into typed `Document.ir` values. Both keywords are recorded verbatim in the
+  typed document metadata and default to anonymous identity.
   `extract_document_result` additionally retains Rust's canonical JSON string
   for callers such as `dump-ir`.
 - The Rust workspace should not depend on Python package modules for policy or
@@ -2188,7 +2203,7 @@ boundary:
 
   ```python
   warn_unknown_ir_region_kinds(
-      ir_payload: collections.abc.Mapping[str, object] | None,
+      regions: tuple[model.IrRegion, ...],
       *,
       operation: str,
   ) -> None

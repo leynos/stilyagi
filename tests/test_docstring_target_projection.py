@@ -14,6 +14,7 @@ exclusion test can tell the difference.
 import pytest
 from stilyagi import engine, model
 from stilyagi.engine import rule_projection, rule_view
+from stilyagi.engine.ir_payload import decode_document_ir
 from stilyagi.model.region import RegionOwner, RegionView
 from stilyagi.rules.base import RegionTarget
 
@@ -118,7 +119,7 @@ class TestOwnerProjection:
         """An unusable owner field is reported without discarding the text."""
         document = model.Document(
             syntax=model.Syntax.PYTHON_DOCSTRING,
-            ir={
+            ir=decode_document_ir({
                 "regions": [
                     {
                         "id": "r1",
@@ -128,7 +129,7 @@ class TestOwnerProjection:
                         "segments": [{"text": "Doc."}],
                     }
                 ]
-            },
+            }),
         )
 
         view = rule_projection.project(document)

@@ -236,7 +236,7 @@ def test_a_run_leaves_the_extracted_request_unchanged() -> None:
     )
     setup = LintSetup(select=("DOC",), rules=ALL_ENABLED, reported_path="doc.py")
     request = setup.request_for(source, model.Syntax.PYTHON_DOCSTRING)
-    before_ir = copy.deepcopy(dict(request.document.ir or {}))
+    before_ir = copy.deepcopy(request.document.ir)
     before_segments = copy.deepcopy([
         (region.region_id, tuple(region.scope), tuple(s.text for s in region.segments))
         for region in rule_view.project(
@@ -248,7 +248,7 @@ def test_a_run_leaves_the_extracted_request_unchanged() -> None:
     run_rules(request)
 
     assert_with_context(
-        dict(request.document.ir or {}) == before_ir,
+        request.document.ir == before_ir,
         "expected the extracted IR to be unchanged by a run",
     )
     after_segments = [
@@ -286,9 +286,17 @@ def test_generated_summaries_produce_identical_diagnostics_across_selections(
         all(result == expected for result in results[1:]),
         f"expected identical complete diagnostics across selections for {source!r}",
     )
+    # The generated summary may itself repeat the function's name, in which
+    # case DOC003 fires for both the function and the widget docstrings.
+    function_repeats_owner = (body + terminal).strip() == "read."
+    expected_codes = (
+        ["DOC002", "DOC003", "DOC003"]
+        if function_repeats_owner
+        else ["DOC002", "DOC003"]
+    )
     assert_with_context(
-        [item.code for item in expected] == ["DOC002", "DOC003"],
-        f"expected the widget findings in inventory order, got "
+        [item.code for item in expected] == expected_codes,
+        f"expected findings in inventory order {expected_codes}, got "
         f"{[item.code for item in expected]}",
     )
 

@@ -9,6 +9,7 @@ live here rather than being restated in each module with a different name.
 import typing as typ
 
 from stilyagi import model
+from stilyagi.engine.ir_payload import decode_document_ir
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -26,7 +27,8 @@ PREFIX = "---\ntitle: Café\n---\n"
 
 def document(ir: cabc.Mapping[str, object] | None) -> model.Document:
     """Build a Markdown document carrying one chosen IR envelope."""
-    return model.Document(syntax=model.Syntax.MARKDOWN, ir=ir)
+    decoded = decode_document_ir(ir) if ir is not None else None
+    return model.Document(syntax=model.Syntax.MARKDOWN, ir=decoded)
 
 
 def region(**overrides: object) -> dict[str, object]:

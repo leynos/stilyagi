@@ -9,6 +9,7 @@ through the real extractor because it never emits them.
 import pytest
 from stilyagi import model
 from stilyagi.engine import rule_view
+from stilyagi.engine.ir_payload import decode_document_ir
 from stilyagi.model.region import RegionSegment
 from stilyagi.model.source import SourceSpan, is_utf8_boundary
 from stilyagi.rules.builtin.text import Token, token_span, utf8_offsets
@@ -53,7 +54,7 @@ class TestProjectionTolerance:
         """A node entry that is not a mapping contributes no span."""
         document = model.Document(
             syntax=model.Syntax.MARKDOWN,
-            ir={"nodes": [42], "regions": []},
+            ir=decode_document_ir({"nodes": [42], "regions": []}),
         )
 
         view = rule_view.project(document, source_bytes=b"text")
@@ -62,58 +63,57 @@ class TestProjectionTolerance:
             "expected a non-mapping node to contribute no inline-code span"
         )
 
-    def test_a_non_mapping_region_is_skipped(self) -> None:
-        """A region entry that is not a mapping is dropped."""
+    @pytest.mark.parametrize(
+        ("payload", "expected_regions", "expected_segments"),
+        [
+            pytest.param({"regions": [42]}, 0, 0, id="non-mapping-region"),
+            pytest.param(
+                {"regions": [{"id": 1, "kind": "heading"}]},
+                0,
+                0,
+                id="region-without-string-id-and-kind",
+            ),
+            pytest.param(
+                {"regions": [{"id": "r0", "kind": "heading", "segments": "nope"}]},
+                1,
+                0,
+                id="non-sequence-segments",
+            ),
+            pytest.param(
+                {"regions": [{"id": "r0", "kind": "heading", "segments": [42]}]},
+                1,
+                0,
+                id="non-mapping-segment",
+            ),
+        ],
+    )
+    def test_malformed_region_and_segment_entries_are_skipped(
+        self,
+        payload: dict[str, object],
+        *,
+        expected_regions: int,
+        expected_segments: int,
+    ) -> None:
+        """Malformed region and segment entries are dropped in place."""
         document = model.Document(
             syntax=model.Syntax.MARKDOWN,
-            ir={"regions": [42]},
+            ir=decode_document_ir(payload),
         )
 
         regions = list(rule_view.iter_regions(document))
 
-        assert not regions, "expected a non-mapping region to be dropped"
-
-    def test_a_region_without_an_id_or_kind_is_skipped(self) -> None:
-        """Both the region id and kind must be strings to form a view."""
-        document = model.Document(
-            syntax=model.Syntax.MARKDOWN,
-            ir={"regions": [{"id": 1, "kind": "heading"}]},
+        assert len(regions) == expected_regions, (
+            "expected the projection to retain only well-formed regions"
         )
-
-        regions = list(rule_view.iter_regions(document))
-
-        assert not regions, "expected a region with a non-string id to be dropped"
-
-    def test_a_region_with_non_sequence_segments_is_skipped(self) -> None:
-        """A ``segments`` value that is not a sequence yields no segments."""
-        document = model.Document(
-            syntax=model.Syntax.MARKDOWN,
-            ir={"regions": [{"id": "r0", "kind": "heading", "segments": "nope"}]},
+        assert sum(len(region.segments) for region in regions) == expected_segments, (
+            "expected the projection to retain only well-formed segments"
         )
-
-        regions = list(rule_view.iter_regions(document))
-
-        assert len(regions) == 1, "expected the region itself to survive"
-        assert not regions[0].segments, (
-            "expected a non-sequence segments value to yield no segments"
-        )
-
-    def test_a_non_mapping_segment_is_skipped(self) -> None:
-        """A segment entry that is not a mapping is dropped."""
-        document = model.Document(
-            syntax=model.Syntax.MARKDOWN,
-            ir={"regions": [{"id": "r0", "kind": "heading", "segments": [42]}]},
-        )
-
-        regions = list(rule_view.iter_regions(document))
-
-        assert not regions[0].segments, "expected a non-mapping segment to be dropped"
 
     def test_a_segment_with_a_malformed_source_span_is_skipped(self) -> None:
         """A reversed source span cannot address text and is dropped."""
         document = model.Document(
             syntax=model.Syntax.MARKDOWN,
-            ir={
+            ir=decode_document_ir({
                 "regions": [
                     {
                         "id": "r0",
@@ -126,7 +126,7 @@ class TestProjectionTolerance:
                         ],
                     }
                 ]
-            },
+            }),
         )
 
         regions = list(rule_view.iter_regions(document))
@@ -161,7 +161,7 @@ def test_a_heading_without_a_depth_is_skipped() -> None:
     source = b"# One\n### Three\n"
     document = model.Document(
         syntax=model.Syntax.MARKDOWN,
-        ir={
+        ir=decode_document_ir({
             "nodes": [
                 {
                     "id": "n1",
@@ -195,7 +195,7 @@ def test_a_heading_without_a_depth_is_skipped() -> None:
                     "origin_nodes": ["n3"],
                 },
             ],
-        },
+        }),
     )
 
     result = LintSetup().run_document(document, source)

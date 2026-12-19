@@ -1,4 +1,4 @@
-"""Project the canonical IR into the typed facts builtin rules consume.
+"""Project decoded document facts into the typed views builtin rules consume.
 
 One :func:`project` call builds every per-document index the rules need: the
 region list, the canonical node-id index, the inline-code node spans, and the
@@ -27,10 +27,7 @@ import dataclasses as dc
 import typing as typ
 
 from stilyagi.engine.ir_mapping import (
-    ir_mapping,
-    ir_sequence,
     merge_touching_spans,
-    source_span,
 )
 from stilyagi.engine.projection_anomalies import (
     AnomalyCounts,
@@ -143,13 +140,13 @@ def project(
     >>> project(model.Document(syntax=model.Syntax.MARKDOWN)).anomaly_counts
     ()
     """
-    anomalies = AnomalyTally()
+    facts = document.ir.projection if document.ir is not None else None
+    if facts is None:
+        return DocumentRegionView()
+    anomalies = AnomalyTally(dict(facts.anomaly_counts))
     nodes, inline_spans = _node_facts(document, source_bytes, anomalies)
     regions = tuple(
-        region
-        for raw_region in ir_sequence(document, "regions")
-        if (region := region_view(raw_region, nodes, source_bytes, anomalies))
-        is not None
+        region_view(region, nodes, source_bytes, anomalies) for region in facts.regions
     )
     return DocumentRegionView(
         regions=regions,
@@ -213,19 +210,15 @@ def _node_facts(
     """
     index: dict[str, SourceSpan] = {}
     inline: list[SourceSpan] = []
-    for raw_node in ir_sequence(document, "nodes"):
-        node = ir_mapping(raw_node)
-        if node is None:
-            anomalies["malformed_node"] += 1
-            continue
-        span = source_span(node.get("span"))
-        if span is None or not _addresses_source(span, source_bytes):
+    for node in document.ir.projection.nodes if document.ir is not None else ():
+        span = node.span
+        if not _addresses_source(span, source_bytes):
             anomalies["invalid_node_span"] += 1
             continue
-        node_id = node.get("id")
+        node_id = node.node_id
         if isinstance(node_id, str):
             index[node_id] = span
-        kind = node.get("kind")
+        kind = node.kind
         if isinstance(kind, str) and kind in _INLINE_CODE_KINDS:
             inline.append(span)
     return index, inline

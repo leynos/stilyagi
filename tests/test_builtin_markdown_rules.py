@@ -10,6 +10,9 @@ word, and only an exclusion test can tell the difference.
 import pytest
 from stilyagi import model
 from stilyagi.fixes import Applicability
+from stilyagi.model.ir_projection import IrProjection, IrRuleRegion
+from stilyagi.model.region import RegionSegment
+from stilyagi.model.source import SourceSpan
 from stilyagi.rules.builtin import enabled_codes
 
 from tests.support.rule_fixtures import LintSetup, spans_of
@@ -296,28 +299,24 @@ class TestSourceVerification:
         """Build a handwritten region whose segment claims a byte span."""
         return model.Document(
             syntax=model.Syntax.MARKDOWN,
-            ir={
-                "nodes": [],
-                "regions": [
-                    {
-                        "id": "r0",
-                        "kind": "paragraph",
-                        "syntax": "markdown",
-                        "scope": ["markdown", "paragraph"],
-                        "attrs": {},
-                        "segments": [
-                            {
-                                "text": text,
-                                "node": "n1",
-                                "source": {
-                                    "byte_start": byte_start,
-                                    "byte_end": byte_end,
-                                },
-                            }
-                        ],
-                    }
-                ],
-            },
+            ir=model.DocumentIr(
+                projection=IrProjection(
+                    nodes=(),
+                    regions=(
+                        IrRuleRegion(
+                            "r0",
+                            "paragraph",
+                            syntax="markdown",
+                            scope=("markdown", "paragraph"),
+                            segments=(
+                                RegionSegment(
+                                    SourceSpan(byte_start, byte_end), text, node="n1"
+                                ),
+                            ),
+                        ),
+                    ),
+                )
+            ),
         )
 
     def test_a_matching_span_still_reports(self) -> None:

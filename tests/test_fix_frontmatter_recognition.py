@@ -97,6 +97,10 @@ def test_yaml_frontmatter_refuses_ambiguous_multiple_regions() -> None:
             [{"text": "x", "source": {"byte_start": 0}}], id="source-without-end"
         ),
         pytest.param(
+            [{"text": "-", "source": {"byte_start": False, "byte_end": True}}],
+            id="boolean-offsets",
+        ),
+        pytest.param(
             [{"text": "x", "source": {"byte_start": -1, "byte_end": 2}}],
             id="negative-start",
         ),
@@ -131,6 +135,36 @@ _VERIFIED_SEGMENT = {
 @pytest.mark.parametrize(
     ("region", "reason"),
     [
+        pytest.param(
+            docs.region(
+                segments=[
+                    {"text": "broken", "source": {"byte_start": "bad"}},
+                    _VERIFIED_SEGMENT,
+                ]
+            ),
+            "a malformed first span followed by a valid one",
+            id="invalid-first-span",
+        ),
+        pytest.param(
+            docs.region(
+                segments=[
+                    {"text": "broken", "source": "not-a-span"},
+                    _VERIFIED_SEGMENT,
+                ]
+            ),
+            "a non-mapping first source claim followed by a valid one",
+            id="non-mapping-first-source",
+        ),
+        pytest.param(
+            docs.region(
+                segments=[
+                    {"source": _VERIFIED_SEGMENT["source"]},
+                    _VERIFIED_SEGMENT,
+                ]
+            ),
+            "missing text on the first claimed span",
+            id="missing-first-text",
+        ),
         pytest.param(
             docs.region(
                 segments=[
@@ -191,7 +225,7 @@ def test_yaml_frontmatter_requires_the_region_text_to_match_its_source(
 ) -> None:
     """Refuse frontmatter whose recorded text no longer describes the source.
 
-    The last case pins the refusal to the first claimed segment. Searching on
+    Refusal depends on the first claimed source segment. Searching on
     for a segment that agrees would let a region with a contradictory opening
     segment protect a prefix on the strength of a later one, which is a
     different region's claim.

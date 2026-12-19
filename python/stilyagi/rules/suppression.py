@@ -14,8 +14,6 @@ import dataclasses as dc
 import typing as typ
 
 from stilyagi.engine import rule_view
-from stilyagi.engine.ir_mapping import span_fields, string_tuple
-from stilyagi.model.source import SourceSpan
 from stilyagi.rules.suppression_index import SuppressionIndex
 from stilyagi.rules.suppression_records import RuleInterval
 
@@ -23,6 +21,7 @@ if typ.TYPE_CHECKING:  # pragma: no cover - typing only
     import collections.abc as cabc
 
     from stilyagi import model
+    from stilyagi.model.source import SourceSpan
 
 __all__ = [
     "IgnoreDirective",
@@ -130,6 +129,7 @@ class InlineSuppression:
 
     Examples
     --------
+    >>> from stilyagi.model.source import SourceSpan
     >>> bound = InlineSuppression(("STY001",), SourceSpan(8, 14))
     >>> bound.unit.byte_start
     8
@@ -257,10 +257,8 @@ def _directives(
     """Convert raw IR suppression entries into resolved directives."""
     resolved: list[IgnoreDirective] = []
     for raw in rule_view.raw_suppressions(document):
-        kind = raw.get("kind")
-        if not isinstance(kind, str):
-            continue
-        raw_codes = string_tuple(raw.get("codes"))
+        kind = raw.kind
+        raw_codes = raw.codes
         codes = (
             tuple(concrete_codes)
             if kind == "file" and not raw_codes
@@ -271,9 +269,9 @@ def _directives(
         resolved.append(
             IgnoreDirective(
                 codes=codes,
-                span=_span(raw.get("span")),
+                span=raw.span,
                 kind=kind,
-                range_role=_optional_string(raw.get("range_role")),
+                range_role=raw.range_role,
             )
         )
     return tuple(resolved)
@@ -369,19 +367,3 @@ def _units_in_source_order(
         else tuple(prose_units)
     )
     return tuple(sorted(units, key=lambda unit: unit.byte_start))
-
-
-def _span(value: object) -> SourceSpan | None:
-    """Return a well-ordered span from a raw IR span mapping."""
-    fields = span_fields(value)
-    if fields is None:
-        return None
-    try:
-        return SourceSpan(*fields)
-    except ValueError:
-        return None
-
-
-def _optional_string(value: object) -> str | None:
-    """Return a string-valued IR field, or ``None``."""
-    return value if isinstance(value, str) else None

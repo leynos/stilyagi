@@ -16,21 +16,20 @@ _MARKDOWN_FIXTURES = pathlib.Path("tests/fixtures/corpus/markdown/valid")
 
 def _document(source: str, segments: tuple[tuple[str, bool], ...]) -> model.Document:
     """Build a minimal IR document whose spans are derived from source text."""
+    source_bytes = source.encode()
     cursor = 0
-    raw_segments: list[dict[str, object]] = []
+    typed_segments: list[model.IrSegment] = []
     for text, is_source_backed in segments:
         if is_source_backed:
-            start = source.encode().find(text.encode(), cursor)
-            cursor = start + len(text.encode())
-            raw_segments.append({
-                "text": text,
-                "source": {"byte_start": start, "byte_end": cursor},
-            })
+            encoded = text.encode()
+            start = source_bytes.index(encoded, cursor)
+            cursor = start + len(encoded)
+            span = model.SourceSpan(start, cursor)
+            typed_segments.append(model.IrSegment(span, text, None))
         else:
-            raw_segments.append({"text": text, "synthetic": "test"})
-    return model.Document(
-        model.Syntax.MARKDOWN, ir={"regions": [{"segments": raw_segments}]}
-    )
+            typed_segments.append(model.IrSegment(None, text, "test"))
+    region = model.IrRegion(None, tuple(typed_segments))
+    return model.Document(model.Syntax.MARKDOWN, ir=model.DocumentIr(regions=(region,)))
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -217,21 +216,21 @@ def test_planner_coalesces_identical_edits_and_accepts_merged_boundaries() -> No
     [
         pytest.param(
             "Hello world",
-            {"text": "HELLO", "source": {"byte_start": 0, "byte_end": 5}},
+            model.IrSegment(model.SourceSpan(0, 5), "HELLO", None),
             TextEdit(0, 1, "h"),
             "expected segment text that disagrees with its source to forbid mutation",
             id="segment-text-disagrees-with-source",
         ),
         pytest.param(
             "éalpha",
-            {"text": "alpha", "source": {"byte_start": 1, "byte_end": 7}},
+            model.IrSegment(model.SourceSpan(1, 7), "alpha", None),
             TextEdit(2, 3, "A"),
             "expected a span starting inside a UTF-8 code point to forbid mutation",
             id="segment-starts-inside-utf8-code-point",
         ),
         pytest.param(
             "Hello",
-            {"text": "Hello", "source": {"byte_start": 0, "byte_end": 6}},
+            model.IrSegment(model.SourceSpan(0, 6), "Hello", None),
             TextEdit(0, 1, "h"),
             "expected a span running past the end of the source to forbid mutation",
             id="segment-extends-beyond-source",
@@ -240,7 +239,7 @@ def test_planner_coalesces_identical_edits_and_accepts_merged_boundaries() -> No
 )
 def test_planner_rejects_untrustworthy_segment_provenance(
     source: str,
-    segment: dict[str, object],
+    segment: model.IrSegment,
     edit: TextEdit,
     message: str,
 ) -> None:
@@ -251,7 +250,8 @@ def test_planner_rejects_untrustworthy_segment_provenance(
     point, and a span that runs past the end of the file.
     """
     document = model.Document(
-        model.Syntax.MARKDOWN, ir={"regions": [{"segments": [segment]}]}
+        model.Syntax.MARKDOWN,
+        ir=model.DocumentIr(regions=(model.IrRegion(None, (segment,)),)),
     )
     candidate = _diagnostic("PUN201", Fix("Bad IR", Applicability.SAFE, (edit,)))
 

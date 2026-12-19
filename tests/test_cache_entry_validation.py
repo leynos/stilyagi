@@ -7,6 +7,7 @@ import sys
 import typing as typ
 
 import pytest
+from stilyagi import engine, model
 from stilyagi.cache.model import (
     CACHE_FORMAT_VERSION,
     CacheFileKind,
@@ -207,35 +208,17 @@ def test_decode_cache_entry_rejects_mismatched_source_identity(
     from stilyagi.cache import ir
     from stilyagi.cache.ir import InvalidCacheEntryError
 
-    monkeypatch.setattr(
-        ir.engine,
-        "hydrate_ir_json",
-        lambda _canonical: typ.cast("object", _Hydrated(ir_payload)),
-    )
+    # Isolate the cache identity checks from Rust's stricter schema checks.
+    monkeypatch.setattr(ir.engine, "hydrate_ir_json", _hydrate_for_identity)
 
     with pytest.raises(InvalidCacheEntryError, match=expected):
-        _decode(_envelope())
+        _decode(_envelope(ir_json=json.dumps(ir_payload)))
 
 
-class _Hydrated:
-    """Stand in for one hydrated extraction result with a chosen IR payload."""
-
-    def __init__(self, ir_payload: object) -> None:
-        """Wrap the IR payload in the document shape hydration returns."""
-        self.document = typ.cast("object", _Document(ir_payload))
-
-
-class _Document:
-    """Hold exactly the IR payload the identity check inspects."""
-
-    def __init__(self, ir_payload: object) -> None:
-        """Store the payload as the hydrated document's IR."""
-        self.ir = ir_payload
-
-
-def _true_ir_payload() -> dict[str, object]:
-    """Return the IR payload whose metadata matches the request identity."""
-    return {"document": _identity()}
+def _hydrate_for_identity(canonical_json: str) -> engine.ExtractionResult:
+    """Return a typed document without projecting source identity into it."""
+    document = model.Document(syntax=model.Syntax.MARKDOWN, ir=model.DocumentIr())
+    return engine.ExtractionResult(document, canonical_json)
 
 
 def test_decode_cache_entry_accepts_a_matching_source_identity(
@@ -244,12 +227,11 @@ def test_decode_cache_entry_accepts_a_matching_source_identity(
     """Accept hydrated IR whose metadata matches its request identity."""
     from stilyagi.cache import ir
 
-    hydrated = _Hydrated(_true_ir_payload())
-    monkeypatch.setattr(
-        ir.engine, "hydrate_ir_json", lambda _canonical: typ.cast("object", hydrated)
-    )
+    canonical = json.dumps({"document": _identity()})
+    hydrated = _hydrate_for_identity(canonical)
+    monkeypatch.setattr(ir.engine, "hydrate_ir_json", lambda _canonical: hydrated)
 
-    assert _decode(_envelope()) is hydrated, (
+    assert _decode(_envelope(ir_json=canonical)) is hydrated, (
         "a self-consistent cached entry must hydrate unchanged"
     )
 
@@ -290,6 +272,35 @@ def test_decode_cache_entry_classifies_an_integer_limit_refusal() -> None:
 
     with pytest.raises(InvalidCacheEntryError, match="not valid JSON"):
         _decode(_integer_limited_document())
+
+
+def _integer_limited_canonical_ir() -> str:
+    """Build canonical IR with matching identity and an oversized integer."""
+    digits = sys.get_int_max_str_digits()
+    if digits == 0:
+        pytest.skip("integer string conversion limit is disabled")
+    canonical = (
+        '{"document": ' + json.dumps(_identity()) + ', "n": ' + "9" * (digits + 1) + "}"
+    )
+    with pytest.raises(ValueError, match="Exceeds the limit"):
+        json.loads(canonical)
+    return canonical
+
+
+def test_decode_cache_entry_classifies_identity_integer_limit_refusal() -> None:
+    """Classify an integer-limit refusal while checking cached identity."""
+    from unittest import mock
+
+    from stilyagi.cache import ir
+    from stilyagi.cache.ir import InvalidCacheEntryError
+
+    canonical = _integer_limited_canonical_ir()
+    hydrated = _hydrate_for_identity(canonical)
+    with (
+        mock.patch.object(ir.engine, "hydrate_ir_json", return_value=hydrated),
+        pytest.raises(InvalidCacheEntryError, match="canonical IR is not valid JSON"),
+    ):
+        _decode(_envelope(ir_json=canonical))
 
 
 def test_decode_cache_entry_classifies_a_recursion_refusal(

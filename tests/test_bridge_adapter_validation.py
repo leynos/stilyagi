@@ -75,16 +75,17 @@ def test_adapt_bridge_payload_accepts_an_absent_ir_json() -> None:
 
 
 def test_adapt_bridge_payload_accepts_a_canonical_ir_object() -> None:
-    """Adapt a payload whose canonical IR decodes to one document mapping."""
-    canonical = json.dumps({"document": {"path": "notes.md"}})
+    """Project typed IR while preserving the original canonical string."""
+    canonical = json.dumps({"document": {"path": "notes.md"}, "line_index": [0, 6]})
     payload = _payload(ir_json=canonical)
     payload["regions"] = [dict(_REGION), {"kind": "code", "text": "print()"}]
 
     document, canonical_json = bridge_adapter.adapt_bridge_payload(payload)
 
     assert canonical_json == canonical, "the canonical IR text must be preserved"
-    assert document.ir == {"document": {"path": "notes.md"}}, (
-        "the decoded IR mapping must be attached to the document"
+    assert isinstance(document.ir, model.DocumentIr), "expected a typed IR projection"
+    assert document.ir.line_index == (0, 6), (
+        "the projection must preserve the supplied line starts"
     )
     assert len(document.regions) == 2, "every supplied region must adapt in order"
     assert document.regions[1].kind == "code", "region kinds must be preserved"

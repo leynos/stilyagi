@@ -7,7 +7,6 @@ from stilyagi import engine, model
 from stilyagi.engine.ir_view import (
     SegmentView,
     SourceSpan,
-    byte_start_from_span,
     iter_segments,
     line_index,
     segment_for_span,
@@ -62,18 +61,13 @@ def test_source_backed_spans_excludes_decoded_link_and_image_regions() -> None:
 
 def test_source_backed_spans_merges_touching_segments() -> None:
     """Merge touching source-backed spans before later containment checks."""
+    segments = (
+        model.IrSegment(SourceSpan(1, 2), "a", None),
+        model.IrSegment(SourceSpan(2, 3), "b", None),
+    )
     document = model.Document(
         syntax=model.Syntax.MARKDOWN,
-        ir={
-            "regions": [
-                {
-                    "segments": [
-                        {"text": "a", "source": {"byte_start": 1, "byte_end": 2}},
-                        {"text": "b", "source": {"byte_start": 2, "byte_end": 3}},
-                    ],
-                },
-            ],
-        },
+        ir=model.DocumentIr(regions=(model.IrRegion(None, segments),)),
     )
 
     assert_with_context(
@@ -82,19 +76,13 @@ def test_source_backed_spans_merges_touching_segments() -> None:
     )
 
 
-def test_ir_view_tolerates_malformed_payloads() -> None:
-    """Return empty or absent views instead of raising on malformed IR."""
-    malformed_document = model.Document(
-        syntax=model.Syntax.MARKDOWN,
-        ir={"regions": [{"segments": [{"source": {"byte_start": "bad"}}]}]},
-    )
+def test_ir_view_without_ir() -> None:
+    """Return empty or absent views when a document has no IR."""
+    document = model.Document(syntax=model.Syntax.MARKDOWN)
 
-    assert not tuple(iter_segments(malformed_document)), "expected no segments"
-    assert not source_backed_spans(malformed_document), "expected no source spans"
-    assert line_index(malformed_document) is None, "expected no line index"
-    assert byte_start_from_span({"byte_start": "bad"}) is None, (
-        "expected a non-integer byte start to be absent"
-    )
+    assert not tuple(iter_segments(document)), "expected no segments"
+    assert not source_backed_spans(document), "expected no source spans"
+    assert line_index(document) is None, "expected no line index"
 
 
 def test_segment_for_span_and_line_index_read_real_ir(
@@ -116,7 +104,4 @@ def test_segment_for_span_and_line_index_read_real_ir(
     assert_with_context(
         line_index(document) == snapshot(extension_class=JSONSnapshotExtension),
         "expected the real fixture's line-index bytes to match the snapshot",
-    )
-    assert byte_start_from_span({"byte_start": 48}) == 48, (
-        "expected the integer byte start to be preserved"
     )

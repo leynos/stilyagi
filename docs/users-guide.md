@@ -72,7 +72,7 @@ owns a long-lived architectural role:
   assert document.regions[0].kind == "heading"
   assert document.regions[0].text == "Heading"
   assert document.ir is not None
-  assert document.ir["schema_version"] == "1.1.0"
+  assert document.ir.regions[0].kind == "heading"
   ```
 
   Query the current IR region-kind vocabulary before writing code that branches
@@ -134,31 +134,33 @@ The new extraction path is intentionally narrow in this slice:
 - `model.Syntax.MARKDOWN` and `model.Syntax.PYTHON_DOCSTRING` are currently
   implemented for that API.
 - `model.Syntax.RUST_DOC_COMMENT` is implemented for that API.
-- Markdown documents, Python docstrings, and Rust doc comments expose a
-  parsed `document.ir` mapping containing the canonical IR envelope. That
-  mapping includes schema metadata, `line_index`, tree nodes, region
-  `segments`, and content hashes.
+- Markdown documents, Python docstrings, and Rust doc comments expose typed
+  `Document.ir` records. `DocumentIr` provides `regions`, `errors`,
+  `line_index`, and typed source `metadata`; its regions contain typed segments
+  and UTF-8 byte spans. Rule-facing projection data such as nodes,
+  suppressions, owner metadata, and projection anomalies is available through
+  `document.ir.projection`. The complete canonical JSON envelope, including the
+  schema version, remains available through `stilyagi dump-ir` or the internal
+  extension.
 - Markdown IR regions currently include text-bearing `heading`, `paragraph`,
   and `table_cell` regions; structural `list_item` and `blockquote` container
   regions; source-backed whole-block `frontmatter`; and synthetic decoded
   `image_alt` and `link_title` regions.
 - Python docstring extraction emits `python_docstring` regions for module,
-  class, and function docstrings. Each region includes source-backed `segments`
-  and `owner` metadata in `document.ir`, so later rules can tell whether the
-  prose belongs to a module, class, method, or function without walking raw
-  Python syntax nodes.
+  class, and function docstrings. `document.ir.projection.regions` contains
+  source-backed segments and owner metadata, so rules can distinguish module,
+  class, method, and function prose without walking raw Python syntax nodes.
 - `document.regions` exposes the same supported region-kind spellings as a
   compact typed Python view. Inspect `region.kind` and `region.text` for common
-  workflows, and use `document.ir["regions"]` when byte spans, scopes, or
-  segment origins are needed.
-- When `document.ir["regions"]` contains an unknown future region kind, the
-  Python adapter logs a warning and preserves the region in `document.ir`
-  rather than rejecting the document.
+  workflows. Use `document.ir.regions` for typed region segments and byte
+  spans, and `document.ir.projection.regions` for scopes or segment origins.
+- When `document.ir.regions` contains an unknown future region kind, the
+  Python adapter logs a warning and preserves the typed region rather than
+  rejecting the document.
 - `list_item` and `blockquote` regions are containers. Their prose normally
   appears in child regions linked through `parent_region`.
-- `image_alt` and `link_title` expose decoded lint text. They are inspection
-  surfaces in `document.ir`, but their segments are synthetic until
-  byte-accurate edit spans are implemented.
+- `image_alt` and `link_title` expose decoded lint text. Their typed segments
+  are synthetic until byte-accurate edit spans are implemented.
 - `stilyagi._stilyagi_rs` remains an internal bridge module. User code should
   call `stilyagi.engine.extract_document(...)` rather than importing the raw
   bridge directly.
@@ -167,12 +169,12 @@ The new extraction path is intentionally narrow in this slice:
 
 `stilyagi.engine.extract_document(...)` and
 `stilyagi.engine.extract_document_result(...)` accept keyword-only `path` and
-`uri` arguments. Each value is recorded verbatim in canonical IR under
-`document.ir["document"]`: the default `None` records `null`, and a supplied
-string is stored without normalization or validation. Neither value affects the
-content hash, and neither identifies a file Stilyagi may write. The earlier
-`source_path` keyword is replaced by `path`; update a call that passed
-`source_path=...` to pass `path=...` instead.
+`uri` arguments. Each value is recorded verbatim in `document.ir.metadata`: the
+default `None` records `null`, and a supplied string is stored without
+normalization or validation. Neither value affects the content hash, and
+neither identifies a file Stilyagi may write. The earlier `source_path` keyword
+is replaced by `path`; update a call that passed `source_path=...` to pass
+`path=...` instead.
 
 <!-- tested-example: engine-extract-source-identity -->
 ```python
@@ -184,12 +186,12 @@ result = engine.extract_document_result(
     path="docs/notes.md",
     uri="urn:stilyagi:notes",
 )
-assert result.document.ir["document"]["path"] == "docs/notes.md"
-assert result.document.ir["document"]["uri"] == "urn:stilyagi:notes"
+assert result.document.ir.metadata.path == "docs/notes.md"
+assert result.document.ir.metadata.uri == "urn:stilyagi:notes"
 
 anonymous = engine.extract_document("# Heading", model.Syntax.MARKDOWN)
-assert anonymous.ir["document"]["path"] is None
-assert anonymous.ir["document"]["uri"] is None
+assert anonymous.ir.metadata.path is None
+assert anonymous.ir.metadata.uri is None
 ```
 
 A minimal Python docstring extraction example:
@@ -211,11 +213,8 @@ assert [region.kind for region in document.regions] == [
     "python_docstring",
 ]
 assert document.ir is not None
-assert document.ir["regions"][1]["owner"] == {
-    "kind": "class",
-    "name": "Example",
-    "qualname": "Example",
-}
+assert document.ir.regions[1].kind == "python_docstring"
+assert document.ir.projection.regions[1].owner.kind == "class"
 ```
 
 > **Bridge helpers:** `stilyagi_extract::RegionKind::ALL` and
@@ -1138,9 +1137,10 @@ container and decoded-text region kinds when the source contains lists,
 blockquotes, frontmatter, images, or link titles. Blank Markdown input returns
 zero regions.
 
-Markdown input also carries a canonical IR envelope on `Document.ir`, and
-Python docstring plus Rust doc-comment inputs expose `python_docstring` and
-`rust_doc_comment` regions with owner metadata through the same payload.
+Markdown input also carries typed `Document.ir` records, and Python docstring
+plus Rust doc-comment inputs expose `python_docstring` and `rust_doc_comment`
+regions through the same model. Rule-facing projection data retains owner
+metadata. Use `dump-ir` to inspect canonical JSON.
 `engine.supported_region_kinds()` returns the region-kind vocabulary supported
 by the installed package version.
 

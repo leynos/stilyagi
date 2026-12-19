@@ -5,7 +5,7 @@ import enum
 import typing as typ
 
 if typ.TYPE_CHECKING:
-    from stilyagi.engine import ir_view
+    from stilyagi.model import SourceSpan
 
 
 class Applicability(enum.StrEnum):
@@ -38,8 +38,27 @@ class TextEdit:
     replacement: str
 
     @classmethod
-    def replace(cls, span: ir_view.SourceSpan, text: str) -> TextEdit:
-        """Replace the complete source span with text."""
+    def replace(cls, span: SourceSpan, text: str) -> TextEdit:
+        """Replace the complete source span with text.
+
+        Parameters
+        ----------
+        span:
+            Half-open UTF-8 byte range to replace.
+        text:
+            Replacement text.
+
+        Returns
+        -------
+        TextEdit
+            An edit covering the supplied byte range.
+
+        Examples
+        --------
+        >>> from stilyagi.model import SourceSpan
+        >>> TextEdit.replace(SourceSpan(2, 4), "ok")
+        TextEdit(byte_start=2, byte_end=4, replacement='ok')
+        """
         return cls(span.byte_start, span.byte_end, text)
 
 

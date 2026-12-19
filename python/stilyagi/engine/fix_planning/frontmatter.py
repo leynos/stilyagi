@@ -1,15 +1,14 @@
 """Recognize and protect source-backed YAML frontmatter during fixes."""
 
-import collections.abc as cabc
 import dataclasses as dc
 import typing as typ
 
-from stilyagi.engine import ir_view
-from stilyagi.engine.ir_mapping import is_sequence
 from stilyagi.fixes import TextEdit
+from stilyagi.model.source import source_text_matches
 
 if typ.TYPE_CHECKING:
     from stilyagi import model
+    from stilyagi.engine import ir_view
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -68,7 +67,7 @@ def yaml_frontmatter(
     Parameters
     ----------
     document:
-        The extracted document whose canonical IR is inspected for a
+        The extracted document whose typed IR is inspected for a
         frontmatter region.
     source_bytes:
         The exact bytes the document was extracted from. The region's claimed
@@ -262,111 +261,26 @@ def frontmatter_is_unchanged(
 
 def _yaml_frontmatter_regions(
     document: model.Document,
-) -> tuple[cabc.Mapping[str, object], ...]:
-    """Return YAML frontmatter regions from a well-formed IR envelope."""
+) -> tuple[model.IrRegion, ...]:
+    """Collect YAML frontmatter regions in extraction order."""
     if document.ir is None:
         return ()
-    raw_regions = document.ir.get("regions")
-    if not is_sequence(raw_regions):
-        return ()
-    return tuple(
-        region
-        for raw_region in raw_regions
-        if (region := _yaml_frontmatter_region(raw_region)) is not None
-    )
-
-
-def _yaml_frontmatter_region(
-    raw_region: object,
-) -> cabc.Mapping[str, object] | None:
-    """Return a region mapping only when it identifies YAML frontmatter."""
-    region = _as_mapping(raw_region)
-    if region is None:
-        return None
-    if region.get("kind") != "frontmatter":
-        return None
-    if not _yaml_attributes(region.get("attrs")):
-        return None
-    return region
-
-
-def _yaml_attributes(value: object) -> bool:
-    """Return whether region attributes identify YAML frontmatter."""
-    attributes = _as_mapping(value)
-    return attributes is not None and attributes.get("format") == "yaml"
-
-
-def _source_segments(
-    region: cabc.Mapping[str, object],
-) -> cabc.Iterator[tuple[cabc.Mapping[str, object], cabc.Mapping[str, object]]]:
-    """Yield segment and source mappings with valid shapes."""
-    raw_segments = region.get("segments")
-    if not is_sequence(raw_segments):
-        return
-    for raw_segment in raw_segments:
-        source_segment = _source_segment(raw_segment)
-        if source_segment is not None:
-            yield source_segment
-
-
-def _source_segment(
-    raw_segment: object,
-) -> tuple[cabc.Mapping[str, object], cabc.Mapping[str, object]] | None:
-    """Narrow an IR segment to a valid segment and source mapping pair."""
-    segment = _as_mapping(raw_segment)
-    if segment is None:
-        return None
-    source = _as_mapping(segment.get("source"))
-    if source is None:
-        return None
-    return segment, source
+    return tuple(region for region in document.ir.regions if region.is_yaml_frontmatter)
 
 
 def _verified_region_span(
-    region: cabc.Mapping[str, object],
+    region: model.IrRegion,
     source_bytes: bytes,
 ) -> ir_view.SourceSpan | None:
-    """Return the region's first claimed source span, once its text is verified.
-
-    The span and the text that has to back it are read from the same segment,
-    so one segment cannot supply the offsets while another supplies the text.
-    Both failures -- an unusable span and text that disagrees with the bytes it
-    claims -- refuse the whole region rather than searching past it for a
-    segment that happens to agree. The region asserts that it describes the
-    prefix; a segment that contradicts the source means the recognition is
-    stale, and a later segment agreeing would not make the first one true.
-
-    Returns
-    -------
-    ir_view.SourceSpan | None
-        The first segment's span when its text matches the bytes it claims,
-        or ``None`` when the region offers no usable first segment or that
-        segment disagrees with the source.
-    """
-    first = next(iter(_source_segments(region)), None)
-    if first is None:
+    """Verify the first claimed source range against its own text."""
+    first = region.first_source_segment()
+    if first is None or first.span is None:
         return None
-    segment, source = first
-    span = _source_span(source.get("byte_start"), source.get("byte_end"))
-    if span is None:
-        return None
-    return span if _source_text_matches(segment, span, source_bytes) else None
-
-
-def _source_text_matches(
-    segment: cabc.Mapping[str, object],
-    span: ir_view.SourceSpan,
-    source_bytes: bytes,
-) -> bool:
-    """Decode one verified source range and compare its segment text."""
-    if span.byte_end > len(source_bytes):
-        return False
-    try:
-        return source_bytes[span.byte_start : span.byte_end].decode() == segment.get(
-            "text"
-        )
-    except UnicodeDecodeError:
-        return False
+    return (
+        first.span
+        if source_text_matches(source_bytes, first.span, first.text)
+        else None
+    )
 
 
 def _closing_line_end(source_bytes: bytes, offset: int) -> int:
@@ -376,21 +290,3 @@ def _closing_line_end(source_bytes: bytes, offset: int) -> int:
     if source_bytes[offset : offset + 1] in {b"\n", b"\r"}:
         return offset + 1
     return offset
-
-
-def _source_span(start: object, end: object) -> ir_view.SourceSpan | None:
-    """Build a source span when both byte offsets form an ordered range."""
-    if type(start) is not int or type(end) is not int:
-        return None
-    if start < 0 or start > end:
-        return None
-    return ir_view.SourceSpan(start, end)
-
-
-def _as_mapping(value: object) -> cabc.Mapping[str, object] | None:
-    """Narrow an untrusted IR value to a string-keyed mapping."""
-    if not isinstance(value, cabc.Mapping):
-        return None
-    if not all(isinstance(key, str) for key in value):
-        return None
-    return typ.cast("cabc.Mapping[str, object]", value)
