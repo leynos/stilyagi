@@ -44,6 +44,7 @@ fn is_parser_panic_message(error: &markdown::message::Message) -> bool {
         && error.reason.contains("uri=<unknown>")
         && error.rule_id.as_ref() == "parser-panic"
         && error.source.as_ref() == "stilyagi-markdown"
+        && crate::MarkdownIrPhase::from_rule_id(&error.rule_id) == crate::MarkdownIrPhase::Parse
 }
 
 #[derive(Clone, Copy)]

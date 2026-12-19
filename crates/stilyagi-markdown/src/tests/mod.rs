@@ -15,6 +15,7 @@ mod coverage;
 mod ir_consistency;
 mod malformed;
 mod markers;
+mod observability;
 mod parser;
 mod properties;
 mod segment_validation;

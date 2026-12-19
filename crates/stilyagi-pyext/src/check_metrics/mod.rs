@@ -41,12 +41,23 @@ pub(crate) fn with_metrics_test_lock<T>(body: impl FnOnce() -> T) -> T {
 mod snapshot_tests;
 
 use std::{
-    sync::atomic::{AtomicU64, Ordering},
+    collections::BTreeMap,
+    sync::{
+        Mutex,
+        MutexGuard,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 
 use pyo3::{exceptions::PyValueError, prelude::*};
-use stilyagi_extract::{ExtractError, ExtractSyntax, PythonExtractError, RustExtractError};
+use stilyagi_extract::{
+    ExtractError,
+    ExtractSyntax,
+    MarkdownIrFailure,
+    PythonExtractError,
+    RustExtractError,
+};
 use stilyagi_ir::{AUTHORED_DIRECTIVE_ERROR_CODES, IrError};
 
 /// Per-outcome check run counts, indexed by `RUN_OUTCOMES`.
@@ -78,10 +89,23 @@ static PROJECTION_ANOMALIES: [AtomicU64; 6] = [
     AtomicU64::new(0),
     AtomicU64::new(0),
 ];
-/// Extraction attempt counts for Python (index 0) and Rust (index 1).
-static EXTRACTION_DOCUMENTS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
-/// Recovery error totals for Python (index 0) and Rust (index 1).
-static EXTRACTION_RECOVERY_ERRORS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+/// Extraction attempt counts for Python (index 0), Rust (index 1), and
+/// Markdown (index 2).
+static EXTRACTION_DOCUMENTS: [AtomicU64; 3] =
+    [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
+/// Recovery error totals for Python (index 0), Rust (index 1), and Markdown
+/// (index 2).
+static EXTRACTION_RECOVERY_ERRORS: [AtomicU64; 3] =
+    [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
+/// Bounded `(phase, category)` label pair for a Markdown fatal error.
+type MarkdownFatalKey = (&'static str, &'static str);
+
+/// Markdown fatal extraction counts keyed by their bounded label pair.
+type MarkdownFatalCounts = BTreeMap<MarkdownFatalKey, u64>;
+
+/// Markdown fatal extraction counts keyed by bounded `(phase, category)`
+/// labels.
+static MARKDOWN_FATAL_ERRORS: Mutex<MarkdownFatalCounts> = Mutex::new(BTreeMap::new());
 /// Fatal extraction error counts: Python grammar load (0), Python no parse
 /// tree (1), Rust grammar load (2), and Rust no parse tree (3).
 static EXTRACTION_FATAL_ERRORS: [AtomicU64; 4] = [
@@ -211,20 +235,15 @@ fn increment_counter(counters: &[AtomicU64], labels: &[&str], label: &str, amoun
     }
 }
 
-/// Count an extraction attempt for the given syntax; Markdown is not tracked.
+/// Count an extraction attempt for every supported syntax.
 pub(super) fn record_extraction_attempt(syntax: ExtractSyntax) {
-    match syntax {
-        ExtractSyntax::PythonDocstring => {
-            if let Some(counter) = EXTRACTION_DOCUMENTS.first() {
-                counter.fetch_add(1, Ordering::Relaxed);
-            }
-        }
-        ExtractSyntax::RustDocComment => {
-            if let Some(counter) = EXTRACTION_DOCUMENTS.get(1) {
-                counter.fetch_add(1, Ordering::Relaxed);
-            }
-        }
-        ExtractSyntax::Markdown => {}
+    let index = match syntax {
+        ExtractSyntax::PythonDocstring => 0,
+        ExtractSyntax::RustDocComment => 1,
+        ExtractSyntax::Markdown => 2,
+    };
+    if let Some(counter) = EXTRACTION_DOCUMENTS.get(index) {
+        counter.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -236,13 +255,13 @@ pub(super) fn recovery_error_count(errors: &[IrError]) -> usize {
         .count()
 }
 
-/// Add the recovery error total for the given syntax; Markdown is not tracked.
+/// Add the recovery error total for every supported syntax.
 pub(super) fn record_extraction_outcome(syntax: ExtractSyntax, recovery_errors: usize) {
     let recovery_error_count = u64::try_from(recovery_errors).unwrap_or(u64::MAX);
     let counters = match syntax {
         ExtractSyntax::PythonDocstring => EXTRACTION_RECOVERY_ERRORS.first(),
         ExtractSyntax::RustDocComment => EXTRACTION_RECOVERY_ERRORS.get(1),
-        ExtractSyntax::Markdown => None,
+        ExtractSyntax::Markdown => EXTRACTION_RECOVERY_ERRORS.get(2),
     };
     if let Some(counter) = counters {
         counter.fetch_add(recovery_error_count, Ordering::Relaxed);
@@ -257,13 +276,37 @@ pub(super) fn record_extraction_failure(error: &ExtractError) {
         ExtractError::PythonIr(PythonExtractError::NoParseTree) => EXTRACTION_FATAL_ERRORS.get(1),
         ExtractError::RustIr(RustExtractError::GrammarLoad) => EXTRACTION_FATAL_ERRORS.get(2),
         ExtractError::RustIr(RustExtractError::NoParseTree) => EXTRACTION_FATAL_ERRORS.get(3),
-        ExtractError::UnsupportedSyntax(_)
-        | ExtractError::UnknownSyntax(_)
-        | ExtractError::MarkdownIr(_) => None,
+        ExtractError::MarkdownIr(failure) => {
+            record_markdown_failure(failure);
+            None
+        }
+        ExtractError::UnsupportedSyntax(_) | ExtractError::UnknownSyntax(_) => None,
     };
     if let Some(counter) = failure_counter {
         counter.fetch_add(1, Ordering::Relaxed);
     }
+}
+
+/// Lock the Markdown fatal-error counters, recovering from a poisoned lock.
+fn lock_markdown_fatal_errors() -> MutexGuard<'static, MarkdownFatalCounts> {
+    MARKDOWN_FATAL_ERRORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Increment the Markdown fatal counter for `failure`'s bounded labels.
+fn record_markdown_failure(failure: &MarkdownIrFailure) {
+    let phase = failure.phase().as_str();
+    let category = failure.category();
+    let mut counts = lock_markdown_fatal_errors();
+    let count = counts.entry((phase, category)).or_default();
+    *count = count.saturating_add(1);
+}
+
+/// Return a snapshot of the Markdown fatal-error counts.
+#[must_use]
+pub(super) fn markdown_fatal_errors_snapshot() -> MarkdownFatalCounts {
+    lock_markdown_fatal_errors().clone()
 }
 
 /// Return the canonical static label matching `value`, or a `ValueError`
@@ -293,6 +336,8 @@ fn reset_metrics() {
         counter.store(0, Ordering::Relaxed);
     }
     UNREADABLE_FILES.store(0, Ordering::Relaxed);
+    let mut markdown_fatal_errors = lock_markdown_fatal_errors();
+    markdown_fatal_errors.clear();
     for histogram in &PHASE_DURATIONS {
         histogram.reset();
     }

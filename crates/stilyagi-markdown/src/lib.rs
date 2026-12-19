@@ -3,7 +3,9 @@
 mod builder;
 mod flatten;
 mod node_kind;
+mod observe;
 mod region_emission;
+mod rule_ids;
 mod source_text;
 mod validation;
 
@@ -11,6 +13,9 @@ use std::{any::Any, collections::BTreeMap, panic::catch_unwind};
 
 use builder::MarkdownIrBuilder;
 use markdown::{ParseOptions, mdast::Node, message::Message, to_mdast};
+use observe::{record_document_attempt, record_extraction_outcome, record_fatal_error};
+use rule_ids::{INVALID_NODE_SPAN, MISSING_NODE_SPAN, PARSER_PANIC};
+pub use rule_ids::{MarkdownIrPhase, rule_category};
 use stilyagi_ir::{
     DocumentMetadata,
     IrBuildContext,
@@ -129,7 +134,7 @@ fn parser_panic_message(
     );
     stilyagi_markdown_message(
         context,
-        "parser-panic",
+        PARSER_PANIC,
         format!("markdown parser panicked: {reason}"),
     )
 }
@@ -144,11 +149,41 @@ fn parser_panic_message(
 /// and validation messages when the caller supplied no path or URI. It is never
 /// written into the IR document.
 ///
+/// This is the public Markdown document boundary. It emits a
+/// `markdown_extraction` span and delegates to the single reporting point
+/// that counts the attempt, reports any fatal failure once, and records the
+/// outcome of a successful build.
+///
 /// # Errors
 ///
 /// Returns the parser's structured message when `markdown-rs` cannot parse the
-/// source with Stilyagi's Markdown options.
+/// source with Stilyagi's Markdown options, when the AST cannot be turned into
+/// IR, or when the built document fails consistency validation.
+#[tracing::instrument(
+    name = "markdown_extraction",
+    skip(source, identity),
+    fields(syntax = "markdown", source_len = source.len())
+)]
 pub fn markdown_ir_document(source: &str, identity: SourceIdentity) -> Result<IrDocument, Message> {
+    markdown_ir_document_with_parser(source, identity, |value| {
+        to_mdast(value, &markdown_parse_options())
+    })
+}
+
+/// Builds and validates an IR document with an injectable parser.
+///
+/// The parser seam keeps panic and malformed-AST behaviour testable without
+/// exposing it through the public extraction boundary. Attempts, fatal
+/// failures, and completed outcomes all report from here, so a failure rate
+/// computed as fatal errors over documents agrees whether the seam or the
+/// public boundary is used. A successful build is recorded only after
+/// validation has passed.
+fn markdown_ir_document_with_parser(
+    source: &str,
+    identity: SourceIdentity,
+    parser: impl FnOnce(&str) -> Result<Node, Message>,
+) -> Result<IrDocument, Message> {
+    record_document_attempt();
     let source_path = identity
         .path
         .clone()
@@ -162,29 +197,42 @@ pub fn markdown_ir_document(source: &str, identity: SourceIdentity) -> Result<Ir
         vec![markdown_producer()],
     );
 
-    let parse_context = MarkdownDiagnosticContext {
-        phase: "parse",
-        path: &source_path,
-        uri: &source_uri,
+    let contexts = MarkdownDiagnosticContexts {
+        parse: MarkdownDiagnosticContext {
+            phase: "parse",
+            path: &source_path,
+            uri: &source_uri,
+        },
+        validate: MarkdownDiagnosticContext {
+            phase: "validate",
+            path: &source_path,
+            uri: &source_uri,
+        },
     };
-    let validation_context = MarkdownDiagnosticContext {
-        phase: "validate",
-        path: &source_path,
-        uri: &source_uri,
-    };
-    markdown_ir_document_with_context(source, context, &parse_context, &validation_context)
+    let document = markdown_ir_document_with_context(source, context, &contexts, parser)
+        .inspect_err(record_fatal_error)?;
+    record_extraction_outcome(&document);
+    Ok(document)
+}
+
+/// Diagnostic contexts for the two reporting phases of one document build.
+struct MarkdownDiagnosticContexts<'a> {
+    /// Context for parser and AST-building diagnostics.
+    parse: MarkdownDiagnosticContext<'a>,
+    /// Context for consistency-validation diagnostics.
+    validate: MarkdownDiagnosticContext<'a>,
 }
 
 /// Builds and validates an IR document using the supplied diagnostic contexts.
 fn markdown_ir_document_with_context(
     source: &str,
     context: IrBuildContext,
-    parse_context: &MarkdownDiagnosticContext<'_>,
-    validation_context: &MarkdownDiagnosticContext<'_>,
+    contexts: &MarkdownDiagnosticContexts<'_>,
+    parser: impl FnOnce(&str) -> Result<Node, Message>,
 ) -> Result<IrDocument, Message> {
-    let ast = parse_markdown_ast_with_context(source, parse_context, |value| {
-        to_mdast(value, &markdown_parse_options())
-    })?;
+    let parse_context = &contexts.parse;
+    let validation_context = &contexts.validate;
+    let ast = parse_markdown_ast_with_context(source, parse_context, parser)?;
     let mut document = IrDocument::empty(context.document, context.producers, source);
     document.trees.push(IrTree {
         id: "t0".to_owned(),
@@ -238,14 +286,14 @@ fn source_span(
     let Some(position) = node.position() else {
         return Err(stilyagi_markdown_message(
             context,
-            "missing-node-span",
+            MISSING_NODE_SPAN,
             "node has no source position",
         ));
     };
     let Some(source_span) = SourceSpan::new(position.start.offset, position.end.offset) else {
         return Err(stilyagi_markdown_message(
             context,
-            "invalid-node-span",
+            INVALID_NODE_SPAN,
             "node position start was greater than end",
         ));
     };

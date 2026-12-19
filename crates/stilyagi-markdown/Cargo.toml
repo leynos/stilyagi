@@ -8,8 +8,10 @@ publish.workspace = true
 
 [dependencies]
 markdown.workspace = true
+metrics.workspace = true
 serde_json.workspace = true
 stilyagi-ir = { path = "../stilyagi-ir" }
+tracing.workspace = true
 
 [dev-dependencies]
 insta.workspace = true
@@ -17,6 +19,7 @@ proptest.workspace = true
 rstest.workspace = true
 stilyagi-test-fixtures = { path = "../stilyagi-test-fixtures", version = "0.2.0" }
 stilyagi-test-support = { path = "../stilyagi-test-support" }
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

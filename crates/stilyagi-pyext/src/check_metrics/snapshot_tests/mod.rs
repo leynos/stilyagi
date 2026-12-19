@@ -36,6 +36,7 @@ use super::{
 use crate::tests::payload::{dict_dict, dict_item};
 
 mod duration_tests;
+mod markdown_metrics;
 
 fn populated_snapshot() -> PyResult<Py<PyDict>> {
     with_metrics_test_lock(|| {
@@ -98,7 +99,7 @@ fn seed_extraction_counters() {
         ExtractError::RustIr(RustExtractError::NoParseTree),
         ExtractError::UnsupportedSyntax(ExtractSyntax::Markdown),
         ExtractError::UnknownSyntax("unknown".to_owned()),
-        ExtractError::MarkdownIr(MarkdownIrFailure::new("test", "rule", "reason")),
+        ExtractError::MarkdownIr(MarkdownIrFailure::new("test", "parser-panic", "reason")),
     ] {
         record_extraction_failure(&error);
     }
@@ -337,8 +338,10 @@ fn serializes_extraction_document_and_recovery_counts() {
             &[
                 ("stilyagi_python_extraction_documents_total", 1),
                 ("stilyagi_rust_extraction_documents_total", 1),
+                ("stilyagi_markdown_extraction_documents_total", 1),
                 ("stilyagi_python_extraction_recovery_errors_total", 2),
                 ("stilyagi_rust_extraction_recovery_errors_total", 2),
+                ("stilyagi_markdown_extraction_recovery_errors_total", 2),
             ],
         );
     });

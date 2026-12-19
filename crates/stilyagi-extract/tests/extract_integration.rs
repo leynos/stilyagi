@@ -6,6 +6,8 @@ mod extraction_behaviour;
 mod fixture_path_validation;
 #[path = "extract/ir_identity.rs"]
 mod ir_identity;
+#[path = "extract/ir_metadata_consistency.rs"]
+mod ir_metadata_consistency;
 #[path = "extract/ir_snapshots.rs"]
 mod ir_snapshots;
 #[path = "extract/markdown_frontmatter_bdd.rs"]

@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 import typing as typ
+from itertools import accumulate
 
 from stilyagi import engine
 
@@ -20,8 +21,6 @@ class InvalidCacheEntryError(ValueError):
 
 def _reject_cache_entry(message: str, cause: Exception | None = None) -> typ.NoReturn:
     """Raise a classified cache-entry failure with its validation detail."""
-    if cause is None:
-        raise InvalidCacheEntryError(message)
     raise InvalidCacheEntryError(message) from cause
 
 
@@ -42,6 +41,20 @@ def encode_cache_entry(key: str, canonical_json: str) -> bytes:
         separators=(",", ":"),
     )
     return f"{encoded}\n".encode()
+
+
+def _line_index_for(source_text: str) -> list[int]:
+    """Return byte offsets for each line start plus the document end."""
+    encoded = source_text.encode("utf-8")
+    offsets = (len(line) + 1 for line in encoded.split(b"\n")[:-1])
+    return sorted({0, *accumulate(offsets), len(encoded)})
+
+
+def _line_index_matches(actual: object, expected: list[int]) -> bool:
+    """Return whether a hydrated line index is the expected exact integer list."""
+    if not isinstance(actual, list):
+        return False
+    return actual == expected and all(type(value) is int for value in actual)
 
 
 def _validate_ir_identity(
@@ -69,6 +82,9 @@ def _validate_ir_identity(
         _reject_cache_entry("canonical IR syntax differs from its cache key")
     if document.get("path") != request.reported_identity:
         _reject_cache_entry("canonical IR path differs from its cache key")
+    expected_line_index = _line_index_for(request.source_text)
+    if not _line_index_matches(payload.get("line_index"), expected_line_index):
+        _reject_cache_entry("canonical IR line index differs from its cache key")
 
 
 def _parse_envelope(content: bytes, key: str) -> cabc.Mapping[str, object]:

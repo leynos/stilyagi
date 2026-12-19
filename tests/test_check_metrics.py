@@ -98,6 +98,9 @@ def test_verbose_emits_bounded_metrics_to_stderr(
             "stilyagi_python_extraction_documents_total"
         ],
         "rust_documents": metrics_payload["stilyagi_rust_extraction_documents_total"],
+        "markdown_documents": metrics_payload[
+            "stilyagi_markdown_extraction_documents_total"
+        ],
         "skipped_candidates": metrics_payload[
             "stilyagi_check_skipped_candidates_total"
         ],
@@ -120,6 +123,9 @@ def test_verbose_emits_bounded_metrics_to_stderr(
     )
     assert observed_contract["phase_counts"]["total"] == 1, (
         "expected one whole-run duration observation"
+    )
+    assert observed_contract["markdown_documents"] == 1, (
+        "expected one Markdown extraction document"
     )
 
 

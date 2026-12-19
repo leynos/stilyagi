@@ -11,7 +11,23 @@ use stilyagi_ir::{
     suppression::{SuppressionValidationError, validate_suppressions as validate_ir_suppressions},
 };
 
-use crate::{MarkdownDiagnosticContext, stilyagi_markdown_message};
+use crate::{
+    MarkdownDiagnosticContext,
+    rule_ids::{
+        IR_CONTENT_HASH_MISMATCH,
+        IR_DUPLICATE_NODE_ID,
+        IR_DUPLICATE_REGION_ID,
+        IR_LINE_INDEX_MISMATCH,
+        IR_ORIGIN_NODES_INVALID,
+        IR_PARENT_REGION_UNRESOLVED,
+        IR_REGION_TEXT_MISMATCH,
+        IR_SEGMENT_ORIGIN_INVALID,
+        IR_SEGMENT_SOURCE_MISMATCH,
+        IR_SUPPRESSION_ORIGIN_UNRESOLVED,
+        IR_SUPPRESSION_SOURCE_MISMATCH,
+    },
+    stilyagi_markdown_message,
+};
 
 /// Validates a built IR document against its source and diagnostic context.
 ///
@@ -30,7 +46,7 @@ pub(crate) fn validate_ir_consistency(
     {
         return Err(stilyagi_markdown_message(
             context,
-            "ir-duplicate-node-id",
+            IR_DUPLICATE_NODE_ID,
             format!("duplicate node id {duplicate_id}"),
         ));
     }
@@ -39,7 +55,7 @@ pub(crate) fn validate_ir_consistency(
     {
         return Err(stilyagi_markdown_message(
             context,
-            "ir-duplicate-region-id",
+            IR_DUPLICATE_REGION_ID,
             format!("duplicate region id {duplicate_id}"),
         ));
     }
@@ -86,7 +102,7 @@ fn validate_document_metadata(
     if document.document.content_hash != expected_hash {
         return Err(stilyagi_markdown_message(
             context,
-            "ir-content-hash-mismatch",
+            IR_CONTENT_HASH_MISMATCH,
             format!(
                 "content_hash mismatch expected={} actual={}",
                 expected_hash, document.document.content_hash
@@ -98,7 +114,7 @@ fn validate_document_metadata(
     if document.line_index != expected_line_index {
         return Err(stilyagi_markdown_message(
             context,
-            "ir-line-index-mismatch",
+            IR_LINE_INDEX_MISMATCH,
             format!(
                 "line_index mismatch expected={:?} actual={:?}",
                 expected_line_index, document.line_index
@@ -152,7 +168,7 @@ fn validate_region_text(
     }
     Err(stilyagi_markdown_message(
         context,
-        "ir-region-text-mismatch",
+        IR_REGION_TEXT_MISMATCH,
         format!(
             "region text mismatch id={} expected={} actual={}",
             region.id,
@@ -178,7 +194,7 @@ fn validate_parent_region(
     let parent_region = region.parent_region.as_deref().unwrap_or_default();
     Err(stilyagi_markdown_message(
         context,
-        "ir-parent-region-unresolved",
+        IR_PARENT_REGION_UNRESOLVED,
         format!(
             "region id={} parent_region={} does not resolve",
             region.id, parent_region
@@ -195,7 +211,7 @@ fn validate_origin_nodes(
     if region.origin_nodes.is_empty() {
         return Err(stilyagi_markdown_message(
             context,
-            "ir-origin-nodes-invalid",
+            IR_ORIGIN_NODES_INVALID,
             format!("region id={} origin_nodes is empty", region.id),
         ));
     }
@@ -203,7 +219,7 @@ fn validate_origin_nodes(
         if !node_ids.contains(origin_node.as_str()) {
             return Err(stilyagi_markdown_message(
                 context,
-                "ir-origin-nodes-invalid",
+                IR_ORIGIN_NODES_INVALID,
                 format!(
                     "region id={} origin_nodes contains unknown node {}",
                     region.id, origin_node
@@ -239,7 +255,7 @@ fn validate_segment_origin(
     }
     Err(stilyagi_markdown_message(
         context,
-        "ir-segment-origin-invalid",
+        IR_SEGMENT_ORIGIN_INVALID,
         format!(
             concat!(
                 "segment origin invalid region id={} segment text={} source_present={} ",
@@ -266,7 +282,7 @@ fn validate_source_segment(
     }
     Err(stilyagi_markdown_message(
         refs.context,
-        "ir-segment-source-mismatch",
+        IR_SEGMENT_SOURCE_MISMATCH,
         format!(
             "source segment mismatch region id={} segment text={} span={:?} actual={:?}",
             region.id, segment.text, span, actual
@@ -285,7 +301,7 @@ fn suppression_validation_message(
             origin,
         } => stilyagi_markdown_message(
             context,
-            "ir-suppression-origin-unresolved",
+            IR_SUPPRESSION_ORIGIN_UNRESOLVED,
             format!("suppression id={suppression_id} origin={origin} does not resolve"),
         ),
         SuppressionValidationError::SpanInvalid {
@@ -294,7 +310,7 @@ fn suppression_validation_message(
             span,
         } => stilyagi_markdown_message(
             context,
-            "ir-suppression-source-mismatch",
+            IR_SUPPRESSION_SOURCE_MISMATCH,
             format!("suppression span mismatch id={suppression_id} origin={origin} span={span:?}"),
         ),
     }

@@ -24,6 +24,22 @@ fn plain_text() -> impl Strategy<Value = String> {
     "[A-Za-z][A-Za-z0-9 ]{0,24}".prop_map(|text| text.trim().to_owned())
 }
 
+/// Source shapes that exercise canonical metadata edge cases.
+///
+/// Every generated value is plain text, one Unicode sentence, a CRLF-ending
+/// document, or the empty string, so `markdown-rs` parses all of them and the
+/// property asserts metadata agreement rather than parser acceptance.
+fn source_shape() -> impl Strategy<Value = String> {
+    prop_oneof![
+        Just(String::new()),
+        Just("Zażółć gęślą jaźń 🫖".to_owned()),
+        Just("first\r\nsecond\r\n".to_owned()),
+        plain_text(),
+        ("[A-Za-z ]{0,12}", prop::sample::select(vec!["\n", "\r\n"]))
+            .prop_map(|(line, ending)| format!("{line}{ending}")),
+    ]
+}
+
 fn markdown_construct() -> impl Strategy<Value = MarkdownConstruct> {
     prop_oneof![
         (plain_text(), plain_text())
@@ -49,6 +65,23 @@ proptest! {
         prop_assert!(source_backed_segments_match_source(&document, &source));
         prop_assert!(synthetic_segments_use_known_reasons(&document));
         prop_assert!(parent_regions_reference_earlier_regions(&document));
+    }
+
+    #[test]
+    fn generated_source_shapes_preserve_canonical_metadata(source in source_shape()) {
+        let document = markdown_ir_document(&source, SourceIdentity::anonymous())
+            .expect("generated Markdown should parse");
+
+        prop_assert_eq!(
+            &document.document.content_hash,
+            &stilyagi_ir::content_hash_for(&source),
+            "the producer must record the source content hash"
+        );
+        prop_assert_eq!(
+            &document.line_index,
+            &stilyagi_ir::line_index_for(&source),
+            "the producer must record the source line index"
+        );
     }
 }
 

@@ -5,10 +5,14 @@ import dataclasses as dc
 import hashlib
 import pathlib
 import shutil
+import types
+import typing as typ
 
+import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from stilyagi import engine, model
+from stilyagi.cache import ir
 from stilyagi.cache.clean import clean_cache_tree
 from stilyagi.cache.extraction import (
     CacheExtractionInput,
@@ -335,3 +339,60 @@ def test_generated_reads_mutations_corruption_clean_and_bypass(
         run.assert_counters()
     finally:
         run.service.close()
+
+
+_UTF8_SOURCES = st.one_of(
+    st.text(max_size=16),
+    st.lists(st.sampled_from(["a", "\r", "\n", "é", "雪"]), max_size=12).map("".join),
+)
+
+
+def _expected_line_index(source: str) -> list[int]:
+    """Return byte-offset line starts via an independent byte scan."""
+    encoded = source.encode("utf-8")
+    offsets = [0, *(index + 1 for index, byte in enumerate(encoded) if byte == 0x0A)]
+    return offsets if offsets[-1] == len(encoded) else [*offsets, len(encoded)]
+
+
+def _validate_line_index(source: str, line_index: object) -> None:
+    """Run the cache identity check for a generated source and candidate index."""
+    request = ExtractionRequest(
+        source, "markdown", "generated.md", {}, "native", "1.0", "builtin"
+    )
+    payload = {
+        "document": {
+            "content_hash": "sha256:" + hashlib.sha256(source.encode()).hexdigest(),
+            "syntax": request.syntax,
+            "path": request.reported_identity,
+        },
+        "line_index": line_index,
+    }
+    result = typ.cast(
+        "engine.ExtractionResult",
+        types.SimpleNamespace(document=types.SimpleNamespace(ir=payload)),
+    )
+    ir._validate_ir_identity(result, request)
+
+
+@given(source=_UTF8_SOURCES)
+@settings(max_examples=40, deadline=None)
+def test_generated_cache_line_index_requires_exact_byte_offsets(source: str) -> None:
+    """Accept only exact integer byte offsets and reject near matches."""
+    expected = _expected_line_index(source)
+    _validate_line_index(source, expected)
+    rejected = (
+        [False, *expected[1:]],
+        [*expected[:-1], expected[-1] + 1],
+    )
+    for candidate in rejected:
+        with pytest.raises(ir.InvalidCacheEntryError, match="line index differs"):
+            _validate_line_index(source, candidate)
+    character_offsets = [
+        0,
+        *(index + 1 for index, character in enumerate(source) if character == "\n"),
+    ]
+    if character_offsets[-1] != len(source):
+        character_offsets.append(len(source))
+    if character_offsets != expected:
+        with pytest.raises(ir.InvalidCacheEntryError, match="line index differs"):
+            _validate_line_index(source, character_offsets)

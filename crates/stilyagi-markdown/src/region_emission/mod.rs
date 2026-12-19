@@ -10,7 +10,7 @@ mod node_attrs;
 use std::collections::BTreeMap;
 
 use markdown::mdast::Node;
-use stilyagi_ir::{IrRegion, IrSegment, RegionKind, SegmentOrigin, SyntheticReason};
+use stilyagi_ir::{IrRegion, IrSegment, RegionKind, SegmentOrigin, SourceSpan, SyntheticReason};
 
 use self::node_attrs::{
     blockquote_attrs,
@@ -24,6 +24,7 @@ use self::node_attrs::{
 use crate::{
     builder::{MarkdownIrBuilder, StructuralParent},
     flatten::{SourceNodeId, flatten_region},
+    node_kind::node_kind,
 };
 
 /// Identity shared by the region constructors: the allocated region id, its
@@ -193,16 +194,27 @@ impl MarkdownIrBuilder<'_> {
 
     /// Builds a source-backed region for YAML or TOML frontmatter.
     ///
-    /// Returns `None` when the node has no position or its span falls outside
-    /// the source.
+    /// Returns `None` when the optional emission cannot derive a usable span
+    /// from the node or the span lies outside the source. Each skip emits a
+    /// debug event with the node kind and every available byte offset and
+    /// does not fail extraction. Along the normal traversal `push_node` has
+    /// already rejected a missing or inverted required node span before
+    /// calling this helper.
     fn frontmatter_region(
         &self,
         identity: RegionIdentity<'_>,
         format: &str,
         node: &Node,
     ) -> Option<IrRegion> {
-        let span = span_from_positioned_node(node)?;
-        let text = self.source.get(span.byte_start..span.byte_end)?.to_owned();
+        let Some(span) = span_from_positioned_node(node) else {
+            report_unusable_frontmatter_span(node);
+            return None;
+        };
+        let Some(frontmatter_text) = self.source.get(span.byte_start..span.byte_end) else {
+            report_out_of_source_frontmatter_span(node, span);
+            return None;
+        };
+        let text = frontmatter_text.to_owned();
         let segments = vec![IrSegment::new(
             0,
             text.clone(),
@@ -306,6 +318,36 @@ impl MarkdownIrBuilder<'_> {
             .last()
             .map(|parent| parent.region_id.clone())
     }
+}
+
+/// Emits a debug event explaining why a frontmatter node produced no region.
+///
+/// The event reports every offset the node offers. A node without a position
+/// cannot offer any, so the two cases carry different fields.
+fn report_unusable_frontmatter_span(node: &Node) {
+    if let Some(position) = node.position() {
+        tracing::debug!(
+            node_kind = node_kind(node),
+            start_offset = position.start.offset,
+            end_offset = position.end.offset,
+            "frontmatter node has an invalid source span; skipping region"
+        );
+    } else {
+        tracing::debug!(
+            node_kind = node_kind(node),
+            "frontmatter node has no source position; skipping region"
+        );
+    }
+}
+
+/// Emits a debug event for a frontmatter span that lies outside the source.
+fn report_out_of_source_frontmatter_span(node: &Node, span: SourceSpan) {
+    tracing::debug!(
+        node_kind = node_kind(node),
+        byte_start = span.byte_start,
+        byte_end = span.byte_end,
+        "frontmatter span falls outside the source; skipping region"
+    );
 }
 
 #[cfg(test)]
