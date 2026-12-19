@@ -214,6 +214,11 @@ force the directory-module decision.
   `validation_failure_records_validate_phase` and the deterministic
   `line-index` corruption test covers character-offset rejection for a
   multibyte source.
+- [x] (2026-12-19 19:50Z) CodeRabbit review `6425976477` on `aae7b5b1`
+  addressed: the poisoned-lock recovery diagnostic in `markdown_metrics.rs` uses
+  `concat!()` and passes `counts` as an explicit formatting argument. The
+  review's 14 pre-merge checks passed; its sole inline finding was this minor
+  maintainability item.
 - [ ] Pull request merged to `main`.
 
 ## Surprises & discoveries
@@ -931,3 +936,7 @@ pub(super) fn record_extraction_outcome(document: &IrDocument);
   identifiers in `rule_ids/tests.rs`. The validation-failure seam and
   Hypothesis character-offset notes are answered in the PR with the existing
   deterministic coverage.
+- 2026-12-19: CodeRabbit review `6425976477` on `aae7b5b1` raised one minor
+  maintainability finding: the poisoned-lock recovery diagnostic in
+  `markdown_metrics.rs` used a backslash-continued string literal instead of
+  `concat!()`. The repair uses `concat!()` and passes `counts` explicitly.

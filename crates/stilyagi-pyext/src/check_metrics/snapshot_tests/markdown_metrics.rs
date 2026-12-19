@@ -144,8 +144,11 @@ fn markdown_fatal_error_count_recovers_from_a_poisoned_lock() {
         assert_eq!(
             counts.get(&("parse", "parser-panic")),
             Some(&1),
-            "a poisoned Markdown fatal-error lock must recover and record the failure, got \
-             {counts:?}"
+            concat!(
+                "a poisoned Markdown fatal-error lock must recover and record the failure, got ",
+                "{:?}"
+            ),
+            counts
         );
         reset_metrics();
     });
