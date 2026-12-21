@@ -282,10 +282,10 @@ jobs:
 
   verify-wheel-install:
     # The cardinality and rebuild proof, run once over every built artefact.
-    # Reached from a pull request, forks included, and from a tag; the
-    # expression reads the caller's event for the same reason build-linux's
-    # does.
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'ubicloud-standard-4' }}
+    # Reached from a pull request, forks included, and from a tag. It runs on
+    # a GitHub-hosted runner for every caller: hosted minutes are free on a
+    # public repository, and it compiles no more than the one sdist rebuild.
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read

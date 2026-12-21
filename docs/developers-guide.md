@@ -4273,9 +4273,11 @@ a warm main scope only when a main job on Ubicloud writes it. A fork's pull
 request restores a hosted cache that main no longer refreshes; fork pull
 requests are rare here, and a second hosted writer would pay double on every
 main push. `release-smoke` states no runner of its own: it delegates to
-`build-wheels.yml`, whose `build-linux` and `verify-wheel-install` jobs carry
-the Ubicloud expression above, and whose `build-hosted` job keeps an operating
-system matrix because each of those targets needs its own hosted runner.
+`build-wheels.yml`, whose `build-linux` job carries the fork-fallback form of
+the Ubicloud expression above, whose `verify-wheel-install` job runs on
+`ubuntu-latest` for every caller, and whose `build-hosted` job keeps an
+operating system matrix because each of those targets needs its own hosted
+runner.
 
 `lint-test` also sends Dependabot's pull requests to the hosted pool. Hosted
 minutes are free on a public repository, so a bot's pull request costs nothing
