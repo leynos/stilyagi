@@ -4279,6 +4279,12 @@ the Ubicloud expression above, whose `verify-wheel-install` job runs on
 operating system matrix because each of those targets needs its own hosted
 runner.
 
+The Ubicloud jobs (`lint-test`, `build-linux`, `coverage-baseline` and
+`coverage-warmup`) run the shared `ci-telemetry-start` action first and
+`ci-telemetry-finish` last. The pair prints busy cores, peak memory, least free
+disk and, where the job starts `sccache`, its statistics as one line in the job
+log, which the estate's CI collector reads.
+
 `lint-test` also sends Dependabot's pull requests to the hosted pool. Hosted
 minutes are free on a public repository, so a bot's pull request costs nothing
 there, whereas an Ubicloud runner is billed. The cache trade-off is the fork's:

@@ -201,10 +201,17 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: Start CI telemetry
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+
       - name: Publish the ratchet baseline
         uses: leynos/shared-actions/.github/actions/publish-coverage-baseline@6f53870bc36cfac0c0c9893daaee77a5eb4327f4
         with:
           artefact-name: coverage-baseline-handover
+
+      - name: Report CI telemetry
+        if: always()
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
 
   coverage-warmup:
     name: coverage-warmup
@@ -225,12 +232,16 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Start CI telemetry
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+
       - name: Install Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.14"
 
       - name: Setup Rust
+        id: setup-rust
         uses: leynos/shared-actions/.github/actions/setup-rust@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
 
       - name: Install uv
@@ -250,3 +261,9 @@ jobs:
           format: cobertura
           use-cargo-nextest: 'true'
           build-only: 'true'
+
+      - name: Report CI telemetry
+        if: always()
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        with:
+          sccache-status: ${{ steps.setup-rust.outputs.sccache-status }}

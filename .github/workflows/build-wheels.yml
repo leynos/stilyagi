@@ -64,6 +64,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Start CI telemetry
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+
       - name: Cache Linux wheel build dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
@@ -180,6 +183,10 @@ jobs:
           # would prove nothing about the installed wheel.
           cd "${RUNNER_TEMP}"
           "${smoke_python}" -m stilyagi.smoke
+
+      - name: Report CI telemetry
+        if: always()
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
 
   build-hosted:
     # macOS and Windows wheels. GitHub spells matrix values into the check
