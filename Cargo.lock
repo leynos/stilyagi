@@ -1520,7 +1520,6 @@ dependencies = [
  "rstest",
  "rstest-bdd",
  "rstest-bdd-macros",
- "rustix",
  "stilyagi-ir",
  "stilyagi-markdown",
  "stilyagi-test-support",
