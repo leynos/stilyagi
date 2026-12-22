@@ -31,7 +31,7 @@ tree-sitter-python = "0.25.0"
 tree-sitter-rust = "0.24.2"
 tracing = "0.1.41"
 tracing-subscriber = "0.3.23"
-metrics = "0.24.2"
+metrics = "0.25.1"
 
 # The dev-build footprint standard (DF-001, DF-002): no incremental cache and
 # no debuginfo, which keeps `target/` small. `maturin develop` builds this
