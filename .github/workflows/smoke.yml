@@ -64,7 +64,7 @@ jobs:
           persist-credentials: false
 
       - name: Start CI telemetry
-        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@efbd7d23c5a1c5204b134fd7f4ed54876bd5b1a4
 
       - name: Install Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
@@ -73,7 +73,7 @@ jobs:
 
       - name: Setup Rust
         id: setup-rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+        uses: leynos/shared-actions/.github/actions/setup-rust@efbd7d23c5a1c5204b134fd7f4ed54876bd5b1a4
 
       - name: Install uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
@@ -107,7 +107,7 @@ jobs:
       - name: Install makeutil
         id: makeutil
         # A digest-verified prebuilt release rather than a from-source build.
-        uses: leynos/shared-actions/.github/actions/install-makeutil@6f53870bc36cfac0c0c9893daaee77a5eb4327f4
+        uses: leynos/shared-actions/.github/actions/install-makeutil@efbd7d23c5a1c5204b134fd7f4ed54876bd5b1a4
 
       - name: Verify makeutil
         # Prove the installed binary runs, matches the release the action
@@ -122,7 +122,7 @@ jobs:
             'import json, sys; assert json.load(sys.stdin)["parse"]["status"] == "complete"'
 
       - name: Install Nixie
-        uses: leynos/shared-actions/.github/actions/install-nixie@2d901a5632dcd7540800be299ce56f3251945a21
+        uses: leynos/shared-actions/.github/actions/install-nixie@efbd7d23c5a1c5204b134fd7f4ed54876bd5b1a4
         with:
           nixie-version: ${{ env.NIXIE_CLI_VERSION }}
           merman-version: ${{ env.MERMAN_CLI_VERSION }}
@@ -130,7 +130,7 @@ jobs:
       - name: Install mdtablefix
         # `make check-fmt` runs `mdtablefix --check --git`; 0.6.0 is the
         # first release with `--check` and `--git`.
-        uses: leynos/shared-actions/.github/actions/install-mdtablefix@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+        uses: leynos/shared-actions/.github/actions/install-mdtablefix@efbd7d23c5a1c5204b134fd7f4ed54876bd5b1a4
         with:
           version: "0.6.1"
 
@@ -165,15 +165,15 @@ jobs:
         run: make typecheck
 
       - name: Install the YAML lint tools
-        uses: leynos/shared-actions/.github/actions/install-yaml-lint@a108423efa7fb83565089449f2647d34286a48a4
+        uses: leynos/shared-actions/.github/actions/install-yaml-lint@efbd7d23c5a1c5204b134fd7f4ed54876bd5b1a4
       - name: Lint and dead-code detection
         run: make lint
 
       - name: Dead-code gate
-        uses: leynos/shared-actions/.github/actions/df12-skylos@a0519a1476ab769ca7b8badfa794f3751213f1ea
+        uses: leynos/shared-actions/.github/actions/df12-skylos@efbd7d23c5a1c5204b134fd7f4ed54876bd5b1a4
 
       - name: Duplication gate
-        uses: leynos/shared-actions/.github/actions/df12-duplication@a0519a1476ab769ca7b8badfa794f3751213f1ea
+        uses: leynos/shared-actions/.github/actions/df12-duplication@efbd7d23c5a1c5204b134fd7f4ed54876bd5b1a4
 
       # The docstring examples only. The coverage step below, and
       # coverage-main.yml on a push, run the Rust and Python suites, and the
@@ -219,7 +219,7 @@ jobs:
         # holds the value free of development flags.
         env:
           RUSTFLAGS: -D warnings
-        uses: leynos/shared-actions/.github/actions/generate-coverage@6f53870bc36cfac0c0c9893daaee77a5eb4327f4
+        uses: leynos/shared-actions/.github/actions/generate-coverage@efbd7d23c5a1c5204b134fd7f4ed54876bd5b1a4
         with:
           output-path: coverage.xml
           format: cobertura
@@ -240,7 +240,7 @@ jobs:
 
       - name: Report CI telemetry
         if: always()
-        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@efbd7d23c5a1c5204b134fd7f4ed54876bd5b1a4
         with:
           sccache-status: ${{ steps.setup-rust.outputs.sccache-status }}
 
