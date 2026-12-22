@@ -13,6 +13,7 @@
 # dependency-family rule reads the root `pyproject.toml` and every nested one
 # on its own, so the single Python project here needs no declaration. See ADR
 # 0016.
+enrolled: true
 language:
   rust:
     surfaces:
