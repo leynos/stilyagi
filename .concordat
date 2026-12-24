@@ -15,6 +15,9 @@
 # 0016.
 enrolled: true
 language:
+  primary: python
+  others:
+    - rust
   rust:
     surfaces:
       - path: Cargo.toml
