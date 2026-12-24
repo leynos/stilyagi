@@ -13,6 +13,9 @@ gate, the scan scope and the exception contract stand; `[tool.nose] version` is
 now the only detector pin, and the implementation notes below describe the
 earlier vendored form.
 
+Update, 2026-12-24: CI runs the gate through `make lint` only. The separate
+action ran it a second time, at another version.
+
 ## Date
 
 2026-09-26.

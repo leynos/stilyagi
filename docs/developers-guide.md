@@ -3518,7 +3518,7 @@ linters. It analyses dead code only over `python/stilyagi`, excludes `tests`,
 and uses the strict configuration in `pyproject.toml`. The `SKYLOS` macro runs
 the installed `df12-skylos` command from df12-python-lints under CPython 3.14.
 The production roots live in `[tool.df12_skylos]` and the exclusions in
-`[tool.skylos]`; CI runs the shared-actions `df12-skylos` action.
+`[tool.skylos]`; CI runs the same gate through `make lint`.
 
 Treat every Skylos finding as a candidate for removal until its caller is
 verified. Prefer a typed `[tool.skylos.dead_code]` entry-point rule for an
@@ -4437,13 +4437,11 @@ also silences any later fragment-level family in the same file. Use a
 
 Never record a key that would cover every repository path, such as `**`,
 `**/**` or `**/*`: any of them would silence every finding in the scan, and a
-plain `**` carries no information about which family is intended. The installed
-`df12-duplication` command does not yet refuse these keys at validation (the
-vendored gate did); that gap is tracked in
-[df12-python-lints#80](https://github.com/leynos/df12-python-lints/issues/80),
-so review any new entry's keys by hand until it is closed. A recursive prefix
-that still names a real segment, such as `python/stilyagi/**/models.py`, stays
-narrowed to paths of that shape and is fine.
+plain `**` carries no information about which family is intended. The
+`df12-duplication` command refuses any key that starts with a wildcard. A
+recursive prefix that still names a real segment, such as
+`python/stilyagi/**/models.py`, stays narrowed to paths of that shape and is
+fine.
 
 When the gate reports an entry as stale, confirm the duplication is actually
 gone before removing it. A family can drop out of the ranking because it fell
@@ -4507,9 +4505,8 @@ table shipped in the package; it is a no-op when the binary is already present
 and correct. Source compilation never happens, so a missing prebuilt artefact
 fails provisioning rather than starting a costly build. `[tool.nose] version`
 is the only detector pin. The command's behaviour, tests and benchmarks live in
-df12-python-lints, and CI runs it through the shared-actions `df12-duplication`
-action. Bumping the package means editing `DF12_GATES_SHA` and the action SHAs
-in `.github/workflows/smoke.yml` together.
+df12-python-lints, and CI runs it through `make lint`. Bumping the package
+means editing `DF12_GATES_SHA`.
 
 ## 7. Development responsibilities
 
