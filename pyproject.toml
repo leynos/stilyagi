@@ -496,7 +496,6 @@ strict = true
 
 [tool.skylos.dead_code]
 entrypoints = [
-    { type = "function", name = "hydrate_ir_json", path = "python/stilyagi/_stilyagi_rs.pyi", reason = "Public PyO3 function registered on stilyagi._stilyagi_rs for Python callers." },
     { type = "function", name = "_require_optional_bool", path = "python/stilyagi/rules/catalogue.py", reason = "Called unconditionally by RuleFilters post-initialization in its filter-validation loop; Skylos does not follow that keyword-only call shape." },
     { type = "function", name = "_require_capabilities", path = "python/stilyagi/rules/description.py", reason = "Called by RuleDescription post-initialization to validate the capability declaration." },
     { type = "function", name = "_require_fix_mode", path = "python/stilyagi/rules/description.py", reason = "Called by RuleDescription post-initialization to validate the published fix mode." },
@@ -511,7 +510,6 @@ names = [
     "_copy_mapping",
     "_require_strict_int",
     "reset_extraction_state_for_tests",
-    "extract_document",
 ]
 
 [tool.skylos.whitelist.documented]
@@ -521,7 +519,6 @@ _coerce_string_to_string_tuple_map = "Called by LintConfig post-initialization t
 _copy_mapping = "Called by configuration dataclass post-initialization to copy reserved mappings."
 _require_strict_int = "Called by StilyagiConfig post-initialization to validate the line-length setting."
 reset_extraction_state_for_tests = "Called by extraction tests that reset process-wide bridge caches."
-extract_document = "PyO3 exports this stubbed API; its signature parameters mirror the compiled extension."
 [build-system]
 # Keep in sync with [dependency-groups].dev.
 requires = ["maturin==1.14.1"]
