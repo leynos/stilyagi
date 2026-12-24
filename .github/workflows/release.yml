@@ -68,7 +68,7 @@ jobs:
       # so one bump moves every shared action together.
       - name: Check the Cargo manifest version against the tag
         id: cargo-version
-        uses: leynos/shared-actions/.github/actions/ensure-cargo-version@6f53870bc36cfac0c0c9893daaee77a5eb4327f4
+        uses: leynos/shared-actions/.github/actions/ensure-cargo-version@124e252701c3fe8be910f79924f465a2e4cf401b
         with:
           manifests: crates/stilyagi-pyext/Cargo.toml
 
