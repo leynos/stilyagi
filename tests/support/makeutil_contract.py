@@ -10,10 +10,9 @@ import typing as typ
 
 from tests.support.assertions import assert_with_context
 
-INSTALL_ACTION: typ.Final = (
-    "leynos/shared-actions/.github/actions/install-makeutil"
-    "@6f53870bc36cfac0c0c9893daaee77a5eb4327f4"
-)
+INSTALL_ACTION: typ.Final = "leynos/shared-actions/.github/actions/install-makeutil"
+
+_FULL_SHA: typ.Final = re.compile(r"[0-9a-f]{40}")
 
 _VERSION_CHECK: typ.Final = (
     'test "$(makeutil --version)" = "makeutil ${INSTALLED_VERSION}"'
@@ -80,17 +79,19 @@ def assert_installation(step: dict[str, object], *, contract: str) -> None:
 
     Examples
     --------
-    >>> assert_installation({"uses": INSTALL_ACTION}, contract="smoke.yml")
+    >>> pinned = f"{INSTALL_ACTION}@{'0' * 40}"
+    >>> assert_installation({"uses": pinned}, contract="smoke.yml")
     >>> assert_installation(
-    ...     {"uses": INSTALL_ACTION, "with": {"version": "0.1.0"}},
+    ...     {"uses": pinned, "with": {"version": "0.1.0"}},
     ...     contract="smoke.yml",
     ... )
     Traceback (most recent call last):
     ...
     AssertionError: smoke.yml must take the action's default version
     """
+    action, _, ref = str(step.get("uses", "")).partition("@")
     assert_with_context(
-        step.get("uses") == INSTALL_ACTION,
+        action == INSTALL_ACTION and _FULL_SHA.fullmatch(ref) is not None,
         f"{contract} must use the pinned install-makeutil action",
     )
     assert_with_context(

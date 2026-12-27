@@ -3740,7 +3740,9 @@ must not verify the specific SHA value.
 
 - Do assert the workflow references the correct reusable workflow path.
 - Do assert the ref is pinned to a full 40-character commit SHA, not a
-  mutable branch such as `main` or `rolling`.
+  mutable branch such as `main` or `rolling`, unless a Concordat rule already
+  judges that pin. `whitaker-provisioning` judges `install-whitaker`, so its
+  contract test asserts only the action path.
 - Do assert the expected `on:` triggers, least-privilege `permissions:`, and
   the inputs the caller relies on.
 - Do not hard-code the current SHA value as an expected string. Match it with
@@ -3890,15 +3892,13 @@ a cadence sets _when_ Dependabot looks, a cooldown sets the minimum release age.
 ### 6f-bis. Whitaker in continuous integration
 
 `.github/workflows/smoke.yml` provisions Whitaker through the shared
-`leynos/shared-actions/.github/actions/install-whitaker` action, pinned to full
-SHA `0eabb6bc07148981de5da395e30cd78d83f5c7c2` (shared-actions commit
-`0eabb6bc`, which pins whitaker-installer 0.2.12), and passing only
-`cranelift: true`. The action owns the installer version, the digest-verified
-download, the cache and the `--no-source-fallback` rule, so the workflow
-carries no install script, no suite pin, no source-build fallback and no
-`WHITAKER_INSTALLER_VERSION` variable. The local requirement is unchanged:
-`make lint` still expects `whitaker` on `PATH` and reaches it through the
-`lint-whitaker` stage.
+`leynos/shared-actions/.github/actions/install-whitaker` action, pinned to a
+full commit SHA, and passing only `cranelift: true`. The action owns the
+installer version, the digest-verified download, the cache and the
+`--no-source-fallback` rule, so the workflow carries no install script, no
+suite pin, no source-build fallback and no `WHITAKER_INSTALLER_VERSION`
+variable. The local requirement is unchanged: `make lint` still expects
+`whitaker` on `PATH` and reaches it through the `lint-whitaker` stage.
 
 The `cranelift: true` input predates the development build standard. The
 repository's configuration selects no codegen backend (see "Why Cranelift is
@@ -3911,10 +3911,9 @@ Dylint libraries, while the package and target scope is the
 `--workspace --all-targets --all-features` passed after `--`. Whitaker's
 installer-managed toolchain is independent of the pin in `rust-toolchain.toml`.
 
-`tests/test_ci_workflow_units.py` asserts the step uses the action at a full
-commit hash with no script and only the `cranelift` input. The concordat QG-002
-rule accepts the pin because the action directory is content-identical to the
-reviewed revision.
+`tests/test_ci_workflow_units.py` asserts the step uses the action with no
+script and only the `cranelift` input. The concordat QG-002 rule judges the
+pinned revision.
 
 ### 6g. CodeScene coverage belongs to main
 
@@ -3941,6 +3940,11 @@ contributions least likely to have been measured already. On a branch it put a
 second tool on the critical path, and when that tool's CLI stopped parsing
 cobertura it failed every pull request in six repositories for two days over a
 defect in none of them.
+
+What the ratchet fails depends on the baseline. With a baseline above the 85%
+floor, a pull request fails only when coverage falls below 85%, and a drop of
+more than one point warns. A baseline at or below 85% is ratcheted: coverage
+more than one point under it fails the pull request.
 
 What a pull-request lane keeps is the ratchet. `smoke.yml` runs
 `generate-coverage` with `with-ratchet: 'true'`, comparing against the baseline
@@ -3983,15 +3987,15 @@ the narrower baseline to fall from.
 
 **Only a push refreshes the baseline, so a dispatch cannot recover it.** A
 merge that lands through the automerge workflow's `GITHUB_TOKEN` fires no push
-event, and at shared-actions `6f53870b` the hand-over step that feeds
-`publish-coverage-baseline` runs only when `github.event_name == 'push'` and
-the ref is `refs/heads/main`. A `workflow_dispatch` therefore measures and
-uploads coverage but hands over no figure, and the baseline keeps its previous
-value. Recovery needs a successful push-triggered run; a dispatch regenerates
-and uploads a report, and nothing more. When an automerged change leaves the
-baseline stale, the remedy is the next push to `main`, not a dispatch. The
-repository documents no way to reset a baseline, so a scope change is announced
-in the pull request that makes it and settled by that first push.
+event, and the hand-over step that feeds `publish-coverage-baseline` runs only
+when `github.event_name == 'push'` and the ref is `refs/heads/main`. A
+`workflow_dispatch` therefore measures and uploads coverage but hands over no
+figure, and the baseline keeps its previous value. Recovery needs a successful
+push-triggered run; a dispatch regenerates and uploads a report, and nothing
+more. When an automerged change leaves the baseline stale, the remedy is the
+next push to `main`, not a dispatch. The repository documents no way to reset a
+baseline, so a scope change is announced in the pull request that makes it and
+settled by that first push.
 
 **The runner is part of that selection.** Both lanes pin the same
 `generate-coverage` action commit, and at shared-actions `6f53870b` that
@@ -4003,8 +4007,8 @@ installs the same version for the baseline. These are one rule, not two: a lane
 on `0.9.138` and a baseline on `0.9.145` run different test binaries, and the
 ratchet then compares two builds. Re-read the action's constant whenever the
 shared-actions pin moves. `tests/test_cv005_publisher_contract.py` records the
-expected version beside the pin and fails when the lane preinstall disagrees,
-so a bump that changes the constant has to update both deliberately.
+expected version and fails when the lane preinstall disagrees, so a bump that
+changes the constant has to update both deliberately.
 
 **Type-only blocks are not part of the denominator.** slipcover runs with
 `--branch`, so it records a line for every executable line it instruments. An
@@ -4301,8 +4305,9 @@ six-hour cap for hosted jobs does not bound it and each job must state its own;
 section 12 holds every job invoking the coverage action above the 4,080 s cargo
 watchdog, so none can be set to twice a warm run. `coverage-baseline` invokes
 no coverage action and inherits no watchdog, so its 15-minute ceiling bounds
-only the baseline handover. `tests/test_coverage_main_runners.py` names each
-`coverage-main.yml` job's runner outright and admits no other job.
+only the baseline handover. `coverage-baseline` must run on Ubicloud, because
+hosted and Ubicloud runners have separate caches;
+`tests/test_coverage_baseline_handover.py` holds the hand-over wiring.
 
 `tests/test_runner_placement_contract.py` holds the placement to the files. It
 models the two accepted expressions rather than evaluating them in GitHub
@@ -4332,11 +4337,11 @@ complete parse. It compares versions and never names one, so a default bump in
 the action needs no edit here.
 
 `tests/support/makeutil_contract.py` owns the assertions, and
-`tests/test_makeutil_ci_contract.py` calls them for each workflow: the exact
-action reference, no `run` or `with` on the install step, the from-source
-variables gone, the smoke step directly after the install, and no literal
-version in it. Bump the pinned action reference in that module and the two
-workflows together.
+`tests/test_makeutil_ci_contract.py` calls them for each workflow: the action
+path at any full commit SHA, no `run` or `with` on the install step, the
+from-source variables gone, the smoke step directly after the install, and no
+literal version in it. A bump of the pinned commit needs no edit in either
+module.
 
 ### 6j. Code-duplication gate
 
