@@ -3740,7 +3740,9 @@ must not verify the specific SHA value.
 
 - Do assert the workflow references the correct reusable workflow path.
 - Do assert the ref is pinned to a full 40-character commit SHA, not a
-  mutable branch such as `main` or `rolling`.
+  mutable branch such as `main` or `rolling`, unless a Concordat rule already
+  judges that pin. `whitaker-provisioning` judges `install-whitaker`, so its
+  contract test asserts only the action path.
 - Do assert the expected `on:` triggers, least-privilege `permissions:`, and
   the inputs the caller relies on.
 - Do not hard-code the current SHA value as an expected string. Match it with
@@ -4335,11 +4337,11 @@ complete parse. It compares versions and never names one, so a default bump in
 the action needs no edit here.
 
 `tests/support/makeutil_contract.py` owns the assertions, and
-`tests/test_makeutil_ci_contract.py` calls them for each workflow: the exact
-action reference, no `run` or `with` on the install step, the from-source
-variables gone, the smoke step directly after the install, and no literal
-version in it. Bump the pinned action reference in that module and the two
-workflows together.
+`tests/test_makeutil_ci_contract.py` calls them for each workflow: the action
+path at any full commit SHA, no `run` or `with` on the install step, the
+from-source variables gone, the smoke step directly after the install, and no
+literal version in it. A bump of the pinned commit needs no edit in either
+module.
 
 ### 6j. Code-duplication gate
 
