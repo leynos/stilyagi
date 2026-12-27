@@ -330,16 +330,14 @@ def test_ci_workflow_installs_test_runner_and_whitaker(
         "expected 'cargo binstall --no-confirm cargo-nextest'...",
     )
     whitaker_step = _workflow_step_named(jobs["lint-test"], "Install Whitaker")
-    # Whitaker is installed only through the shared action, pinned to a full
-    # commit SHA; the action owns the installer version, cache and checks, so
-    # the step carries no script of its own.
+    # Whitaker is installed only through the shared action, which owns the
+    # installer version, cache and checks, so the step carries no script of its
+    # own. Concordat's whitaker-provisioning rule judges the pinned revision.
     assert_with_context(
-        re.fullmatch(
-            r"leynos/shared-actions/\.github/actions/install-whitaker@[0-9a-f]{40}",
-            str(whitaker_step.get("uses", "")),
-        )
-        is not None,
-        "expected Install Whitaker to use the shared action at a full SHA",
+        str(whitaker_step.get("uses", "")).startswith(
+            "leynos/shared-actions/.github/actions/install-whitaker@"
+        ),
+        "expected Install Whitaker to use the shared action",
     )
     assert_with_context(
         "run" not in whitaker_step,

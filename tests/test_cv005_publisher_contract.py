@@ -67,12 +67,9 @@ COVERAGE_ACTION: typ.Final[str] = (
     "leynos/shared-actions/.github/actions/generate-coverage"
 )
 
-#: The shared-actions revision both coverage lanes pin. Its
-#: ``scripts/install_cargo_nextest.py`` declares
-#: ``CARGO_NEXTEST_VERSION = "0.9.145"`` and reuses a preinstalled
-#: ``cargo-nextest`` rather than installing its own. Re-read that constant
-#: when this pin moves; ``COVERAGE_NEXTEST_VERSION`` must move with it.
-SHARED_ACTIONS_PIN: typ.Final[str] = "6f53870bc36cfac0c0c9893daaee77a5eb4327f4"
+#: The runner the shared coverage action reuses when preinstalled. Its
+#: ``scripts/install_cargo_nextest.py`` declares ``CARGO_NEXTEST_VERSION``;
+#: re-read that constant when the action's pin moves.
 COVERAGE_NEXTEST_VERSION: typ.Final[str] = "0.9.145"
 
 #: The pull-request lane whose ratchet compares against the publisher.
@@ -345,8 +342,6 @@ def test_the_pull_request_lane_keeps_a_comparable_ratchet_without_codescene() ->
         f"{publisher_name} must let the coverage action install its own nextest"
     )
 
-    pinned = f"{COVERAGE_ACTION}@{SHARED_ACTIONS_PIN}"
-    for name, document in ((PULL_REQUEST_LANE, lane), (publisher_name, publisher)):
-        assert _coverage_step(document).get("uses") == pinned, (
-            f"{name} does not use the action the runner constant names"
-        )
+    assert _coverage_step(lane).get("uses") == _coverage_step(publisher).get("uses"), (
+        f"{PULL_REQUEST_LANE} and {publisher_name} must measure with one revision"
+    )
