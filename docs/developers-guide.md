@@ -2133,9 +2133,7 @@ request on its daily run, with no cooldown (matching concordat), so wording can
 change as often as daily. Re-record the snapshots in the bump pull request with
 the `TRYBUILD=overwrite` command above, inspect the diff to confirm each fail
 test still represents a genuine PyO3 contract violation, and fix any new Clippy
-lint the strict workspace lint set raises in the same pull request. The
-exception in "Why Cranelift is not part of the standard" (section 5a) names the
-pinned channel and is re-evaluated on the same occasion.
+lint the strict workspace lint set raises in the same pull request.
 
 The workspace declares a `1.0.122` caret minimum for `trybuild`. Earlier
 releases copy every root workspace dependency into the generated UI-test
@@ -2625,46 +2623,7 @@ not removed: the toolchain component stays installed for requalification.
 
 This repository selects no codegen backend. `.cargo/config.toml` carries no
 `codegen-backend` key and no `[unstable] codegen-backend` switch, so the dev
-profile keeps the default LLVM backend. The pinned channel,
-`nightly-2026-10-18`, also reproduces an incompatibility with Cranelift, which
-is recorded below.
-
-The unwind probe described below (`unwind_probe.rs`) was removed when the
-estate abandoned Cranelift; the reproduction is kept as history.
-
-The reproduction, on the pinned channel with the two backend keys added:
-
-- `cargo nextest run -p stilyagi-pyext --test unwind_probe`
-  (`crates/stilyagi-pyext/tests/unwind_probe.rs`) fails four of five cases.
-  `catch_unwind` does not catch; a `#[pyfunction]` panic escapes PyO3's wrapper
-  instead of becoming `PanicException`; and the two spawned-thread cases abort
-  the process with
-  `fatal runtime error: failed to initiate panic, error 5, aborting`. Only
-  `#[should_panic]` passes.
-- The full workspace also fails three existing tests that rely on contained
-  panics: `stilyagi-markdown`
-  `tests::parser::markdown_parser_panics_are_contained_as_messages`, and
-  `stilyagi-test-fixtures`
-  `expect_valid::tests::option_failure_reports_the_fixture_call_site` and
-  `expect_valid::tests::shared_helper_attributes_the_panic_to_the_calling_test`.
-- With the default LLVM backend, all of them pass.
-
-In a Cranelift-built development extension a panic would abort the Python
-interpreter, or escape PyO3's wrapper, instead of raising `PanicException`.
-
-The exception is scoped to `nightly-2026-10-18`, to `x86_64-unknown-linux-gnu`
-(the only platform measured), and to the dev and test profiles. It goes stale
-on every pin move: a bump that wants to retire it restores the probe from git
-history
-(`git restore --source=509d7d0^ -- crates/stilyagi-pyext/tests/unwind_probe.rs`,
-because PR #285 removed it in `509d7d0`), adds
-`[unstable] codegen-backend = true` and
-`[profile.dev] codegen-backend = "cranelift"` to `.cargo/config.toml`, runs
-`cargo nextest run -p stilyagi-pyext --test unwind_probe` (each case runs in
-its own process, so an abort fails one case), runs the full suite, and replaces
-this section if everything passes. `tests/test_build_standard_config.py`
-requires this section to name the pinned channel, so a bump that does not
-re-evaluate it fails.
+profile keeps the default LLVM backend.
 
 ## 5b. Release pipeline
 
