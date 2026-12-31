@@ -33,7 +33,7 @@ dev = [
     "pytest-bdd>=9.0.0,<10.0.0",
     "hypothesis>=6.168.0,<7.0",
     "parse_type",
-    "syrupy>=6.1.1,<7.0",
+    "syrupy>=7.0.3,<8.0",
     "pyyaml>=6.0.3,<7.0",
 ]
 
