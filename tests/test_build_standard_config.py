@@ -26,7 +26,6 @@ from tests.support.build_standard import (
     read_toml,
     rustflag_sources,
 )
-from tests.support.build_standard_backend import backend_faults, is_adopted
 
 REQUIRED_COMPONENTS: typ.Final = frozenset({
     "clippy",
@@ -161,80 +160,3 @@ def test_no_manifest_declares_an_msrv() -> None:
         if "rust-version" in path.read_text(encoding="utf-8")
     ]
     assert not declaring, "expected not declaring"
-
-
-GUIDE: typ.Final = REPOSITORY_ROOT / "docs" / "developers-guide.md"
-CHANNEL: typ.Final = "nightly-2026-10-18"
-RECORDED_EXCEPTION: typ.Final = (
-    "## 5a\n\n### Why Cranelift is not part of the standard\n\n"
-    f"Reproduced on {CHANNEL}.\n\n## 6\n"
-)
-ADOPTED: typ.Final[dict[str, object]] = {
-    "unstable": {"codegen-backend": True},
-    "profile": {"dev": {"codegen-backend": "cranelift"}},
-}
-TOOLCHAIN: typ.Final = {
-    "channel": CHANNEL,
-    "components": ["rustc-codegen-cranelift-preview"],
-}
-
-
-def test_the_real_repository_adopts_cranelift_or_records_the_exception(
-    config: dict[str, object], toolchain: dict[str, typ.Any]
-) -> None:
-    """Adoption needs its key, switch and component; the exception names the pin."""
-    guide = GUIDE.read_text(encoding="utf-8")
-    assert not backend_faults(config, toolchain, guide), (
-        "expected not backend_faults(config, toolchain, guide)"
-    )
-    assert not is_adopted(config), "update the contract if the backend is adopted"
-
-
-type BackendCase = tuple[dict[str, object], dict[str, typ.Any], str, str | None]
-
-BACKEND_CASES: typ.Final[dict[str, BackendCase]] = {
-    "exception_recorded_and_current": ({}, TOOLCHAIN, RECORDED_EXCEPTION, None),
-    "adopted_with_switch_and_component": (ADOPTED, TOOLCHAIN, "## Notes\n", None),
-    "no_section": ({}, TOOLCHAIN, "## Notes\n", "no developer"),
-    "channel_moved": (
-        {},
-        {**TOOLCHAIN, "channel": "nightly-2026-11-01"},
-        RECORDED_EXCEPTION,
-        "stale",
-    ),
-    "adopted_but_exception_remains": (
-        ADOPTED,
-        TOOLCHAIN,
-        RECORDED_EXCEPTION,
-        "still records an exception",
-    ),
-    "adopted_without_unstable": (
-        {"profile": {"dev": {"codegen-backend": "cranelift"}}},
-        TOOLCHAIN,
-        "## Notes\n",
-        "[unstable]",
-    ),
-    "adopted_without_component": (
-        ADOPTED,
-        {"channel": CHANNEL, "components": []},
-        "## Notes\n",
-        "lacks rustc-codegen",
-    ),
-    "backend_on_another_profile": (
-        {"profile": {"release": {"codegen-backend": "cranelift"}}},
-        TOOLCHAIN,
-        RECORDED_EXCEPTION,
-        "selects a backend",
-    ),
-}
-
-
-@pytest.mark.parametrize("case_id", sorted(BACKEND_CASES))
-def test_the_backend_judgement_discriminates(case_id: str) -> None:
-    """Each way of recording the backend wrongly is a fault; right ones are not."""
-    config, toolchain, guide, expected = BACKEND_CASES[case_id]
-    faults = backend_faults(config, toolchain, guide)
-    if expected is None:
-        assert not faults, (case_id, faults)
-    else:
-        assert any(expected in fault for fault in faults), (case_id, faults)

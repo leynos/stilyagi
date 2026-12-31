@@ -218,9 +218,9 @@ because PR #285 removed it) and re-runs it: add the two keys to
 `cargo nextest run -p stilyagi-pyext --test unwind_probe` (the probe aborts the
 process when unwinding fails, so nextest's per-test processes isolate each
 case), and, if every case passes and the full suite passes, keep the keys and
-replace this section. `tests/test_build_standard_config.py` refuses a
-`codegen-backend` key while this exception stands, and fails if the exception
-is removed from the developer's guide without the keys appearing.
+replace this section. Amended on 2026-12-31: the estate set Cranelift aside, so
+no check ties this reproduction to the pinned channel any more. It is kept as
+history.
 
 ## Goals and non-goals
 

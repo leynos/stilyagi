@@ -299,9 +299,8 @@ project:
   development build standard to every bare `cargo` run: the parallel frontend
   (`-Zthreads=8`) and, on Linux, the `mold` linker. It selects no codegen
   backend, so LLVM is the default. Cranelift is disabled and opt-in only
-  (concordat ADR-0004, scheduled for review on 14 May 2027); the developer's
-  guide, section 5a, records the exception. Make recipes that assign
-  `RUSTFLAGS` restate the flags, because an assignment displaces the
+  (concordat ADR-0004, scheduled for review on 14 May 2027). Make recipes that
+  assign `RUSTFLAGS` restate the flags, because an assignment displaces the
   configuration's `rustflags`. The wheel build (`make release-artefact`),
   coverage, and Whitaker routes exclude them; `make release` restates them
   through `.venv` (ADR-0011). Run `make install-build-tools` once on a new
