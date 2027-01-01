@@ -65,7 +65,7 @@ jobs:
           persist-credentials: false
 
       - name: Start CI telemetry
-        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@66f936f1cafbddc24cb19587aebdc7f4c8dbd555
 
       - name: Install Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
@@ -74,7 +74,7 @@ jobs:
 
       - name: Setup Rust
         id: setup-rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/setup-rust@66f936f1cafbddc24cb19587aebdc7f4c8dbd555
 
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
@@ -108,7 +108,7 @@ jobs:
       - name: Install makeutil
         id: makeutil
         # A digest-verified prebuilt release rather than a from-source build.
-        uses: leynos/shared-actions/.github/actions/install-makeutil@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/install-makeutil@66f936f1cafbddc24cb19587aebdc7f4c8dbd555
 
       - name: Verify makeutil
         # Prove the installed binary runs, matches the release the action
@@ -123,7 +123,7 @@ jobs:
             'import json, sys; assert json.load(sys.stdin)["parse"]["status"] == "complete"'
 
       - name: Install Nixie
-        uses: leynos/shared-actions/.github/actions/install-nixie@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/install-nixie@66f936f1cafbddc24cb19587aebdc7f4c8dbd555
         with:
           nixie-version: ${{ env.NIXIE_CLI_VERSION }}
           merman-version: ${{ env.MERMAN_CLI_VERSION }}
@@ -131,7 +131,7 @@ jobs:
       - name: Install mdtablefix
         # `make check-fmt` runs `mdtablefix --check --git`; 0.6.0 is the
         # first release with `--check` and `--git`.
-        uses: leynos/shared-actions/.github/actions/install-mdtablefix@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/install-mdtablefix@66f936f1cafbddc24cb19587aebdc7f4c8dbd555
         with:
           version: "0.6.1"
 
@@ -166,7 +166,7 @@ jobs:
         run: make typecheck
 
       - name: Install the YAML lint tools
-        uses: leynos/shared-actions/.github/actions/install-yaml-lint@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/install-yaml-lint@66f936f1cafbddc24cb19587aebdc7f4c8dbd555
       # Also runs the dead-code and duplication gates, at the Makefile's pin.
       - name: Lint and dead-code detection
         run: make lint
@@ -215,7 +215,7 @@ jobs:
         # holds the value free of development flags.
         env:
           RUSTFLAGS: -D warnings
-        uses: leynos/shared-actions/.github/actions/generate-coverage@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/generate-coverage@66f936f1cafbddc24cb19587aebdc7f4c8dbd555
         with:
           output-path: coverage.xml
           format: cobertura
@@ -236,7 +236,7 @@ jobs:
 
       - name: Report CI telemetry
         if: always()
-        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@66f936f1cafbddc24cb19587aebdc7f4c8dbd555
         with:
           sccache-status: ${{ steps.setup-rust.outputs.sccache-status }}
 
