@@ -40,7 +40,7 @@ jobs:
     # because a fork cannot obtain an Ubicloud runner, and every other run
     # selects the Ubicloud class. tests/test_runner_placement_contract.py
     # inventories this lane.
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'ubicloud-standard-4' }}
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || vars.UBICLOUD_RUNNERS == 'off') && 'ubuntu-latest' || 'ubicloud-standard-4' }}
     # Above the matrix's slowest leg. A ceiling is stated because an Ubicloud
     # runner is a self-hosted just-in-time runner that GitHub's hosted six-hour
     # cap does not bound.
