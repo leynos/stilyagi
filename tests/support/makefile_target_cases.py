@@ -41,7 +41,7 @@ MAKEFILE_TARGET_CASES: typ.Final[tuple[MakefileTargetCase, ...]] = (
         expected_header_fragments=("check-build-tools", "tools-lint"),
         expected_recipe_fragments=(
             "$(RUFF) check",
-            "$(INTERROGATE) $(INTERROGATE_FLAGS) $(INTERROGATE_TARGETS)",
+            "$(MAKE) interrogate",
             "$(PYLINT) $(PYLINT_TARGETS)",
             "$(DF12_PYLINT) $(PYLINT_TARGETS)",
             "$(AMBRLEAKS) $(AMBRLEAKS_TARGETS)",

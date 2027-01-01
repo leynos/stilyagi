@@ -329,7 +329,7 @@ project:
 
     ```sh
     $(RUFF) check
-    $(INTERROGATE) $(INTERROGATE_FLAGS) $(INTERROGATE_TARGETS)
+    $(MAKE) interrogate
     $(PYLINT) $(PYLINT_TARGETS)
     $(DF12_PYLINT) $(PYLINT_TARGETS)
     $(AMBRLEAKS) $(AMBRLEAKS_TARGETS)

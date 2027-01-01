@@ -115,6 +115,7 @@ def model_boundary(spec: WorkspaceSpec) -> cabc.Callable[[str], bool]:
     literal = literal_members(spec)
 
     def is_boundary(directory: str) -> bool:
+        """Return whether directory is excluded and not a literal member."""
         if directory in literal:
             return False
         return any(is_under(directory, entry) for entry in spec.exclude)
