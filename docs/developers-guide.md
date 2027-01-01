@@ -3297,8 +3297,10 @@ ADR 0004 records the accepted Python linting architecture.[^4] The short
 version is that Python linting has five tiers:
 
 1. Ruff 0.16.4 runs first through the pinned `RUFF` Makefile command.
-2. Interrogate runs second with `--fail-under 100` over `INTERROGATE_TARGETS`,
-   which is `python/stilyagi tests scripts`.
+2. Interrogate runs second, as `make interrogate`, with `-vv --fail-under 100`
+   over `INTERROGATE_TARGETS`, which is `python/stilyagi tests scripts`. It
+   fails on any `MISSED` row, because the rounded percentage can pass a lone
+   gap.
 3. Pylint runs third through `uv tool run --managed-python --python 3.14` and a
    pinned Pylint release. It runs on CPython rather than PyPy because the tests
    use Python 3.14 syntax that no managed PyPy parses, and a module Pylint
@@ -3387,7 +3389,7 @@ Table: Lint runner Makefile variables.
 | `RUFF`                         | `env $(UV_ENV) $(UV) tool run ruff@$(RUFF_VERSION)`                                                                             | Builds the pinned Ruff command used by formatting and lint gates.          |
 | `INTERROGATE`                  | `$(UV_RUN) interrogate`                                                                                                         | Selects the docstring-coverage command used by `make lint`.                |
 | `INTERROGATE_TARGETS`          | `python/stilyagi tests scripts`                                                                                                 | Selects the directories checked by Interrogate.                            |
-| `INTERROGATE_FLAGS`            | `--fail-under 100`                                                                                                              | Requires complete Python docstring coverage.                               |
+| `INTERROGATE_FLAGS`            | `-vv --fail-under 100`                                                                                                          | Requires complete Python docstring coverage.                               |
 | `PYLINT_PYTHON`                | `3.14`                                                                                                                          | Selects the interpreter passed to `uv tool run` for Pylint.                |
 | `PYLINT_TARGETS`               | `python/stilyagi tests scripts`                                                                                                 | Selects the directories checked by the Pylint and df12 tiers.              |
 | `PYLINT_VERSION`               | `4.0.9`                                                                                                                         | Pins the Pylint release used by the focused Pylint tier.                   |

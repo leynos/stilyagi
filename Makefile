@@ -95,7 +95,9 @@ DUPLICATION = $(UV_ENV) $(UV) tool run --from \
 	'df12-python-lints[duplication] @ $(DF12_GATES)' df12-duplication
 INTERROGATE ?= $(UV_RUN) interrogate
 INTERROGATE_TARGETS ?= python/stilyagi tests scripts
-INTERROGATE_FLAGS ?= --fail-under 100
+# Level 2 prints a MISSED row for each undocumented definition. The recipe fails
+# on such a row, because the rounded percentage can pass a lone gap.
+INTERROGATE_FLAGS ?= -vv --fail-under 100
 # CI supplies the same pin and the contract test keeps these declarations aligned.
 RUFF_VERSION ?= 0.16.4
 RUFF = env $(UV_ENV) $(UV) tool run ruff@$(RUFF_VERSION)
@@ -124,7 +126,7 @@ TEST_FLAGS ?= --manifest-path $(WORKSPACE_MANIFEST) --workspace --all-features
 PY_DOCTEST_PATHS ?= python/stilyagi tests/support
 RESOLVE_VENV_PYTHON = VENV_PYTHON=".venv/bin/python"; if [ ! -x "$$VENV_PYTHON" ]; then VENV_PYTHON=".venv/Scripts/python.exe"; fi
 
-.PHONY: help all clean build build-release lint lint-clippy lint-whitaker fmt check-fmt \
+.PHONY: help all interrogate cleanbuild build-release lint lint-clippy lint-whitaker fmt check-fmt \
         markdownlint nixie spelling test test-ci test-doc test-quick \
         typecheck tools skylos skylos-allow \
         duplication duplication-allow \
@@ -248,9 +250,19 @@ check-fmt: tools-check ## Verify formatting
 
 lint: lint-clippy lint-whitaker yamllint actionlint ## Run linters, including the Whitaker Dylint suite
 
+interrogate: ## Enforce complete Python docstring coverage
+	@report="$$($(INTERROGATE) $(INTERROGATE_FLAGS) $(INTERROGATE_TARGETS))"; \
+	  status=$$?; \
+	  printf '%s\n' "$$report"; \
+	  test "$$status" -eq 0 || exit "$$status"; \
+	  if printf '%s\n' "$$report" | grep -q '| *MISSED *|'; then \
+	    printf '%s\n' 'interrogate: undocumented definitions remain; see the MISSED rows above' >&2; \
+	    exit 1; \
+	  fi
+
 lint-clippy: check-build-tools tools-lint skylos duplication ## Run the Python and Cargo lint stages
 	$(RUFF) check
-	$(INTERROGATE) $(INTERROGATE_FLAGS) $(INTERROGATE_TARGETS)
+	$(MAKE) interrogate
 	$(PYLINT) $(PYLINT_TARGETS)
 	$(DF12_PYLINT) $(PYLINT_TARGETS)
 	$(AMBRLEAKS) $(AMBRLEAKS_TARGETS)
