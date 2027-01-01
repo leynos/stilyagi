@@ -126,7 +126,7 @@ TEST_FLAGS ?= --manifest-path $(WORKSPACE_MANIFEST) --workspace --all-features
 PY_DOCTEST_PATHS ?= python/stilyagi tests/support
 RESOLVE_VENV_PYTHON = VENV_PYTHON=".venv/bin/python"; if [ ! -x "$$VENV_PYTHON" ]; then VENV_PYTHON=".venv/Scripts/python.exe"; fi
 
-.PHONY: help all interrogate cleanbuild build-release lint lint-clippy lint-whitaker fmt check-fmt \
+.PHONY: help all interrogate clean build build-release lint lint-clippy lint-whitaker fmt check-fmt \
         markdownlint nixie spelling test test-ci test-doc test-quick \
         typecheck tools skylos skylos-allow \
         duplication duplication-allow \
