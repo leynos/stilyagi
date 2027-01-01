@@ -4214,9 +4214,9 @@ pull-request lane reads, and `coverage-warmup` (`ubicloud-standard-4`) compiles
 the instrumented tests so their compiler-cache entries sit in main's scope. The
 two Ubicloud jobs run on pushes to main only, so they have no fork fallback.
 
-Setting the repository variable `UBICLOUD_RUNNERS` to `off` sends every job that
-would otherwise run on Ubicloud to `ubuntu-latest`. Unset it, or give it any
-other value, to use Ubicloud.
+Setting the repository variable `UBICLOUD_RUNNERS` to `off` sends every job
+that would otherwise run on Ubicloud to `ubuntu-latest`. Unset it, or give it
+any other value, to use Ubicloud.
 
 `smoke.yml`'s `lint-test` runs on pull requests, so its expression also sends
 Dependabot's pull requests to the hosted pool:
@@ -4274,10 +4274,10 @@ only the baseline handover. `coverage-baseline` must run on Ubicloud, because
 hosted and Ubicloud runners have separate caches;
 `tests/test_coverage_baseline_handover.py` holds the hand-over wiring.
 
-`tests/test_runner_placement_contract.py` asserts an exact inventory of the jobs
-that can land on Ubicloud with their ceiling. A change that adds, removes or
-re-times such a job fails it until the inventory is updated in the same commit.
-The runner expressions themselves are read by Concordat's
+`tests/test_runner_placement_contract.py` asserts an exact inventory of the
+jobs that can land on Ubicloud with their ceiling. A change that adds, removes
+or re-times such a job fails it until the inventory is updated in the same
+commit. The runner expressions themselves are read by Concordat's
 `ubicloud-runner-toggle` rule.
 
 ### The Makefile parser in CI
